@@ -1,0 +1,45 @@
+# 휴대폰 연결 프로토콜 (badasugi link v1)
+
+휴대폰 앱(`mobile/`)과 PC 앱(`src-tauri/src/link.rs`)이 주고받는 방식. 되돌리기 어려운 결정(보안 · 공개 형식)이라 바꿀 때는
+이 문서를 먼저 고치고 `v` 를 올린다.
+
+## 결정과 이유
+
+| 결정 | 이유 | 버린 안 |
+|---|---|---|
+| PC 가 HTTPS 서버를 연다 (켤 때만, 기본 포트 47821, 모든 IPv4 주소) | 휴대폰은 같은 Wi-Fi 나 Tailscale 로 PC 에 바로 닿는다. 중계 서버를 두지 않아 운영할 것이 없다 | 클라우드 중계 — 녹음이 제3자를 거치고 서버 운영 · 비용이 생김 |
+| 자체 서명 인증서 + **QR 로 지문(SHA-256) 고정** | 같은 Wi-Fi 의 다른 기기가 가로채지 못하게. 인증 기관 없이 처음 만남을 QR 로 믿는다 | 평문 HTTP — 공용 Wi-Fi 에서 녹음이 그대로 보임 |
+| QR 일회용 코드(128bit, 5분, 한 번) → 기기 토큰(256bit), PC 는 토큰의 SHA-256 만 저장 | 홈베이스와 같은 방식. QR 사진이 새도 5분 뒤엔 쓸모없고, PC 설정 파일이 새도 토큰을 되살릴 수 없다 | 고정 비밀번호 |
+| 받은 녹음은 녹음 폴더 지켜보기 워커(watch.rs)가 처리 | 녹음과 겹치지 않게 비키기 · 재시도 · 요약까지 이미 검증된 흐름을 그대로 쓴다 | 링크 서버가 직접 받아 적기 — 녹음과 엔진을 두고 다툼 |
+| QR 은 `https://jeiel85.github.io/badasugi/pair.html#<데이터>` | 앱이 없는 휴대폰 카메라로 찍어도 설치 안내가 열린다. `#` 뒤는 서버로 가지 않는다 | `badasugi://` 만 — 앱이 없으면 아무 일도 없음 |
+
+## QR
+
+`pair.html#` 뒤에 아래 JSON 을 base64url(패딩 없음)로:
+
+```json
+{ "v": 1, "id": "PC 연결 번호", "n": "PC 이름", "h": ["192.168.0.12", "100.101.2.3"], "p": 47821, "fp": "인증서 SHA-256 hex", "c": "일회용 코드 base64url" }
+```
+
+`h` 는 같은 Wi-Fi(사설 대역) → Tailscale(100.64/10) 순. 휴대폰은 같은 서브넷을 먼저, 차례로 시도하고 마지막 성공 주소를 기억한다.
+
+## API (모두 HTTPS, JSON)
+
+| 요청 | 인증 | 응답 |
+|---|---|---|
+| `GET /api/v1/hello` | 없음 | `{app:"badasugi", v}` |
+| `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
+| `GET /api/v1/info` | Bearer | `{pcId, pcName, version, v, recording, engineProblem}` |
+| `POST /api/v1/uploads?name=<이름>&summarize=1\|0` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만 |
+| `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · done · empty · stopped · retry · failed |
+| `GET /api/v1/sessions?limit=50` | Bearer | PC 기록 목록 `[{id, title, startedAt, durationMs, count, speakers, preview}]` |
+| `GET /api/v1/sessions/{id}` | Bearer | `{id, title, startedAt, durationMs, engine, sourceFile, summary, lines:[{startMs, endMs, speaker, speakerNo, text}]}` |
+| `DELETE /api/v1/devices/self` | Bearer | 이 휴대폰 등록 지우기 |
+
+401 이면 PC 에서 등록이 지워진 것 — 휴대폰은 다시 QR 로 등록하라고 안내한다.
+
+## PC 저장 위치 (설정 폴더 `%APPDATA%\com.badasugi.desktop\`)
+
+- `link.json` — PC 연결 번호, 등록한 휴대폰(이름 · 토큰 SHA-256 · 등록/마지막 연결 시각)
+- `link-cert.der` · `link-key.der` — 인증서와 키 (지우면 지문이 바뀌어 모든 휴대폰을 다시 등록해야 한다)
+- `phone-inbox/<받은 번호>/<원래 이름>` + `meta.json` — 받은 녹음. 받는 중에는 `.part-<번호>` 폴더

@@ -19,6 +19,22 @@ function Use-BuildEnv([switch]$Gpu) {
     $root = Split-Path -Parent $PSScriptRoot
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root "target" }
     $target = [IO.Path]::GetFullPath($target)
+    # whisper-rs-sys generates its bindings with bindgen, which needs libclang.dll (the bindings the crate ships are
+    # for Linux and do not compile on Windows). Without LLVM on PATH, use the one in the Android NDK if there is one.
+    $libclang = $env:LIBCLANG_PATH -or ($env:PATH -split ';' | Where-Object { $_ -and (Test-Path (Join-Path $_ "libclang.dll")) })
+    if (-not $libclang -and $env:ANDROID_HOME) {
+        $ndk = Get-ChildItem (Join-Path $env:ANDROID_HOME "ndk") -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName "toolchains\llvm\prebuilt\windows-x86_64\bin" } |
+            Where-Object { Test-Path (Join-Path $_ "libclang.dll") } | Sort-Object -Descending | Select-Object -First 1
+        if ($ndk) {
+            # The NDK's clang targets Android by default and does not read INCLUDE: point it at MSVC and the
+            # Visual Studio / Windows SDK headers explicitly.
+            if (-not $env:INCLUDE) { Import-VsDevEnv }
+            $inc = ($env:INCLUDE -split ';' | Where-Object { $_ } | ForEach-Object { '-isystem "' + $_.TrimEnd('\') + '"' }) -join ' '
+            $env:LIBCLANG_PATH = $ndk
+            $env:BINDGEN_EXTRA_CLANG_ARGS = "--target=x86_64-pc-windows-msvc $inc"
+        }
+    }
     if ($Gpu) {
         $sdk = $env:VULKAN_SDK
         if (-not $sdk) { $sdk = [Environment]::GetEnvironmentVariable("VULKAN_SDK", "Machine") }
