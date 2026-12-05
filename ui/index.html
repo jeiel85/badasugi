@@ -11,7 +11,7 @@
     <!-- 타이틀바 (창 끌기 영역) -->
     <header class="titlebar" data-tauri-drag-region>
       <div class="brand" data-tauri-drag-region>
-        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6D5DFC"/><stop offset="1" stop-color="#9F5BF6"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lg)"/><g fill="#fff"><rect x="11" y="26" width="7" height="12" rx="3.5"/><rect x="21" y="18" width="7" height="28" rx="3.5"/><rect x="31" y="12" width="7" height="40" rx="3.5"/><rect x="41" y="22" width="13" height="7" rx="3.5"/><rect x="41" y="35" width="10" height="7" rx="3.5"/></g></svg>
+        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#3358d4"/><g fill="#fff"><rect x="14" y="26" width="6" height="12" rx="3"/><rect x="24" y="20" width="6" height="24" rx="3"/><rect x="34" y="22" width="16" height="6" rx="3"/><rect x="34" y="36" width="12" height="6" rx="3"/></g></svg>
         <span data-tauri-drag-region>받아쓰기</span>
       </div>
       <div class="tb-actions">
@@ -595,6 +595,26 @@
           </section>
 
           <section>
+            <h4>휴대폰 연결</h4>
+            <div class="set-group">
+              <label class="row"><span>받아쓰기 휴대폰 앱과 연결<small>휴대폰으로 녹음해 이 PC 로 보내면 PC 가 받아 적고 요약해요 · 결과는 휴대폰에서도 봐요 · 같은 Wi-Fi 나 Tailscale 에서</small></span><input type="checkbox" class="switch" id="opt-link" /></label>
+              <div class="field link-pair" id="link-pair" hidden>
+                <div class="link-qr" id="link-qr" aria-label="휴대폰 등록 QR"></div>
+                <div class="link-pair-text">
+                  <b>휴대폰 앱 › PC › QR 찍기</b>
+                  <small id="link-qr-note">이 QR 은 5분 동안 한 번만 쓸 수 있어요</small>
+                  <small class="link-addr" id="link-addr"></small>
+                  <button type="button" class="btn ghost sm" id="btn-link-qr">새 QR</button>
+                </div>
+              </div>
+              <div class="field" id="link-devices-field" hidden><span>연결한 휴대폰</span><div class="link-devices" id="link-devices"></div></div>
+              <label class="row" id="link-sum-row" hidden><span>요약까지<small>휴대폰이 보낸 녹음을 받아 적은 뒤 설정 › 요약의 AI 로 요약해요</small></span><input type="checkbox" class="switch" id="opt-link-sum" /></label>
+              <label class="row" id="link-port-row" hidden><span>포트<small>다른 프로그램과 겹칠 때만 바꿔요 · 바꾸면 휴대폰을 다시 등록해요</small></span><input type="number" class="compact-num" id="opt-link-port" min="1024" max="65535" /></label>
+            </div>
+            <p class="desc" id="link-status" hidden></p>
+          </section>
+
+          <section>
             <h4>녹음 폴더 지켜보기</h4>
             <div class="set-group">
               <label class="row"><span>새 녹음 파일을 알아서 받아 적기<small>휴대폰 · 녹음기 파일이 쌓이는 폴더(OneDrive 등)에 새 파일이 생기면 받아 적어요 · 녹음 중이면 끝난 뒤에 해요</small></span><input type="checkbox" class="switch" id="opt-watch" /></label>
@@ -630,7 +650,7 @@
 
           <section class="about">
             <div class="about-card">
-              <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lg)"/><g fill="#fff"><rect x="11" y="26" width="7" height="12" rx="3.5"/><rect x="21" y="18" width="7" height="28" rx="3.5"/><rect x="31" y="12" width="7" height="40" rx="3.5"/><rect x="41" y="22" width="13" height="7" rx="3.5"/><rect x="41" y="35" width="10" height="7" rx="3.5"/></g></svg>
+              <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#3358d4"/><g fill="#fff"><rect x="14" y="26" width="6" height="12" rx="3"/><rect x="24" y="20" width="6" height="24" rx="3"/><rect x="34" y="22" width="16" height="6" rx="3"/><rect x="34" y="36" width="12" height="6" rx="3"/></g></svg>
               <div class="about-text"><b>받아쓰기 <span id="app-version"></span></b><small id="about-update"></small></div>
               <button class="btn ghost sm" id="btn-check-update">업데이트 확인</button>
             </div>

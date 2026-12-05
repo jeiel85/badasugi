@@ -9,7 +9,7 @@
 러스트(Rust)로 만들어 가볍고, 로컬 AI(whisper.cpp)로 인터넷 없이도 동작합니다.<br />
 트레이에서 한 번 누르면 시작 — 회의에만 집중하세요.
 
-[![Release](https://img.shields.io/github/v/release/jeiel85/badasugi?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=7c6cff)](https://github.com/jeiel85/badasugi/releases/latest)
+[![Release](https://img.shields.io/github/v/release/jeiel85/badasugi?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=3358d4)](https://github.com/jeiel85/badasugi/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-orange?logo=rust)
