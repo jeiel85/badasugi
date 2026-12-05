@@ -434,6 +434,8 @@ struct Inner {
     on: bool,
     problem: Option<String>,
     waiting: usize,
+    /// 받아 적고 나서 요약하는 중인 기록 id — 휴대폰에는 아직 끝나지 않은 것으로 알린다
+    summarizing: HashSet<String>,
 }
 
 pub struct Watch {
@@ -894,9 +896,14 @@ fn finish_job(app: &AppHandle) {
         Some(p) => app.state::<AppState>().settings.lock().link_summarize && phone_meta(p).summarize,
         None => app.state::<AppState>().settings.lock().watch_summarize,
     };
+    let summarize_id = job.doc.clone().filter(|_| out == Outcome::Done && summarize);
     {
         let mut i = w.inner.lock();
         i.book.active = None;
+        // 끝남으로 적기 전에 — 그 사이에 휴대폰이 물어도 요약 없는 기록을 끝난 것으로 가져가지 않게
+        if let Some(id) = &summarize_id {
+            i.summarizing.insert(id.clone());
+        }
         match out {
             Outcome::Requeue => {}
             Outcome::Retry => {
@@ -921,16 +928,15 @@ fn finish_job(app: &AppHandle) {
     };
     ev["phone"] = serde_json::json!(job.phone.is_some());
     let _ = app.emit("bd://watch", ev);
-    if out == Outcome::Done && summarize {
-        if let Some(id) = job.doc {
-            summarize_later(app.clone(), id, job.name);
-        }
+    if let Some(id) = summarize_id {
+        summarize_later(app.clone(), id, job.name);
     }
 }
 
 /// 받아 적은 기록을 요약한다 (설정 › 요약의 AI 로) — 따로 돌려 다음 파일을 기다리게 하지 않는다
 fn summarize_later(app: AppHandle, id: String, name: String) {
-    let _ = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
+    let (app_for_err, id_for_err) = (app.clone(), id.clone());
+    let spawned = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
         let token = SUMMARY_TOKEN_BASE + app.state::<Watch>().tokens.fetch_add(1, Ordering::SeqCst);
         let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summarizing", "id": id, "file": name }));
         match tauri::async_runtime::block_on(crate::summarize_doc(&app, id.clone(), token, None, true)) {
@@ -950,7 +956,11 @@ fn summarize_later(app: AppHandle, id: String, name: String) {
                 let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summaryFailed", "id": id, "file": name, "message": e }));
             }
         }
+        app.state::<Watch>().inner.lock().summarizing.remove(&id);
     });
+    if spawned.is_err() {
+        app_for_err.state::<Watch>().inner.lock().summarizing.remove(&id_for_err);
+    }
 }
 
 // ───────────────────────── 휴대폰이 보낸 녹음의 진행 (link.rs) ─────────────────────────
@@ -996,6 +1006,7 @@ pub fn phone_jobs(app: &AppHandle) -> Vec<PhoneJob> {
                     id,
                     name: f.name.clone(),
                     state: match e.state {
+                        FileState::Done if e.doc.as_ref().is_some_and(|d| i.summarizing.contains(d)) => "summarizing",
                         FileState::Done => "done",
                         FileState::Empty => "empty",
                         FileState::Stopped => "stopped",

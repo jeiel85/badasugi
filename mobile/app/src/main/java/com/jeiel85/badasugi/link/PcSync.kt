@@ -66,6 +66,10 @@ class PcSync(private val c: AppContainer) {
                         it.copy(state = RecordingState.FAILED, progress = 0,
                             message = if (job.state == UploadState.STOPPED) "PC 에서 받아 적기를 멈췄어요" else "PC 가 받아 적지 못했어요")
                     }
+                UploadState.SUMMARIZING -> {
+                    pending++
+                    c.recordings.update(r.id) { it.copy(progress = 100, message = "PC 가 요약하고 있어요") }
+                }
                 else -> {
                     pending++
                     job.pct?.let { p -> c.recordings.update(r.id) { it.copy(progress = p) } }

@@ -31,7 +31,7 @@
 | `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
 | `GET /api/v1/info` | Bearer | `{pcId, pcName, version, v, recording, engineProblem}` |
 | `POST /api/v1/uploads?name=<이름>&summarize=1\|0` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만 |
-| `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · done · empty · stopped · retry · failed |
+| `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
 | `GET /api/v1/sessions?limit=50` | Bearer | PC 기록 목록 `[{id, title, startedAt, durationMs, count, speakers, preview}]` |
 | `GET /api/v1/sessions/{id}` | Bearer | `{id, title, startedAt, durationMs, engine, sourceFile, summary, lines:[{startMs, endMs, speaker, speakerNo, text}]}` |
 | `DELETE /api/v1/devices/self` | Bearer | 이 휴대폰 등록 지우기 |

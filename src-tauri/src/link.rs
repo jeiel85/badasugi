@@ -274,18 +274,26 @@ fn start(app: &AppHandle, cert_dir: &Path, port: u16) -> Result<tokio::sync::wat
                     let Ok((tcp, peer)) = acc else { continue };
                     let acceptor = acceptor.clone();
                     let app = app.clone();
+                    // 연결을 끄거나 포트를 바꾸면 이미 열린 연결(keep-alive)도 끊는다 — 받다 만 녹음(.part-)은 다음 시작 때 지운다
+                    let mut conn_stop = stop_rx.clone();
                     tokio::spawn(async move {
-                        let tls = match tokio::time::timeout(Duration::from_secs(15), acceptor.accept(tcp)).await {
-                            Ok(Ok(t)) => t,
-                            _ => return,
+                        let tls = tokio::select! {
+                            _ = conn_stop.changed() => return,
+                            t = tokio::time::timeout(Duration::from_secs(15), acceptor.accept(tcp)) => match t {
+                                Ok(Ok(t)) => t,
+                                _ => return,
+                            },
                         };
                         let svc = hyper::service::service_fn(move |req| {
                             let app = app.clone();
                             async move { Ok::<_, std::convert::Infallible>(handle(app, req, peer).await) }
                         });
-                        let _ = hyper::server::conn::http1::Builder::new()
-                            .serve_connection(hyper_util::rt::TokioIo::new(tls), svc)
-                            .await;
+                        let conn = hyper::server::conn::http1::Builder::new()
+                            .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
+                        tokio::select! {
+                            _ = conn => {}
+                            _ = conn_stop.changed() => {}
+                        }
                     });
                 }
             }
@@ -454,6 +462,10 @@ fn error(status: StatusCode, message: &str) -> Resp {
 async fn handle(app: AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp {
     let path = req.uri().path().trim_end_matches('/').to_string();
     let method = req.method().clone();
+    // 끄는 사이에 들어온 요청도 받지 않는다 (연결은 위에서 곧 끊긴다)
+    if !app.state::<AppState>().settings.lock().link_enabled {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "PC 에서 휴대폰 연결이 꺼져 있어요");
+    }
     let r = match (method.clone(), path.as_str()) {
         (Method::GET, "/api/v1/hello") => json(StatusCode::OK, &serde_json::json!({ "app": "badasugi", "v": PROTOCOL })),
         (Method::POST, "/api/v1/pair") => pair(&app, req, peer).await,

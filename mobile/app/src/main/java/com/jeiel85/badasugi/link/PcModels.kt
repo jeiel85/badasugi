@@ -8,7 +8,8 @@ import org.json.JSONObject
 
 /** PC 가 받은 녹음의 처리 상태 (GET /api/v1/uploads) */
 enum class UploadState {
-    QUEUED, WORKING, DONE, EMPTY, STOPPED, RETRY, FAILED, UNKNOWN;
+    /** SUMMARIZING: 받아 적기는 끝났고 PC 가 요약하는 중 — 요약까지 끝나야 가져온다 */
+    QUEUED, WORKING, SUMMARIZING, DONE, EMPTY, STOPPED, RETRY, FAILED, UNKNOWN;
 
     /** 더 기다릴 필요가 없는 상태 */
     val finished: Boolean get() = this == DONE || this == EMPTY || this == STOPPED || this == FAILED
@@ -17,6 +18,7 @@ enum class UploadState {
         fun parse(raw: String?): UploadState = when (raw?.trim()?.lowercase()) {
             "queued" -> QUEUED
             "working" -> WORKING
+            "summarizing" -> SUMMARIZING
             "done" -> DONE
             "empty" -> EMPTY
             "stopped" -> STOPPED

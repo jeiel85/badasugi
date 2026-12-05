@@ -129,6 +129,8 @@ class PcJsonTest {
     @Test
     fun stateParsingIgnoresCase() {
         assertEquals(UploadState.QUEUED, UploadState.parse("Queued"))
+        assertEquals(UploadState.SUMMARIZING, UploadState.parse("summarizing"))
+        assertEquals(false, UploadState.SUMMARIZING.finished)
         assertEquals(UploadState.RETRY, UploadState.parse(" retry "))
         assertEquals(UploadState.STOPPED, UploadState.parse("stopped"))
         assertEquals(UploadState.FAILED, UploadState.parse("failed"))
