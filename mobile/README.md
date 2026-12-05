@@ -1,0 +1,87 @@
+# 받아쓰기 — 휴대폰 앱 (Android)
+
+회의를 휴대폰으로 녹음하고, 두 가지 방법 중 하나로 받아 적는다.
+
+1. **휴대폰에서 받아 적기** — 휴대폰 안의 whisper.cpp(인터넷 없이) 또는 Groq · OpenAI API.
+2. **PC 로 보내기** — 같은 Wi-Fi(또는 Tailscale)의 PC 받아쓰기로 녹음을 보내고, PC 가 받아 적은 글 · 요약을 휴대폰에서 본다.
+
+디자인은 저장소 루트의 [`DESIGN.md`](../DESIGN.md)(차분한 미니멀)를 따른다.
+
+## 빌드
+
+JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필요하다.
+
+```powershell
+.\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
+.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.5.0
+```
+
+- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.5.0`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
+- whisper.cpp 소스는 빌드할 때 `downloadWhisper` 작업이 고정 태그(v1.7.6)를 받아 **SHA-256 을 확인**한 뒤 `mobile/.cache/whisper/` 에 풀어 둔다 (한 번만 받는다).
+- 디버그 빌드도 whisper 네이티브 코드는 `-O3` 로 만든다 (`-O0` 이면 받아 적기가 수십 배 느리다).
+- ABI: `arm64-v8a`(휴대폰) · `x86_64`(에뮬레이터).
+
+### 채널 (product flavor `channel`)
+
+| 채널 | 업데이트 | 서명 키 | 서명 정보 |
+|---|---|---|---|
+| `github` | 앱 안에서 GitHub 릴리스의 APK 를 받아 설치 (`REQUEST_INSTALL_PACKAGES` 는 이 채널 매니페스트에만) | 릴리스 키 | 환경 변수 `BADASUGI_RELEASE_STORE_FILE` · `_STORE_PASSWORD` · `_KEY_ALIAS` · `_KEY_PASSWORD`, 없으면 `mobile/release-signing.properties` |
+| `play` | Play 스토어 (앱 안 업데이트 코드 · 권한 없음) | Play 업로드 키 | `BADASUGI_PLAY_UPLOAD_*`, 없으면 `mobile/play-upload-signing.properties` |
+
+- 서명 정보가 다 있지 않으면 그 채널의 release 는 **서명 없이** 만들어진다 (빌드는 실패하지 않는다).
+- properties 파일의 `*_STORE_FILE` 이 상대 경로면 `mobile/` 기준 (예: `.keystore/badasugi-release.jks`).
+- 키스토어 · properties 는 `.gitignore` 로 막혀 있다. **절대 커밋하지 않는다.**
+- 서명이 달라 두 채널은 서로 덮어 설치할 수 없다 — 채널을 바꾸려면 지우고 다시 설치한다.
+
+### GitHub 릴리스에 올릴 것 (github 채널 업데이트가 찾는 이름)
+
+- `badasugi-android-<x.y.z>.apk` (github 채널 release APK)
+- SHA-256 확인: GitHub 가 asset 에 붙이는 `digest` 를 쓰고, 없으면 같은 이름 + `.sha256` 파일(`<hex>  <파일명>`)을 찾는다. 둘 다 없으면 앱은 그 APK 를 받지 않는다.
+- draft · prerelease 는 보지 않는다.
+
+## 구조 — MVVM
+
+화면(Compose) ↔ ViewModel ↔ 저장소/작업으로 나눈다. 작은 앱이라 DI 라이브러리와 내비게이션 라이브러리 없이, `AppContainer` 하나가 공용 객체를 만들고 화면 이동은 상태 몇 개로 한다.
+**왜 MVVM 인가**: 녹음 · 받아 적기 · 보내기는 화면이 닫혀도 이어져야 하므로 상태를 화면 밖(저장소 · WorkManager)에 두고, 화면은 그 상태를 구독만 한다. Compose 의 상태 구독 방식과 그대로 맞는다.
+
+```
+com.jeiel85.badasugi
+├─ AppContainer.kt      공용 객체(저장소 · HTTP · 작업) 생성, 녹음 뒤 처리(설정대로 받아 적기/보내기/물어보기)
+├─ MainActivity.kt      Compose 진입, 연결 링크(badasugi://pair · https …/pair.html) 받기
+├─ AppVersion.kt        버전 이름 → versionCode (build.gradle.kts 와 같은 식)
+├─ data/                녹음 보관함(RecordingStore) · 설정(SettingsStore) · API 키(SecretStore) · Keystore 암호화
+├─ record/              RecorderService(마이크 전경 서비스, MediaRecorder AAC m4a) · RecorderController(상태)
+├─ engine/              오디오 → 16 kHz PCM(AudioDecoder · Resampler) · 조각 나누기(PcmChunks)
+│                       whisper.cpp JNI(WhisperNative) · 엔진(LocalWhisperEngine · ApiSpeechEngine) · 모델 목록
+├─ link/                PC 연결: QR 내용(PairPayload) · 지문 고정 TLS(PinnedTls) · API(PcClient) · 진행 가져오기(PcSync)
+├─ work/                WorkManager 작업(받아 적기 · 보내기 · PC 진행 · 모델 받기)과 알림
+├─ ui/                  theme(DESIGN.md 토큰) · 공용 컴포넌트 · home · detail · pc · settings 화면과 ViewModel
+└─ update/ (채널별)      github: GithubUpdater(릴리스 확인 · 받기 · SHA-256 · 설치) / play: 스토어 안내만
+src/main/cpp/           whisper_jni.cpp(JNI 다리) · CMakeLists.txt(whisper.cpp 를 정적 라이브러리로)
+```
+
+책임 나눔:
+- **화면**은 ViewModel 의 `StateFlow` 를 그리기만 하고, 파일 · 네트워크를 직접 만지지 않는다.
+- **저장소**(RecordingStore · PcStore · SettingsStore)는 영속화만 하고, 언제 무엇을 할지는 모른다.
+- **작업**(work/)이 흐름을 진행하고 상태를 저장소에 적는다. 화면이 꺼져도 이어진다.
+- 순수 로직(QR 해석 · 지문 비교 · 업로드 상태 · 조각 나누기 · 리샘플 · WAV · 버전)은 Android 에 기대지 않아 JVM 단위 테스트로 확인한다 (`app/src/test`).
+
+## PC 연결 (프로토콜 v1 — `src-tauri/src/link.rs`)
+
+- QR: `https://jeiel85.github.io/badasugi/pair.html#<base64url(JSON{v,id,n,h[],p,fp,c})>` — `h` 주소들, `p` 포트(기본 47821), `fp` PC 인증서 SHA-256, `c` 일회용 코드. QR 읽기는 Google 코드 스캐너(카메라 권한 없음)를 쓰고, 안 되면 주소를 붙여 넣는다.
+- TLS: PC 는 자체 서명 인증서. 휴대폰은 **QR 의 지문과 같은 인증서만** 믿고, 주소는 QR 에 있던 주소만 받는다.
+- 주소 순서: 마지막에 됐던 주소 → 휴대폰과 같은 /24 대역 → 나머지.
+- `POST /api/v1/pair` 로 토큰을 받아 Keystore 로 감싸 둔다. 이후 `Authorization: Bearer`.
+- 보내기: `POST /api/v1/uploads?name=…&summarize=1|0` (본문 = 파일, `x-content-sha256`). 진행은 `GET /api/v1/uploads`, 끝나면 `GET /api/v1/sessions/{id}` 로 글 · 요약을 가져와 휴대폰에 저장한다.
+- 연결 끊기: `DELETE /api/v1/devices/self` (PC 에 닿지 않아도 휴대폰 쪽은 끊는다).
+
+## 휴대폰에서 받아 적기
+
+- 녹음(m4a) → MediaCodec 으로 풀어 16 kHz mono PCM 파일(캐시) → 조각으로 받아 적기 → `transcript.json`.
+- 휴대폰 안(whisper.cpp): 30초 조각, 끝 2초 안의 가장 조용한 곳에서 끊는다. 모델은 설정에서 받는다 — Hugging Face `ggerganov/whisper.cpp` 의 `ggml-base-q5_1.bin`(60 MB) · `ggml-small-q5_1.bin`(190 MB). 크기 · SHA-256 을 코드에 고정해 다르면 쓰지 않는다. 이어 받기 · 취소가 된다.
+- Groq(`whisper-large-v3-turbo`) · OpenAI(`gpt-4o-mini-transcribe` · `whisper-1`): 10분 WAV 조각(약 19 MB, 25 MB 제한 아래). 키는 Android Keystore(AES-GCM)로 감싸 저장한다.
+- 받아 적기 · 보내기 · 모델 받기는 WorkManager 전경 작업(dataSync)으로 돌아 화면을 꺼도 이어진다.
+
+## 아이콘
+
+`app/src/main/res/drawable/ic_launcher_foreground.xml` · `ic_launcher_monochrome.xml` · `mipmap-anydpi-v26/ic_launcher.xml` — 지금은 벡터로 그린 임시 아이콘(잉크 블루 바탕 + 흰 기호)이다. 바꿀 때는 같은 파일 이름으로 덮어쓴다.

@@ -1,0 +1,847 @@
+//! 휴대폰 연결 — 받아쓰기 휴대폰 앱이 QR 로 이 PC 를 등록하고, 녹음을 보내 PC 가 받아 적게 한다 (docs/LINK.md)
+//!
+//! - **켤 때만 듣는다**: 설정 › 일반 › 휴대폰 연결을 켜면 `link_port`(기본 47821)에서 HTTPS 로 듣는다. 끄면 닫는다.
+//! - **TLS + 지문 고정**: 처음 켤 때 이 PC 만의 자체 서명 인증서를 만들어 설정 폴더에 둔다. QR 에 인증서 SHA-256 을
+//!   넣어 휴대폰은 그 인증서만 믿는다 (같은 Wi-Fi 의 다른 기기가 가로채지 못하게).
+//! - **QR 일회용 코드 → 기기 토큰**: QR 코드는 5분 · 한 번만 쓰고, 새 QR 을 만들면 이전 것은 무효. 5분에 10번 틀리면
+//!   새 QR 을 만들 때까지 잠근다. 등록하면 256bit 토큰을 주고 PC 는 그 SHA-256 만 `link.json` 에 둔다.
+//! - **받은 녹음**: `phone-inbox/<받은 번호>/<원래 이름>` 에 다 받은 뒤에야 옮겨 놓고, 녹음 폴더 지켜보기 워커(watch.rs)가
+//!   녹음 · 다른 받아쓰기가 없을 때 차례로 받아 적고 요약까지 한다. 진행은 `GET /api/v1/uploads` 로 휴대폰이 본다.
+
+use std::collections::VecDeque;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::{Method, Request, Response, StatusCode};
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::AppState;
+
+pub const DEFAULT_PORT: u16 = 47821;
+/// 프로토콜 판 — 휴대폰 앱이 이보다 높은 판을 요구하면 PC 를 업데이트하라고 안내한다
+pub const PROTOCOL: u32 = 1;
+/// QR 에 넣는 주소 — 앱이 없는 휴대폰 카메라로 찍으면 설치 안내 페이지가 열린다 (앱은 `#` 뒤만 읽는다)
+const PAIR_URL: &str = "https://jeiel85.github.io/badasugi/pair.html";
+const CODE_TTL: Duration = Duration::from_secs(5 * 60);
+const MAX_FAILS: usize = 10;
+/// 녹음 한 개의 최대 크기 (휴대폰 녹음 몇 시간 분량)
+const MAX_UPLOAD: u64 = 2 * 1024 * 1024 * 1024;
+/// 마지막 접속 시각은 이만큼 지나야 다시 저장한다 (휴대폰이 몇 초마다 물어도 디스크를 덜 쓰게)
+const SEEN_SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
+
+// ───────────────────────── 기억 (link.json) ─────────────────────────
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+    /// 기기 토큰의 SHA-256 (hex) — 토큰 자체는 두지 않는다
+    pub token_sha256: String,
+    pub paired_at: String,
+    pub last_seen: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Book {
+    /// 이 PC 의 연결 번호 (휴대폰이 같은 PC 인지 알아보는 데)
+    pc_id: String,
+    devices: Vec<Device>,
+}
+
+impl Book {
+    fn save(&self, path: &Path) {
+        let r = (|| -> anyhow::Result<()> {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let tmp = path.with_extension("json.tmp");
+            std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+            std::fs::rename(tmp, path)?;
+            Ok(())
+        })();
+        if let Err(e) = r {
+            log::warn!("휴대폰 연결 기억(link.json)을 저장하지 못함: {e}");
+        }
+    }
+}
+
+struct Pairing {
+    code_sha256: [u8; 32],
+    expires: Instant,
+}
+
+struct Running {
+    port: u16,
+    stop: tokio::sync::watch::Sender<bool>,
+}
+
+#[derive(Default)]
+struct Inner {
+    book: Book,
+    pairing: Option<Pairing>,
+    fails: VecDeque<Instant>,
+    running: Option<Running>,
+    problem: Option<String>,
+    /// 기기 id → 마지막으로 저장한 접속 시각
+    seen_saved: std::collections::HashMap<String, Instant>,
+}
+
+pub struct Link {
+    book_path: PathBuf,
+    cert_dir: PathBuf,
+    inbox: PathBuf,
+    inner: Mutex<Inner>,
+}
+
+impl Link {
+    pub fn load(config_dir: &Path) -> Self {
+        let book_path = config_dir.join("link.json");
+        let mut book: Book = crate::settings::load_json_or_default(&book_path);
+        if book.pc_id.is_empty() {
+            book.pc_id = hex::encode(random::<8>());
+            book.save(&book_path);
+        }
+        Self {
+            book_path,
+            cert_dir: config_dir.to_path_buf(),
+            inbox: config_dir.join("phone-inbox"),
+            inner: Mutex::new(Inner { book, ..Default::default() }),
+        }
+    }
+
+    pub fn inbox(&self) -> &Path {
+        &self.inbox
+    }
+}
+
+/// 휴대폰 연결을 켰으면 받은 편지함 (녹음 폴더 지켜보기 워커가 함께 받아 적는다)
+pub fn inbox_if_on(app: &AppHandle) -> Option<PathBuf> {
+    let on = app.state::<AppState>().settings.lock().link_enabled;
+    on.then(|| app.try_state::<Link>().map(|l| l.inbox.clone())).flatten()
+}
+
+/// 받다 만 녹음(앱이 받는 사이 꺼짐)을 지운다
+fn clean_partial(inbox: &Path) {
+    let Ok(rd) = std::fs::read_dir(inbox) else {
+        return;
+    };
+    for e in rd.flatten() {
+        if e.file_name().to_string_lossy().starts_with(".part-") {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    getrandom::getrandom(&mut b).expect("OS 난수를 읽지 못함");
+    b
+}
+
+fn sha256(b: &[u8]) -> [u8; 32] {
+    Sha256::digest(b).into()
+}
+
+/// 고정 시간 비교 (맞는 앞자리 수로 코드를 맞혀 가지 못하게)
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+fn now_str() -> String {
+    chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()
+}
+
+fn b64url(b: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+// ───────────────────────── 인증서 ─────────────────────────
+
+struct Cert {
+    der: Vec<u8>,
+    key_der: Vec<u8>,
+}
+
+impl Cert {
+    fn fingerprint(&self) -> String {
+        hex::encode(sha256(&self.der))
+    }
+}
+
+/// 이 PC 의 자체 서명 인증서 — 없으면 만든다 (지문이 바뀌면 휴대폰을 다시 등록해야 하므로 지우지 않는다)
+fn load_or_make_cert(dir: &Path) -> anyhow::Result<Cert> {
+    let cp = dir.join("link-cert.der");
+    let kp = dir.join("link-key.der");
+    if let (Ok(der), Ok(key_der)) = (std::fs::read(&cp), std::fs::read(&kp)) {
+        if !der.is_empty() && !key_der.is_empty() {
+            return Ok(Cert { der, key_der });
+        }
+    }
+    let ck = rcgen::generate_simple_self_signed(vec!["badasugi.local".to_string()])?;
+    let der = ck.cert.der().to_vec();
+    let key_der = ck.key_pair.serialize_der();
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(&kp, &key_der)?;
+    std::fs::write(&cp, &der)?;
+    log::info!("휴대폰 연결 인증서를 새로 만듦");
+    Ok(Cert { der, key_der })
+}
+
+// ───────────────────────── 켜고 끄기 ─────────────────────────
+
+/// 설정대로 서버를 켜거나 끈다 (시작할 때 · 설정을 저장할 때)
+pub fn apply(app: &AppHandle) {
+    let (enabled, port) = {
+        let st = app.state::<AppState>();
+        let s = st.settings.lock();
+        (s.link_enabled, s.link_port)
+    };
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let running_port = i.running.as_ref().map(|r| r.port);
+    if enabled && running_port == Some(port) {
+        return;
+    }
+    if let Some(r) = i.running.take() {
+        let _ = r.stop.send(true);
+        log::info!("휴대폰 연결 닫음 (포트 {})", r.port);
+    }
+    i.problem = None;
+    if !enabled {
+        i.pairing = None;
+        return;
+    }
+    clean_partial(&link.inbox);
+    match start(app, &link.cert_dir, port) {
+        Ok(stop) => {
+            i.running = Some(Running { port, stop });
+            log::info!("휴대폰 연결 켬 (포트 {port})");
+        }
+        Err(e) => {
+            log::warn!("휴대폰 연결을 켜지 못함: {e}");
+            i.problem = Some(e);
+        }
+    }
+}
+
+fn start(app: &AppHandle, cert_dir: &Path, port: u16) -> Result<tokio::sync::watch::Sender<bool>, String> {
+    let cert = load_or_make_cert(cert_dir).map_err(|e| format!("인증서를 만들지 못했어요 ({e})"))?;
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![rustls::pki_types::CertificateDer::from(cert.der.clone())],
+            rustls::pki_types::PrivateKeyDer::Pkcs8(cert.key_der.clone().into()),
+        )
+        .map_err(|e| format!("인증서를 쓰지 못했어요 ({e})"))?;
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    // 포트를 먼저 잡아 본다 — 다른 프로그램이 쓰고 있으면 설정 화면에 바로 알린다
+    let std_listener = std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AddrInUse {
+            format!("포트 {port} 를 다른 프로그램이 쓰고 있어요 — 설정에서 다른 포트로 바꿔 주세요")
+        } else {
+            format!("포트 {port} 를 열지 못했어요 ({e})")
+        }
+    })?;
+    std_listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let listener = match tokio::net::TcpListener::from_std(std_listener) {
+            Ok(l) => l,
+            Err(e) => {
+                log::warn!("휴대폰 연결: 듣기를 시작하지 못함: {e}");
+                return;
+            }
+        };
+        loop {
+            tokio::select! {
+                _ = stop_rx.changed() => break,
+                acc = listener.accept() => {
+                    let Ok((tcp, peer)) = acc else { continue };
+                    let acceptor = acceptor.clone();
+                    let app = app.clone();
+                    // 연결을 끄거나 포트를 바꾸면 이미 열린 연결(keep-alive)도 끊는다 — 받다 만 녹음(.part-)은 다음 시작 때 지운다
+                    let mut conn_stop = stop_rx.clone();
+                    tokio::spawn(async move {
+                        let tls = tokio::select! {
+                            _ = conn_stop.changed() => return,
+                            t = tokio::time::timeout(Duration::from_secs(15), acceptor.accept(tcp)) => match t {
+                                Ok(Ok(t)) => t,
+                                _ => return,
+                            },
+                        };
+                        let svc = hyper::service::service_fn(move |req| {
+                            let app = app.clone();
+                            async move { Ok::<_, std::convert::Infallible>(handle(app, req, peer).await) }
+                        });
+                        let conn = hyper::server::conn::http1::Builder::new()
+                            .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
+                        tokio::select! {
+                            _ = conn => {}
+                            _ = conn_stop.changed() => {}
+                        }
+                    });
+                }
+            }
+        }
+    });
+    Ok(stop_tx)
+}
+
+// ───────────────────────── QR · 상태 (설정 화면) ─────────────────────────
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkStatus {
+    enabled: bool,
+    running: bool,
+    port: u16,
+    problem: Option<String>,
+    addresses: Vec<String>,
+    devices: Vec<Device>,
+}
+
+#[tauri::command]
+pub fn link_status(app: AppHandle) -> LinkStatus {
+    let (enabled, port) = {
+        let st = app.state::<AppState>();
+        let s = st.settings.lock();
+        (s.link_enabled, s.link_port)
+    };
+    let link = app.state::<Link>();
+    let i = link.inner.lock();
+    LinkStatus {
+        enabled,
+        running: i.running.is_some(),
+        port,
+        problem: i.problem.clone(),
+        addresses: hosts().iter().map(|h| h.to_string()).collect(),
+        devices: i.book.devices.clone(),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairQr {
+    svg: String,
+    url: String,
+    /// 남은 초
+    expires_in: u64,
+}
+
+/// QR 에 넣을 내용 (짧은 키 — QR 이 덜 빽빽하게)
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct PairPayload {
+    /// 프로토콜 판
+    pub v: u32,
+    /// PC 연결 번호
+    pub id: String,
+    /// PC 이름
+    pub n: String,
+    /// 주소들 (같은 Wi-Fi · Tailscale)
+    pub h: Vec<String>,
+    pub p: u16,
+    /// 인증서 SHA-256 (hex)
+    pub fp: String,
+    /// 일회용 코드
+    pub c: String,
+}
+
+/// 새 등록 QR — 이전 QR 은 무효가 된다
+#[tauri::command]
+pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
+    let port = app.state::<AppState>().settings.lock().link_port;
+    let link = app.state::<Link>();
+    let cert = load_or_make_cert(&link.cert_dir).map_err(|e| e.to_string())?;
+    let mut i = link.inner.lock();
+    if i.running.is_none() {
+        return Err(i.problem.clone().unwrap_or_else(|| "휴대폰 연결이 꺼져 있어요".into()));
+    }
+    let code = random::<16>();
+    i.pairing = Some(Pairing { code_sha256: sha256(&code), expires: Instant::now() + CODE_TTL });
+    i.fails.clear();
+    let payload = PairPayload {
+        v: PROTOCOL,
+        id: i.book.pc_id.clone(),
+        n: pc_name(),
+        h: hosts().iter().map(|h| h.to_string()).collect(),
+        p: port,
+        fp: cert.fingerprint(),
+        c: b64url(&code),
+    };
+    let url = format!("{PAIR_URL}#{}", b64url(&serde_json::to_vec(&payload).map_err(|e| e.to_string())?));
+    let qr = qrcode::QrCode::with_error_correction_level(url.as_bytes(), qrcode::EcLevel::L).map_err(|e| e.to_string())?;
+    let svg = qr
+        .render::<qrcode::render::svg::Color>()
+        .min_dimensions(220, 220)
+        .quiet_zone(true)
+        .dark_color(qrcode::render::svg::Color("#1c1917"))
+        .light_color(qrcode::render::svg::Color("#ffffff"))
+        .build();
+    Ok(PairQr { svg, url, expires_in: CODE_TTL.as_secs() })
+}
+
+/// 등록한 휴대폰을 지운다 (그 휴대폰의 토큰은 바로 쓸 수 없게 된다)
+#[tauri::command]
+pub fn link_revoke(app: AppHandle, id: String) -> Result<(), String> {
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let before = i.book.devices.len();
+    i.book.devices.retain(|d| d.id != id);
+    if i.book.devices.len() == before {
+        return Err("이미 지운 휴대폰이에요".into());
+    }
+    i.book.save(&link.book_path);
+    Ok(())
+}
+
+fn pc_name() -> String {
+    std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "내 PC".into())
+}
+
+/// 휴대폰이 닿을 수 있는 이 PC 의 IPv4 주소 — 같은 Wi-Fi(사설 대역)를 먼저, 그다음 Tailscale(100.64/10)
+pub fn hosts() -> Vec<Ipv4Addr> {
+    let Ok(ifs) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let mut v: Vec<Ipv4Addr> = ifs
+        .into_iter()
+        .filter_map(|i| match i.ip() {
+            IpAddr::V4(a) if !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() => Some(a),
+            _ => None,
+        })
+        .collect();
+    v.sort_by_key(|a| (host_rank(a), a.octets()));
+    v.dedup();
+    v
+}
+
+fn host_rank(a: &Ipv4Addr) -> u8 {
+    let o = a.octets();
+    match o {
+        [192, 168, ..] => 0,
+        [10, ..] => 1,
+        [172, b, ..] if (16..32).contains(&b) => 1,
+        [100, b, ..] if (64..128).contains(&b) => 2,
+        _ => 3,
+    }
+}
+
+// ───────────────────────── 요청 처리 ─────────────────────────
+
+type Resp = Response<Full<Bytes>>;
+
+fn json<T: Serialize>(status: StatusCode, v: &T) -> Resp {
+    let body = serde_json::to_vec(v).unwrap_or_default();
+    Response::builder()
+        .status(status)
+        .header("content-type", "application/json; charset=utf-8")
+        .header("cache-control", "no-store")
+        .body(Full::new(Bytes::from(body)))
+        .unwrap_or_else(|_| Response::new(Full::new(Bytes::new())))
+}
+
+fn error(status: StatusCode, message: &str) -> Resp {
+    json(status, &serde_json::json!({ "error": message }))
+}
+
+async fn handle(app: AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp {
+    let path = req.uri().path().trim_end_matches('/').to_string();
+    let method = req.method().clone();
+    // 끄는 사이에 들어온 요청도 받지 않는다 (연결은 위에서 곧 끊긴다)
+    if !app.state::<AppState>().settings.lock().link_enabled {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "PC 에서 휴대폰 연결이 꺼져 있어요");
+    }
+    let r = match (method.clone(), path.as_str()) {
+        (Method::GET, "/api/v1/hello") => json(StatusCode::OK, &serde_json::json!({ "app": "badasugi", "v": PROTOCOL })),
+        (Method::POST, "/api/v1/pair") => pair(&app, req, peer).await,
+        _ => match authorize(&app, &req) {
+            Err(r) => r,
+            Ok(device) => route(&app, req, &device, method, &path).await,
+        },
+    };
+    r
+}
+
+async fn route(app: &AppHandle, req: Request<Incoming>, device: &Device, method: Method, path: &str) -> Resp {
+    match (method, path) {
+        (Method::GET, "/api/v1/info") => info(app),
+        (Method::POST, "/api/v1/uploads") => upload(app, req, device).await,
+        (Method::GET, "/api/v1/uploads") => json(StatusCode::OK, &crate::watch::phone_jobs(app)),
+        (Method::GET, "/api/v1/sessions") => sessions(app, req.uri().query()),
+        (Method::GET, p) if p.starts_with("/api/v1/sessions/") => session(app, &p["/api/v1/sessions/".len()..]),
+        (Method::DELETE, "/api/v1/devices/self") => {
+            let link = app.state::<Link>();
+            let mut i = link.inner.lock();
+            i.book.devices.retain(|d| d.id != device.id);
+            i.book.save(&link.book_path);
+            drop(i);
+            let _ = app.emit("bd://link", serde_json::json!({ "kind": "removed", "name": device.name }));
+            json(StatusCode::OK, &serde_json::json!({ "ok": true }))
+        }
+        _ => error(StatusCode::NOT_FOUND, "없는 주소예요"),
+    }
+}
+
+fn bearer(req: &Request<Incoming>) -> Option<String> {
+    let h = req.headers().get(hyper::header::AUTHORIZATION)?.to_str().ok()?;
+    h.strip_prefix("Bearer ").map(|t| t.trim().to_string())
+}
+
+fn authorize(app: &AppHandle, req: &Request<Incoming>) -> Result<Device, Resp> {
+    let Some(token) = bearer(req) else {
+        return Err(error(StatusCode::UNAUTHORIZED, "등록되지 않은 휴대폰이에요"));
+    };
+    let h = hex::encode(sha256(token.as_bytes()));
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let Some(pos) = i.book.devices.iter().position(|d| same(d.token_sha256.as_bytes(), h.as_bytes())) else {
+        return Err(error(StatusCode::UNAUTHORIZED, "이 PC 에서 등록이 지워졌어요 — QR 로 다시 등록해 주세요"));
+    };
+    i.book.devices[pos].last_seen = now_str();
+    let d = i.book.devices[pos].clone();
+    let due = i.seen_saved.get(&d.id).is_none_or(|t| t.elapsed() >= SEEN_SAVE_EVERY);
+    if due {
+        i.seen_saved.insert(d.id.clone(), Instant::now());
+        i.book.save(&link.book_path);
+    }
+    Ok(d)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PairReq {
+    code: String,
+    device_id: String,
+    device_name: String,
+    #[serde(default)]
+    platform: String,
+}
+
+async fn read_small(req: Request<Incoming>, limit: usize) -> Result<Bytes, Resp> {
+    let body = http_body_util::Limited::new(req.into_body(), limit);
+    match body.collect().await {
+        Ok(c) => Ok(c.to_bytes()),
+        Err(_) => Err(error(StatusCode::PAYLOAD_TOO_LARGE, "요청이 너무 커요")),
+    }
+}
+
+async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp {
+    let body = match read_small(req, 16 * 1024).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let Ok(p) = serde_json::from_slice::<PairReq>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "잘못된 요청이에요");
+    };
+    let code = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p.code.trim()).unwrap_or_default();
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let now = Instant::now();
+    while i.fails.front().is_some_and(|t| now.duration_since(*t) > CODE_TTL) {
+        i.fails.pop_front();
+    }
+    if i.fails.len() >= MAX_FAILS {
+        return error(StatusCode::TOO_MANY_REQUESTS, "잘못된 코드가 너무 많았어요 — PC 에서 QR 을 새로 만들어 주세요");
+    }
+    let ok = i.pairing.as_ref().is_some_and(|pg| now < pg.expires && same(&pg.code_sha256, &sha256(&code)));
+    if !ok {
+        i.fails.push_back(now);
+        log::warn!("휴대폰 등록 실패 ({peer}): 코드가 틀리거나 지났음");
+        return error(StatusCode::FORBIDDEN, "QR 이 지났거나 맞지 않아요 — PC 에서 QR 을 새로 만들어 주세요");
+    }
+    // 한 번만 쓴다
+    i.pairing = None;
+    let token = b64url(&random::<32>());
+    let device_id = p.device_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect::<String>();
+    let name: String = p.device_name.trim().chars().take(60).collect();
+    let name = if name.is_empty() { "휴대폰".to_string() } else { name };
+    // 같은 휴대폰을 다시 등록하면 예전 항목을 바꾼다
+    i.book.devices.retain(|d| d.id != device_id || device_id.is_empty());
+    let id = if device_id.is_empty() { hex::encode(random::<8>()) } else { device_id };
+    i.book.devices.push(Device {
+        id: id.clone(),
+        name: name.clone(),
+        platform: p.platform.chars().take(20).collect(),
+        token_sha256: hex::encode(sha256(token.as_bytes())),
+        paired_at: now_str(),
+        last_seen: now_str(),
+    });
+    i.book.save(&link.book_path);
+    let pc_id = i.book.pc_id.clone();
+    drop(i);
+    log::info!("휴대폰 등록: {name}");
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "paired", "name": name }));
+    json(
+        StatusCode::OK,
+        &serde_json::json!({
+            "token": token,
+            "deviceId": id,
+            "pcId": pc_id,
+            "pcName": pc_name(),
+            "version": app.package_info().version.to_string(),
+            "v": PROTOCOL,
+        }),
+    )
+}
+
+fn info(app: &AppHandle) -> Resp {
+    let st = app.state::<AppState>();
+    let recording = *st.rec.lock() != crate::RecState::Idle && !crate::watch::job_running(app);
+    let link = app.state::<Link>();
+    let pc_id = link.inner.lock().book.pc_id.clone();
+    json(
+        StatusCode::OK,
+        &serde_json::json!({
+            "pcId": pc_id,
+            "pcName": pc_name(),
+            "version": app.package_info().version.to_string(),
+            "v": PROTOCOL,
+            "recording": recording,
+            "engineProblem": crate::engine_problem(app),
+        }),
+    )
+}
+
+/// 휴대폰이 보낸 녹음 이름을 안전하게 — 경로 · 제어 문자를 빼고, 받아 적을 수 있는 확장자만
+pub fn safe_name(raw: &str) -> Option<String> {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    let cleaned: String = base
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+        .take(120)
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.').to_string();
+    crate::watch::is_audio_name(&cleaned).then_some(cleaned)
+}
+
+fn query_param(q: Option<&str>, key: &str) -> Option<String> {
+    q?.split('&').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        (k == key).then(|| percent_decode(v))
+    })
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < b.len() => match (hex_val(b[i + 1]), hex_val(b[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push(h << 4 | l);
+                    i += 3;
+                }
+                _ => {
+                    out.push(b'%');
+                    i += 1;
+                }
+            },
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(c: u8) -> Option<u8> {
+    (c as char).to_digit(16).map(|d| d as u8)
+}
+
+/// 녹음 받기 — 본문을 그대로 파일에 쓰고, 다 받은 뒤에야 받은 편지함에 옮겨 놓는다
+async fn upload(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Resp {
+    let q = req.uri().query().map(str::to_string);
+    let Some(name) = query_param(q.as_deref(), "name").and_then(|n| safe_name(&n)) else {
+        return error(StatusCode::BAD_REQUEST, "받아 적을 수 없는 파일이에요 (m4a · mp3 · wav · ogg · opus · flac · mp4)");
+    };
+    let want_sha = req.headers().get("x-content-sha256").and_then(|v| v.to_str().ok()).map(|s| s.to_ascii_lowercase());
+    let len = req
+        .headers()
+        .get(hyper::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    if len.is_some_and(|l| l > MAX_UPLOAD) {
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "녹음이 너무 커요 (2GB 까지)");
+    }
+    let inbox = app.state::<Link>().inbox.clone();
+    let id = format!("{}-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"), hex::encode(random::<3>()));
+    let tmp_dir = inbox.join(format!(".part-{id}"));
+    let final_dir = inbox.join(&id);
+    if let Err(e) = tokio::fs::create_dir_all(&tmp_dir).await {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("받을 폴더를 만들지 못했어요 ({e})"));
+    }
+    let r = write_body(req.into_body(), &tmp_dir.join(&name), want_sha.as_deref()).await;
+    if let Err(msg) = r {
+        let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
+        return error(StatusCode::BAD_REQUEST, &msg);
+    }
+    // 보낸 휴대폰 · 요약 여부를 옆에 적어 둔다 (받아 적은 뒤 요약할지 · 화면에 누가 보냈는지)
+    let summarize = query_param(q.as_deref(), "summarize").map_or(true, |v| v != "0");
+    let meta = serde_json::json!({ "device": device.name, "deviceId": device.id, "summarize": summarize, "name": name });
+    let _ = tokio::fs::write(tmp_dir.join(crate::watch::PHONE_META), serde_json::to_vec(&meta).unwrap_or_default()).await;
+    if let Err(e) = tokio::fs::rename(&tmp_dir, &final_dir).await {
+        let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
+        return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("받은 녹음을 옮기지 못했어요 ({e})"));
+    }
+    log::info!("휴대폰({})에서 녹음을 받음: {name}", device.name);
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "received", "name": name, "device": device.name }));
+    crate::watch::wake(app);
+    json(StatusCode::OK, &serde_json::json!({ "id": id }))
+}
+
+async fn write_body(mut body: Incoming, path: &Path, want_sha: Option<&str>) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let mut f = tokio::fs::File::create(path).await.map_err(|e| format!("파일을 만들지 못했어요 ({e})"))?;
+    let mut hasher = Sha256::new();
+    let mut total: u64 = 0;
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|e| format!("받는 중에 연결이 끊겼어요 ({e})"))?;
+        if let Ok(data) = frame.into_data() {
+            total += data.len() as u64;
+            if total > MAX_UPLOAD {
+                return Err("녹음이 너무 커요 (2GB 까지)".into());
+            }
+            hasher.update(&data);
+            f.write_all(&data).await.map_err(|e| format!("저장하지 못했어요 ({e})"))?;
+        }
+    }
+    f.flush().await.map_err(|e| e.to_string())?;
+    if total == 0 {
+        return Err("빈 파일이에요".into());
+    }
+    if let Some(w) = want_sha {
+        if hex::encode(hasher.finalize()) != w {
+            return Err("받은 파일이 보낸 것과 달라요 — 다시 보내 주세요".into());
+        }
+    }
+    Ok(())
+}
+
+fn sessions(app: &AppHandle, q: Option<&str>) -> Resp {
+    let limit = query_param(q, "limit").and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 500);
+    let list = app.state::<AppState>().store.lock().list();
+    let list: Vec<_> = list.into_iter().take(limit).collect();
+    json(StatusCode::OK, &list)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LineDto {
+    start_ms: u64,
+    end_ms: u64,
+    speaker: String,
+    speaker_no: Option<u32>,
+    text: String,
+}
+
+fn session(app: &AppHandle, id: &str) -> Resp {
+    if id.is_empty() || id.contains(['/', '\\', '.']) {
+        return error(StatusCode::BAD_REQUEST, "잘못된 기록이에요");
+    }
+    let doc = match app.state::<AppState>().store.lock().load(id) {
+        Ok(d) => d,
+        Err(_) => return error(StatusCode::NOT_FOUND, "기록을 찾을 수 없어요"),
+    };
+    let lines: Vec<LineDto> = doc
+        .utterances
+        .iter()
+        .filter(|u| !u.text.trim().is_empty())
+        .map(|u| LineDto {
+            start_ms: u.start_ms,
+            end_ms: u.end_ms,
+            speaker: doc.speaker_name(u.speaker),
+            speaker_no: u.speaker,
+            text: u.text.clone(),
+        })
+        .collect();
+    json(
+        StatusCode::OK,
+        &serde_json::json!({
+            "id": doc.id,
+            "title": doc.title,
+            "startedAt": doc.started_at,
+            "durationMs": doc.duration_ms,
+            "engine": doc.engine,
+            "sourceFile": doc.source_file,
+            "summary": doc.summary,
+            "lines": lines,
+        }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_from_the_phone_are_made_safe() {
+        assert_eq!(safe_name("회의 12월 5일.m4a").as_deref(), Some("회의 12월 5일.m4a"));
+        assert_eq!(safe_name("../../Windows/evil.m4a").as_deref(), Some("evil.m4a"));
+        assert_eq!(safe_name(r"C:\x\..\a.mp3").as_deref(), Some("a.mp3"));
+        assert_eq!(safe_name("...hidden.wav").as_deref(), Some("hidden.wav"));
+        assert_eq!(safe_name("a?b*c.ogg").as_deref(), Some("abc.ogg"));
+        assert_eq!(safe_name("메모.txt"), None);
+        assert_eq!(safe_name(""), None);
+        assert_eq!(safe_name("noext"), None);
+    }
+
+    #[test]
+    fn query_values_are_decoded() {
+        assert_eq!(query_param(Some("name=%ED%9A%8C%EC%9D%98.m4a&summarize=0"), "name").as_deref(), Some("회의.m4a"));
+        assert_eq!(query_param(Some("name=a+b.m4a"), "name").as_deref(), Some("a b.m4a"));
+        assert_eq!(query_param(Some("summarize=0"), "summarize").as_deref(), Some("0"));
+        assert_eq!(query_param(Some("x=1"), "name"), None);
+        assert_eq!(query_param(None, "name"), None);
+        assert_eq!(query_param(Some("name=100%"), "name").as_deref(), Some("100%"));
+    }
+
+    #[test]
+    fn constant_time_compare() {
+        assert!(same(b"abc", b"abc"));
+        assert!(!same(b"abc", b"abd"));
+        assert!(!same(b"abc", b"ab"));
+    }
+
+    #[test]
+    fn lan_addresses_come_before_tailscale() {
+        let mut v = vec![Ipv4Addr::new(100, 101, 1, 2), Ipv4Addr::new(192, 168, 0, 10), Ipv4Addr::new(10, 0, 0, 5)];
+        v.sort_by_key(|a| (host_rank(a), a.octets()));
+        assert_eq!(v, vec![Ipv4Addr::new(192, 168, 0, 10), Ipv4Addr::new(10, 0, 0, 5), Ipv4Addr::new(100, 101, 1, 2)]);
+    }
+
+    #[test]
+    fn pair_payload_round_trips() {
+        let p = PairPayload {
+            v: 1,
+            id: "abc".into(),
+            n: "내 PC".into(),
+            h: vec!["192.168.0.10".into()],
+            p: 47821,
+            fp: "00".into(),
+            c: "code".into(),
+        };
+        let s = serde_json::to_string(&p).unwrap();
+        assert_eq!(serde_json::from_str::<PairPayload>(&s).unwrap(), p);
+    }
+}

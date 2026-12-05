@@ -36,7 +36,8 @@ const api = T ? {
   onDrop: (fn) => T.webview.getCurrentWebview().onDragDropEvent(fn),
 } : createMock();
 
-const COLORS = ['#7c6cff', '#0ea5e9', '#f59e0b', '#10b981', '#f43f5e', '#6366f1', '#14b8a6', '#f97316', '#a855f7', '#84cc16'];
+// 화자 색: 채도를 낮춘 차분한 색 — 이름 앞 점 · 칩 · 재생 막대의 표지로만 쓴다 (밝은 · 어두운 테마 모두에서 구분되게)
+const COLORS = ['#5b74d6', '#2f9a8c', '#c08a3e', '#b0628c', '#6f9440', '#8a6fc6', '#3f8cbf', '#c46b4f', '#7d8291', '#9c8a3a'];
 const spkColor = (s) => (s == null ? 'var(--muted)' : COLORS[s % COLORS.length]);
 const SOURCE_LABEL = { mic: '마이크', system: '시스템 소리', both: '마이크 + 시스템' };
 // 회의 시작 알림이 지켜볼 수 있는 앱 (meeting.rs 의 MATCHERS 와 같은 id)
@@ -1130,7 +1131,7 @@ function onWatch(e) {
       break;
     case 'done':
       end();
-      toast(`녹음 폴더의 '${e.file}'을(를) 받아 적었어요${e.summarize ? ' · 요약하는 중…' : ''}`, '', 4000);
+      toast(`${e.phone ? '휴대폰이 보낸' : '녹음 폴더의'} '${e.file}'을(를) 받아 적었어요${e.summarize ? ' · 요약하는 중…' : ''}`, '', 4000);
       refreshLists();
       break;
     case 'summarized':
@@ -1147,7 +1148,7 @@ function onWatch(e) {
       break;
     case 'empty':
       end();
-      toast(`녹음 폴더의 '${e.file}'에는 받아 적을 말이 없었어요`);
+      toast(`${e.phone ? '휴대폰이 보낸' : '녹음 폴더의'} '${e.file}'에는 받아 적을 말이 없었어요`);
       break;
     case 'stopped':
       end();
@@ -1175,7 +1176,7 @@ function onWatch(e) {
       break;
   }
   renderDock();
-  if (!$('#panel-settings').hidden && S.setTab === 'general') renderWatch();
+  if (!$('#panel-settings').hidden && S.setTab === 'general') { renderWatch(); renderLink(); }
 }
 
 $('#btn-min').addEventListener('click', () => api.win.minimize());
@@ -4505,6 +4506,7 @@ function renderSettings() {
   $('#opt-watch').checked = !!s.watchFolder;
   $('#opt-watch-sum').checked = s.watchSummarize !== false;
   renderWatch();
+  renderLink();
   setSeg('seg-theme', s.theme || 'system');
   renderAbout();
 }
@@ -4587,6 +4589,86 @@ async function renderWatch() {
   if (st.stopped || st.failed) lines.push('멈춘 · 받아 적지 못한 파일은 창에 끌어 놓으면 다시 받아 적어요.');
   box.innerHTML = lines.join('<br>');
 }
+// ── 휴대폰 연결 (link.rs) ──
+let linkReq = 0;
+let linkQrTimer = 0;
+async function renderLink(freshQr = false) {
+  const s = S.settings;
+  if (!s) return;
+  const on = !!s.linkEnabled;
+  $('#opt-link').checked = on;
+  $('#opt-link-sum').checked = s.linkSummarize !== false;
+  $('#opt-link-port').value = s.linkPort || 47821;
+  for (const id of ['link-pair', 'link-devices-field', 'link-sum-row', 'link-port-row']) $(`#${id}`).hidden = !on;
+  const box = $('#link-status');
+  const my = ++linkReq;
+  if (!on) { box.hidden = true; clearTimeout(linkQrTimer); return; }
+  let st = null;
+  try { st = await api.invoke('link_status'); } catch { /* 비움 */ }
+  if (my !== linkReq || !st) return;
+  const lines = [];
+  if (st.problem) lines.push(`<span class="warn">${esc(st.problem)}</span>`);
+  else if (st.running) lines.push('휴대폰을 기다리는 중 — Windows 방화벽 창이 뜨면 <b>개인 네트워크</b>를 허용해 주세요');
+  box.innerHTML = lines.join('<br>');
+  box.hidden = !lines.length;
+  $('#link-addr').textContent = st.addresses.length ? `${st.addresses.join(' · ')} : ${st.port}` : '네트워크 주소를 찾지 못했어요 — Wi-Fi 연결을 확인해 주세요';
+  const devs = $('#link-devices');
+  devs.innerHTML = st.devices.length
+    ? st.devices.map((d) => `<div class="link-dev"><div><b>${esc(d.name)}</b><small>${esc(d.lastSeen ? `마지막 연결 ${String(d.lastSeen).slice(5)}` : `등록 ${String(d.pairedAt).slice(5)}`)}</small></div><button type="button" class="btn danger sm" data-revoke="${esc(d.id)}">연결 끊기</button></div>`).join('')
+    : '<span class="link-none">아직 없어요 — 휴대폰 앱에서 위 QR 을 찍어 주세요</span>';
+  if (st.running && (freshQr || !$('#link-qr').dataset.at)) await makeLinkQr();
+  if (!st.running) { $('#link-qr').innerHTML = ''; delete $('#link-qr').dataset.at; }
+}
+async function makeLinkQr() {
+  const qr = $('#link-qr');
+  try {
+    const r = await api.invoke('link_pair_qr');
+    qr.innerHTML = r.svg;
+    qr.dataset.url = r.url;
+    qr.classList.remove('expired');
+    qr.dataset.at = String(Date.now());
+    $('#link-qr-note').textContent = '이 QR 은 5분 동안 한 번만 쓸 수 있어요';
+    clearTimeout(linkQrTimer);
+    linkQrTimer = setTimeout(() => {
+      qr.classList.add('expired');
+      delete qr.dataset.at;
+      delete qr.dataset.url;
+      $('#link-qr-note').textContent = 'QR 이 지났어요 — 새 QR 을 눌러 주세요';
+    }, (r.expiresIn || 300) * 1000);
+  } catch (e) {
+    qr.innerHTML = '';
+    $('#link-qr-note').textContent = String(e);
+  }
+}
+$('#opt-link').addEventListener('change', (e) => {
+  S.settings.linkEnabled = e.target.checked;
+  saveSettings();
+  renderLink(true);
+  // 서버가 뜨는 데 잠깐 걸린다
+  setTimeout(() => renderLink(), 900);
+});
+bind('opt-link-sum', (t) => (S.settings.linkSummarize = t.checked));
+bind('opt-link-port', (t) => {
+  const p = Math.round(Number(t.value));
+  S.settings.linkPort = p >= 1024 && p <= 65535 ? p : 47821;
+  setTimeout(() => renderLink(true), 900);
+});
+$('#btn-link-qr').addEventListener('click', () => makeLinkQr());
+// 카메라로 찍기 어려울 때 — 같은 링크를 메신저 등으로 휴대폰에 보내 열면 똑같이 연결된다 (5분 · 한 번)
+$('#btn-link-copy').addEventListener('click', async () => {
+  const url = $('#link-qr').dataset.url;
+  if (!url) { toast('새 QR 을 먼저 만들어 주세요'); return; }
+  await navigator.clipboard.writeText(url);
+  toast('연결 링크를 복사했어요 — 5분 안에 휴대폰에서 열어 주세요');
+});
+$('#link-devices').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-revoke]');
+  if (!b) return;
+  if (!(await api.ask('이 휴대폰의 연결을 끊을까요? 다시 쓰려면 QR 로 다시 등록해야 해요.', { title: '받아쓰기', kind: 'warning' }))) return;
+  try { await api.invoke('link_revoke', { id: b.dataset.revoke }); } catch (err) { toast(String(err), 'warn'); }
+  renderLink();
+});
+
 async function pickWatchDir() {
   const r = await api.open({ directory: true, multiple: false, defaultPath: S.settings.watchDir || undefined });
   const dir = Array.isArray(r) ? r[0] : r;
@@ -5282,7 +5364,7 @@ function createMock() {
       diarization: { enabled: true, threshold: 0.45, maxSpeakers: 0, splitTurns: true }, rememberVoices: true,
       saveAudio: false, unloadWhenIdle: true, livePreview: 'auto', gpu: true, redoModel: '', hotkey: 'Ctrl+Alt+R', starHotkey: 'Ctrl+Alt+B', alwaysOnTop: false,
       meetingAlert: false, meetingApps: ['zoom', 'teams', 'browser', 'webex'], theme: 'system',
-      watchFolder: false, watchDir: '', watchSummarize: true, calendar: false,
+      watchFolder: false, watchDir: '', watchSummarize: true, linkEnabled: false, linkPort: 47821, linkSummarize: true, calendar: false,
       dictation: false, dictationHotkey: 'Ctrl+Alt+Space', dictationInsert: 'paste', dictationPolish: false,
       autoUpdate: true, lastVersion: '', miniMode: false, miniPos: null, fullBounds: null,
       summary: { provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: 'exaone3.5:7.8b', groqModel: 'openai/gpt-oss-120b', geminiModel: 'gemini-flash-latest', openaiModel: 'gpt-5-mini', anthropicModel: 'claude-opus-5-5', customUrl: '', customModel: '', template: 'meeting', templates: [] },
@@ -5339,6 +5421,8 @@ function createMock() {
       if (cmd === 'list_voices') return mockVoices;
       if (cmd === 'calendar_status') return { kind: 'ready', trusted: true, now: { subject: '주간 개발 회의', start: '2026-11-20 14:00', end: '2026-11-20 15:00', attendees: ['김 팀장', '이 개발', '박 디자인'] }, next: { subject: '고객사 미팅', start: '2026-11-20 16:00', end: '2026-11-20 17:00', attendees: [] } };
       if (cmd === 'watch_status') return { on: st.settings.watchFolder, problem: null, working: null, waiting: 1, done: 3, skipped: 12, stopped: 0, failed: 0, last: { state: 'done', name: '음성 메모 2026-11-20 0930.m4a', at: '2026-11-20 10:02', doc: 's4' } };
+      if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['192.168.0.12', '100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02' }] };
+      if (cmd === 'link_pair_qr') return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1zM10 10h2v2h-2z" fill="#1c1917"/></svg>', url: 'https://jeiel85.github.io/badasugi/pair.html#demo', expiresIn: 300 };
       if (cmd === 'forget_voice') { mockVoices = mockVoices.filter((v) => v.name !== args.name); return; }
       if (cmd === 'forget_all_voices') { mockVoices = []; return; }
       if (cmd === 'set_mini') { st.settings.miniMode = args.mini; handlers['bd://mini'] && handlers['bd://mini']({ payload: args.mini }); return; }
@@ -5365,7 +5449,7 @@ function createMock() {
       if (cmd === 'export_html') return '<article class="pd"><h1 class="pd-title">앱 출시 일정 회의</h1><table class="pd-meta"><tr><th>일시</th><td>2026-11-19 14:30</td></tr></table>'
         + '<h2>요약</h2><h3>할 일</h3><table class="pd-tbl"><colgroup><col style="width:8%"><col style="width:70%"><col style="width:22%"></colgroup><thead><tr><th>확인</th><th>할 일</th><th>기한</th></tr></thead>'
         + '<tbody><tr><td>☐</td><td>결제 모듈 배포 <span class="pd-t">[00:07]</span></td><td>금요일</td></tr></tbody></table>'
-        + '<h2>녹취록</h2><div class="pd-turn"><b style="color:#7c6cff">김 팀장</b><span class="pd-t">00:01</span></div><p class="pd-sp">시작하겠습니다.</p></article>';
+        + '<h2>녹취록</h2><div class="pd-turn"><b style="color:#5b74d6">김 팀장</b><span class="pd-t">00:01</span></div><p class="pd-sp">시작하겠습니다.</p></article>';
       if (cmd === 'print_pdf') { await new Promise((r) => setTimeout(r, 300)); return; }
       // 번역: 문장마다 앞에 [언어] 를 붙인 척, 몇 문장씩 (?trfail 이면 오류)
       if (cmd === 'translate_session') {

@@ -7,6 +7,7 @@ mod ask_all;
 mod calendar;
 mod dictate;
 mod inject;
+mod link;
 mod export;
 #[cfg(windows)]
 mod forward;
@@ -301,6 +302,8 @@ fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<()> {
     *st.settings.lock() = settings;
     // 녹음 폴더 지켜보기를 켰거나 폴더를 바꿨으면 바로 기준점을 잡게
     watch::wake(&app);
+    // 휴대폰 연결을 켜고 끄거나 포트를 바꿨으면 바로
+    link::apply(&app);
     // 녹음 보관 기간을 바꾸면 바로 한 번 (기록을 모두 읽으므로 따로)
     if keep_changed {
         let app2 = app.clone();
@@ -2696,6 +2699,7 @@ fn main() {
             app.manage(usage_book::UsageBook::load(config_dir_for_usage.join("usage.json")));
             app.manage(status::Status::new(tray_base));
             app.manage(watch::Watch::load(config_dir_for_usage.join("watch.json")));
+            app.manage(link::Link::load(&config_dir_for_usage));
             app.manage(dictate::Dictate::new());
             app.manage(redo::RedoQueue::default());
             log::info!(
@@ -2750,6 +2754,7 @@ fn main() {
             status::spawn_ticker(handle.clone());
             meeting::spawn(handle.clone());
             watch::spawn(handle.clone());
+            link::apply(&handle);
             spawn_audio_expiry(handle.clone());
             if let Some(file) = audio_arg(&std::env::args().collect::<Vec<_>>()) {
                 open_file_from_cli(handle.clone(), file);
@@ -2816,6 +2821,9 @@ fn main() {
             meeting::meet_ready,
             meeting::meet_answer,
             watch::watch_status,
+            link::link_status,
+            link::link_pair_qr,
+            link::link_revoke,
             calendar::calendar_status,
             dictate::dictate_state,
             dictate::dictate_ready,

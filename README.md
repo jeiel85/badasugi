@@ -9,7 +9,7 @@
 러스트(Rust)로 만들어 가볍고, 로컬 AI(whisper.cpp)로 인터넷 없이도 동작합니다.<br />
 트레이에서 한 번 누르면 시작 — 회의에만 집중하세요.
 
-[![Release](https://img.shields.io/github/v/release/jeiel85/badasugi?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=7c6cff)](https://github.com/jeiel85/badasugi/releases/latest)
+[![Release](https://img.shields.io/github/v/release/jeiel85/badasugi?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=3358d4)](https://github.com/jeiel85/badasugi/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-orange?logo=rust)
@@ -47,6 +47,7 @@
 | ⭐ **중요 표시** | 회의 중 "지금 이거 중요해" 싶으면 **`Ctrl+Alt+B`** — 다른 창을 보고 있어도(전역 단축키), 미니 창의 ⭐ 로도 돼요. 그때 말하던 문장에 ⭐ 가 붙고 메모에 `[12:34] ⭐` 줄로 남으며, **AI 요약이 그 부분을 꼭 다루고 그 요점에도 ⭐** 를 달아요. 지난 회의는 들으면서 표시하거나 문장 도구의 ⭐ 로 붙이고 떼요. |
 | 📝 **메모 · 코멘트 · 요약 고치기** | 창을 크게 띄우면 녹취록 **옆에 노트**(좁은 창은 아래) — 회의를 보면서 메모하고(⏱ 지금 시각 넣기), 문장마다 **코멘트**를 달고, AI 요약을 **직접 고칠** 수 있어요. **코멘트는 메모의 `[시각]` 줄**이에요 — 메모에 `[12:34]` 로 시작하는 줄을 쓰면 그 시각 문장에 코멘트로 붙고, 문장에서 단 코멘트도 메모에 시각 줄로 함께 적혀요(기준은 타임라인 하나). 화면이 넓으면 코멘트가 녹취록 오른쪽 여백, **그 문장 바로 옆**에 붙어요. 모두 기록에 저장되고 Markdown 회의록 · 검색에 함께 들어갑니다. |
 | 💾 **자동 저장 · 찾기 · 내보내기** | 말하는 동안 계속 저장(앱이 꺼져도 안전) — 회의가 길어질수록 저장 간격을 늘려(최대 10초) 디스크·OneDrive 부담을 줄입니다. 지난 회의 **전체 검색**, 녹취록 안 `Ctrl+F` 찾기 · `Ctrl+H` **찾아 바꾸기**(되돌리기 가능). 더블클릭으로 오타 수정(비우면 삭제) — 고친 말이 회의에 더 있으면 **모두 바꿀지**, **용어집에 넣을지** 물어봐요. Markdown · **Word(.docx)** · **PDF** · TXT · SRT 자막 · JSON — Word · PDF 는 결재 · 공유용으로 요약(할 일은 표로) · 메모 · 묻고 답하기 · 발언 통계 · 녹취록 · 코멘트까지 한 문서에. |
+| 📱 **휴대폰 앱 · 휴대폰 연결** | Android 앱으로 회의를 녹음해 **휴대폰에서 바로 받아 적거나**(기기 안 whisper · Groq · OpenAI API) **PC로 보내 PC가 받아 적게** 할 수 있어요. PC 설정 › **휴대폰 연결**을 켜고 QR 을 찍으면 끝 — 같은 Wi-Fi 나 Tailscale 안에서 암호화(TLS · 인증서 지문 고정)해 보내고, PC 가 화자를 나눠 받아 적고 요약까지 하면 결과를 휴대폰에서 봐요. 중계 서버 없이 내 PC 로만 가요([연결 방식](docs/LINK.md)). |
 | 🔄 **자동 업데이트** | 새 버전을 백그라운드에서 받아 두었다가, 쓰지 않을 때(트레이에 있을 때) 조용히 적용합니다. 서명(minisign)을 검증한 파일만 설치. |
 
 ## ⬇️ 설치
@@ -300,6 +301,7 @@ cargo build --release -p badasugi          # 실행 파일: target\release\badas
 cd src-tauri; cargo tauri build            # 설치 파일: target\release\bundle\nsis\
 ```
 
+- whisper 바인딩은 bindgen 으로 만들어 libclang 이 필요해요. LLVM 이 PATH 에 없으면 `scripts/build-env.ps1` 이 Android NDK 의 libclang 을 대신 써요.
 - `.cargo/config.toml` 이 whisper.cpp 를 **AVX2 기준 + /O2 최적화**로 빌드하도록 설정합니다.
   (cmake 크레이트가 Visual Studio 생성기에서 Release 최적화 플래그를 지우는 문제가 있어, 이 설정이 없으면 20배 이상 느려집니다.)
 - GPU 가속(배포본 기본): [Vulkan SDK](https://vulkan.lunarg.com/) 설치 후 `--features vulkan`. ggml 의 Vulkan 셰이더 생성기가 빌드 폴더 안 깊숙이 따로 CMake 프로젝트로 빌드되어 Visual Studio 생성기로는 경로 260자를 넘으므로, **Ninja 생성기 · 짧은 빌드 폴더**로 빌드합니다 — `scripts/build-env.ps1` 이 맞춰 줘요 (예: `$env:CARGO_TARGET_DIR = "D:\badasugi-gpu"`). CPU 만 쓰는 빌드는 `-Cpu` (스모크 · 릴리스 스크립트)
@@ -314,7 +316,8 @@ cd src-tauri; cargo tauri build            # 설치 파일: target\release\bundl
 crates/badasugi-core/   코어 (UI 독립) — 오디오·VAD·fbank·화자·ASR·파이프라인
   examples/             transcribe(파일 전사) · diarize(화자 구분 정확도) · replay(기록으로 화자 구분 재현) · bench(whisper 속도) · turns(화자 전환 진단) · live(장치 점검) · asrcompare(기록으로 음성 인식 다시 받아써 문체 비교)
 src-tauri/              Tauri 앱 — 트레이·단축키·설정·기록·요약
-ui/                     프런트엔드 (프레임워크 없는 HTML/CSS/JS)
+ui/                     프런트엔드 (프레임워크 없는 HTML/CSS/JS) — 디자인 규칙은 DESIGN.md
+mobile/                 Android 앱 (Kotlin · Compose) — 휴대폰에서 받아 적기 · PC로 보내기
 docs/                   홈페이지 (GitHub Pages)
 ```
 

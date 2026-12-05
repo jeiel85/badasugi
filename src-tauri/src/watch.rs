@@ -109,6 +109,11 @@ pub struct Book {
     pub active: Option<Active>,
 }
 
+/// 휴대폰이 보낸 녹음(link.rs)의 기억 키 앞머리 — 뒤에 받은 번호가 붙는다. 폴더를 바꿔도 지우지 않는다
+pub const PHONE_KEY: &str = "phone|";
+/// 휴대폰이 보낸 녹음 폴더 안의 설명 파일 (보낸 휴대폰 · 요약 여부)
+pub const PHONE_META: &str = "meta.json";
+
 /// 폴더에서 찾은 녹음 파일
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
@@ -116,11 +121,16 @@ pub struct Found {
     pub name: String,
     pub size: u64,
     pub modified: Option<SystemTime>,
+    /// 휴대폰이 보낸 녹음이면 받은 번호 (받은 편지함의 폴더 이름)
+    pub phone: Option<String>,
 }
 
 impl Found {
     pub fn key(&self) -> String {
-        file_key(&self.name, self.size)
+        match &self.phone {
+            Some(id) => format!("{PHONE_KEY}{id}"),
+            None => file_key(&self.name, self.size),
+        }
     }
 }
 
@@ -150,7 +160,8 @@ impl Book {
     /// 지켜보기를 켠다 — 지금 폴더에 있는 파일은 건너뛴다. 다른 폴더였으면 처음부터 → 건너뛴 파일 수
     pub fn arm(&mut self, dir: &str, found: &[Found]) -> usize {
         if !same_dir(&self.dir, dir) {
-            self.files.clear();
+            // 휴대폰이 보낸 녹음의 기억은 폴더와 상관없다 (지우면 다시 받아 적는다)
+            self.files.retain(|k, _| k.starts_with(PHONE_KEY));
         }
         self.dir = dir.trim().to_string();
         let mut n = 0;
@@ -247,9 +258,52 @@ fn scan(dir: &Path) -> std::io::Result<Vec<Found>> {
         if !md.is_file() || hidden_or_temp(&md) {
             continue;
         }
-        out.push(Found { path: e.path(), name, size: md.len(), modified: md.modified().ok() });
+        out.push(Found { path: e.path(), name, size: md.len(), modified: md.modified().ok(), phone: None });
     }
     Ok(out)
+}
+
+/// 휴대폰 받은 편지함 — 폴더 하나에 녹음 하나 (`.` 으로 시작하는 폴더는 아직 받는 중)
+fn scan_phone(inbox: &Path) -> Vec<Found> {
+    let Ok(rd) = std::fs::read_dir(inbox) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for e in rd.flatten() {
+        let id = e.file_name().to_string_lossy().into_owned();
+        if id.starts_with('.') || !e.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let Ok(files) = scan(&e.path()) else {
+            continue;
+        };
+        if let Some(mut f) = files.into_iter().next() {
+            f.phone = Some(id);
+            out.push(f);
+        }
+    }
+    out
+}
+
+/// 휴대폰이 보낸 녹음의 설명 (link.rs 가 받을 때 적어 둔다)
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PhoneMeta {
+    pub device: String,
+    pub summarize: bool,
+}
+
+impl Default for PhoneMeta {
+    fn default() -> Self {
+        Self { device: String::new(), summarize: true }
+    }
+}
+
+fn phone_meta(audio: &Path) -> PhoneMeta {
+    audio
+        .parent()
+        .map(|d| crate::settings::load_json_or_default(&d.join(PHONE_META)))
+        .unwrap_or_default()
 }
 
 #[cfg(windows)]
@@ -284,6 +338,8 @@ fn writer_gone(p: &Path) -> bool {
 struct Job {
     key: String,
     name: String,
+    /// 휴대폰이 보낸 녹음이면 그 파일 (요약 여부를 설명 파일에서 읽는다)
+    phone: Option<PathBuf>,
     doc: Option<String>,
     /// 녹음에 자리를 비켜 줌 (또는 앱 종료) → 받아 적던 기록을 지우고 다음에 처음부터
     yielded: bool,
@@ -378,6 +434,8 @@ struct Inner {
     on: bool,
     problem: Option<String>,
     waiting: usize,
+    /// 받아 적고 나서 요약하는 중인 기록 id — 휴대폰에는 아직 끝나지 않은 것으로 알린다
+    summarizing: HashSet<String>,
 }
 
 pub struct Watch {
@@ -417,7 +475,8 @@ impl Watch {
             waiting: i.waiting,
             ..Default::default()
         };
-        for e in i.book.files.values() {
+        // 휴대폰이 보낸 녹음은 녹음 폴더 지켜보기 숫자에 넣지 않는다 (휴대폰 연결 쪽에서 따로 보인다)
+        for e in i.book.files.iter().filter(|(k, _)| !k.starts_with(PHONE_KEY)).map(|(_, e)| e) {
             match e.state {
                 FileState::Done | FileState::Empty => s.done += 1,
                 FileState::Skip => s.skipped += 1,
@@ -429,8 +488,9 @@ impl Watch {
         s.last = i
             .book
             .files
-            .values()
-            .filter(|e| e.state == FileState::Done)
+            .iter()
+            .filter(|(k, e)| !k.starts_with(PHONE_KEY) && e.state == FileState::Done)
+            .map(|(_, e)| e)
             .max_by(|a, b| a.at.cmp(&b.at))
             .cloned();
         s
@@ -593,7 +653,11 @@ fn run(app: AppHandle, rx: Receiver<()>) {
     let started = Instant::now();
     let mut idle_since: Option<Instant> = None;
     loop {
-        let on = app.state::<AppState>().settings.lock().watch_folder || job_running(&app);
+        let on = {
+            let st = app.state::<AppState>();
+            let s = st.settings.lock();
+            s.watch_folder || s.link_enabled
+        } || job_running(&app);
         // 꺼져 있으면 설정을 저장할 때 깨운다
         match rx.recv_timeout(if on { wait(POLL) } else { Duration::from_secs(60) }) {
             Err(RecvTimeoutError::Disconnected) => return,
@@ -636,7 +700,10 @@ fn tick(app: &AppHandle, can_start: bool) {
         let s = st.settings.lock();
         (s.watch_folder, s.watch_dir.trim().to_string())
     };
-    if !on || dir_s.is_empty() {
+    // 휴대폰 연결을 켰으면 휴대폰이 보낸 녹음도 (녹음 폴더 지켜보기를 꺼 두었어도)
+    let inbox = crate::link::inbox_if_on(app);
+    let folder_on = on && !dir_s.is_empty();
+    if !folder_on {
         let stop = {
             let mut i = w.inner.lock();
             i.on = false;
@@ -648,8 +715,8 @@ fn tick(app: &AppHandle, can_start: bool) {
                 i.book.save(&w.path);
                 log::info!("녹음 폴더 지켜보기 끔");
             }
-            // 끄면 받아 적던 파일도 멈춘다 (받아 적은 데까지는 남긴다)
-            match i.job.as_mut().filter(|j| !j.ended && !j.yielded) {
+            // 끄면 받아 적던 폴더 파일도 멈춘다 (받아 적은 데까지는 남긴다). 휴대폰이 보낸 녹음은 이어서
+            match i.job.as_mut().filter(|j| !j.ended && !j.yielded && j.phone.is_none()) {
                 Some(j) => {
                     j.stopped = true;
                     true
@@ -660,36 +727,48 @@ fn tick(app: &AppHandle, can_start: bool) {
         if stop {
             crate::stop_recording_inner(app);
         }
-        return;
-    }
-    let dir = PathBuf::from(&dir_s);
-    let found = match scan(&dir) {
-        Ok(f) => f,
-        Err(e) => {
-            let mut i = w.inner.lock();
-            i.on = true;
-            i.problem = Some(if dir.exists() {
-                format!("폴더를 읽지 못했어요 ({e})")
-            } else {
-                "폴더를 찾을 수 없어요 — 폴더가 옮겨졌거나 OneDrive 가 꺼져 있는지 확인해 주세요".into()
-            });
+        if inbox.is_none() {
             return;
         }
+    }
+    let mut folder_problem = None;
+    let folder: Vec<Found> = if folder_on {
+        let dir = PathBuf::from(&dir_s);
+        match scan(&dir) {
+            Ok(f) => f,
+            Err(e) => {
+                folder_problem = Some(if dir.exists() {
+                    format!("폴더를 읽지 못했어요 ({e})")
+                } else {
+                    "폴더를 찾을 수 없어요 — 폴더가 옮겨졌거나 OneDrive 가 꺼져 있는지 확인해 주세요".into()
+                });
+                Vec::new()
+            }
+        }
+    } else {
+        Vec::new()
     };
+    let phone: Vec<Found> = inbox.as_deref().map(scan_phone).unwrap_or_default();
+    if folder_problem.is_some() && phone.is_empty() {
+        let mut i = w.inner.lock();
+        i.on = true;
+        i.problem = folder_problem;
+        return;
+    }
     let now = Instant::now();
     // 다른 잠금(설정 · 녹음 상태)은 이 잠금을 쥐기 전에 본다 — 화면의 get_state 는 설정을 쥔 채 이 잠금을 잡는다
     let any_todo = {
         let i = w.inner.lock();
-        found.iter().any(|f| i.book.wants(&f.key()))
+        folder.iter().chain(&phone).any(|f| i.book.wants(&f.key()))
     };
     let engine = if any_todo { crate::engine_problem(app).map(|e| format!("받아 적지 못하고 기다리는 중 — {e}")) } else { None };
     let busy = st.quit_after_stop.load(Ordering::SeqCst) || *st.rec.lock() != RecState::Idle;
     let mut i = w.inner.lock();
-    i.on = true;
-    if !i.book.armed || !same_dir(&i.book.dir, &dir_s) {
-        let n = i.book.arm(&dir_s, &found);
+    i.on = folder_on;
+    if folder_on && folder_problem.is_none() && (!i.book.armed || !same_dir(&i.book.dir, &dir_s)) {
+        let n = i.book.arm(&dir_s, &folder);
         i.settle.clear();
-        i.cooldown.clear();
+        i.cooldown.retain(|k, _| k.starts_with(PHONE_KEY));
         i.problem = None;
         i.waiting = 0;
         i.book.save(&w.path);
@@ -699,28 +778,39 @@ fn tick(app: &AppHandle, can_start: bool) {
     }
     // 받아 적는 중인 파일은 기다리는 파일로 세지 않는다
     let busy_key = i.job.as_ref().map(|j| j.key.clone());
-    let todo: Vec<&Found> = found
-        .iter()
-        .filter(|f| i.book.wants(&f.key()) && busy_key.as_deref() != Some(f.key().as_str()))
-        .collect();
-    i.waiting = todo.len();
-    let mut ready = i.settle.settled(&todo, now, wait(STABLE_FOR));
+    let wants = |f: &&Found| i.book.wants(&f.key()) && busy_key.as_deref() != Some(f.key().as_str());
+    let folder_todo: Vec<&Found> = folder.iter().filter(wants).collect();
+    let phone_todo: Vec<&Found> = phone.iter().filter(wants).collect();
+    i.waiting = folder_todo.len();
+    // 폴더 파일은 다 쓸 때까지 기다리고, 휴대폰이 보낸 녹음은 다 받은 뒤에 놓이므로 바로
+    let mut ready = i.settle.settled(&folder_todo, now, wait(STABLE_FOR));
+    ready.extend(phone_todo);
     ready.retain(|f| i.cooldown.get(&f.key()).is_none_or(|t| now >= *t));
     // 오래된 녹음부터
     ready.sort_by_key(|f| f.modified);
-    i.problem = None;
+    i.problem = if folder_on { folder_problem } else { None };
     if ready.is_empty() {
         return;
     }
     // 설정 문제(모델 · API 키 없음)는 파일 탓이 아니다 — 실패로 세지 않고 고칠 때까지 기다린다
-    i.problem = engine;
-    if !can_start || busy || i.job.is_some() || i.hold || i.problem.is_some() {
+    if engine.is_some() {
+        if folder_on {
+            i.problem = engine;
+        }
+        return;
+    }
+    if !can_start || busy || i.job.is_some() || i.hold {
         return;
     }
     let Some(f) = ready.into_iter().find(|f| writer_gone(&f.path)).cloned() else {
         return;
     };
-    i.job = Some(Job { key: f.key(), name: f.name.clone(), ..Default::default() });
+    i.job = Some(Job {
+        key: f.key(),
+        name: f.name.clone(),
+        phone: f.phone.is_some().then(|| f.path.clone()),
+        ..Default::default()
+    });
     w.busy.store(true, Ordering::SeqCst);
     drop(i);
     start_job(app, &f);
@@ -730,7 +820,7 @@ fn start_job(app: &AppHandle, f: &Found) {
     let w = app.state::<Watch>();
     let st = app.state::<AppState>();
     log::info!("녹음 폴더의 새 파일을 받아 적음: {} ({}KB)", f.name, f.size / 1024);
-    let _ = app.emit("bd://watch", serde_json::json!({ "kind": "start", "file": f.name }));
+    let _ = app.emit("bd://watch", serde_json::json!({ "kind": "start", "file": f.name, "phone": f.phone.is_some() }));
     match crate::start_session(app, Some(&f.path), None) {
         Ok(()) => {
             let id = st.store.lock().current.as_ref().map(|d| d.id.clone());
@@ -761,7 +851,7 @@ fn start_job(app: &AppHandle, f: &Found) {
             i.book.save(&w.path);
             log::warn!("녹음 폴더 파일을 받아 적지 못함 ({tries}번째): {e}");
             let kind = if state == FileState::Failed { "failed" } else { "retry" };
-            let _ = app.emit("bd://watch", serde_json::json!({ "kind": kind, "file": f.name, "message": e }));
+            let _ = app.emit("bd://watch", serde_json::json!({ "kind": kind, "file": f.name, "message": e, "phone": f.phone.is_some() }));
         }
     }
 }
@@ -801,10 +891,19 @@ fn finish_job(app: &AppHandle) {
             }
         }
     }
-    let summarize = app.state::<AppState>().settings.lock().watch_summarize;
+    // 휴대폰이 보낸 녹음은 PC 의 휴대폰 연결 설정과 휴대폰이 고른 것을 둘 다 따른다
+    let summarize = match &job.phone {
+        Some(p) => app.state::<AppState>().settings.lock().link_summarize && phone_meta(p).summarize,
+        None => app.state::<AppState>().settings.lock().watch_summarize,
+    };
+    let summarize_id = job.doc.clone().filter(|_| out == Outcome::Done && summarize);
     {
         let mut i = w.inner.lock();
         i.book.active = None;
+        // 끝남으로 적기 전에 — 그 사이에 휴대폰이 물어도 요약 없는 기록을 끝난 것으로 가져가지 않게
+        if let Some(id) = &summarize_id {
+            i.summarizing.insert(id.clone());
+        }
         match out {
             Outcome::Requeue => {}
             Outcome::Retry => {
@@ -819,7 +918,7 @@ fn finish_job(app: &AppHandle) {
         i.book.save(&w.path);
     }
     let kept = job.doc.as_ref().filter(|_| saved);
-    let ev = match out {
+    let mut ev = match out {
         Outcome::Requeue => serde_json::json!({ "kind": "requeued", "file": job.name }),
         Outcome::Retry => serde_json::json!({ "kind": "retry", "file": job.name, "message": failure }),
         Outcome::Failed => serde_json::json!({ "kind": "failed", "file": job.name, "message": failure, "id": kept }),
@@ -827,17 +926,17 @@ fn finish_job(app: &AppHandle) {
         Outcome::Empty => serde_json::json!({ "kind": "empty", "file": job.name }),
         Outcome::Done => serde_json::json!({ "kind": "done", "file": job.name, "id": job.doc, "summarize": summarize }),
     };
+    ev["phone"] = serde_json::json!(job.phone.is_some());
     let _ = app.emit("bd://watch", ev);
-    if out == Outcome::Done && summarize {
-        if let Some(id) = job.doc {
-            summarize_later(app.clone(), id, job.name);
-        }
+    if let Some(id) = summarize_id {
+        summarize_later(app.clone(), id, job.name);
     }
 }
 
 /// 받아 적은 기록을 요약한다 (설정 › 요약의 AI 로) — 따로 돌려 다음 파일을 기다리게 하지 않는다
 fn summarize_later(app: AppHandle, id: String, name: String) {
-    let _ = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
+    let (app_for_err, id_for_err) = (app.clone(), id.clone());
+    let spawned = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
         let token = SUMMARY_TOKEN_BASE + app.state::<Watch>().tokens.fetch_add(1, Ordering::SeqCst);
         let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summarizing", "id": id, "file": name }));
         match tauri::async_runtime::block_on(crate::summarize_doc(&app, id.clone(), token, None, true)) {
@@ -857,7 +956,75 @@ fn summarize_later(app: AppHandle, id: String, name: String) {
                 let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summaryFailed", "id": id, "file": name, "message": e }));
             }
         }
+        app.state::<Watch>().inner.lock().summarizing.remove(&id);
     });
+    if spawned.is_err() {
+        app_for_err.state::<Watch>().inner.lock().summarizing.remove(&id_for_err);
+    }
+}
+
+// ───────────────────────── 휴대폰이 보낸 녹음의 진행 (link.rs) ─────────────────────────
+
+/// 휴대폰에 보일 받아쓰기 하나
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneJob {
+    /// 받은 번호 (업로드할 때 휴대폰이 받은 것)
+    pub id: String,
+    pub name: String,
+    /// queued · working · done · empty · stopped · retry · failed
+    pub state: &'static str,
+    /// 받아 적는 중이면 몇 % (파일 길이 기준)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pct: Option<usize>,
+    /// 받아 적은 기록 id
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub at: String,
+}
+
+pub fn phone_jobs(app: &AppHandle) -> Vec<PhoneJob> {
+    let Some(inbox) = app.try_state::<crate::link::Link>().map(|l| l.inbox().to_path_buf()) else {
+        return Vec::new();
+    };
+    let found = scan_phone(&inbox);
+    let pct = app.state::<AppState>().file_pct.load(Ordering::SeqCst);
+    let w = app.state::<Watch>();
+    let i = w.inner.lock();
+    let working = i.job.as_ref().filter(|j| !j.ended).map(|j| (j.key.clone(), j.doc.clone()));
+    let mut out: Vec<PhoneJob> = found
+        .iter()
+        .map(|f| {
+            let key = f.key();
+            let id = f.phone.clone().unwrap_or_default();
+            if let Some((_, doc)) = working.as_ref().filter(|(k, _)| *k == key) {
+                return PhoneJob { id, name: f.name.clone(), state: "working", pct: Some(pct), session_id: doc.clone(), at: String::new() };
+            }
+            match i.book.files.get(&key) {
+                Some(e) => PhoneJob {
+                    id,
+                    name: f.name.clone(),
+                    state: match e.state {
+                        FileState::Done if e.doc.as_ref().is_some_and(|d| i.summarizing.contains(d)) => "summarizing",
+                        FileState::Done => "done",
+                        FileState::Empty => "empty",
+                        FileState::Stopped => "stopped",
+                        FileState::Retry => "retry",
+                        FileState::Failed => "failed",
+                        FileState::Skip => "done",
+                    },
+                    pct: None,
+                    session_id: e.doc.clone(),
+                    at: e.at.clone(),
+                },
+                None => PhoneJob { id, name: f.name.clone(), state: "queued", pct: None, session_id: None, at: String::new() },
+            }
+        })
+        .collect();
+    // 최근에 받은 것부터 (받은 번호가 시각으로 시작한다)
+    out.sort_by(|a, b| b.id.cmp(&a.id));
+    out
 }
 
 #[cfg(test)]
@@ -870,6 +1037,7 @@ mod tests {
             name: name.into(),
             size,
             modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(secs)),
+            phone: None,
         }
     }
 

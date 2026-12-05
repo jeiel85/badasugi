@@ -64,6 +64,12 @@ pub struct Settings {
     pub watch_dir: String,
     /// 받아 적은 뒤 요약까지 (설정 › 요약의 AI 로)
     pub watch_summarize: bool,
+    /// 휴대폰 연결 — 받아쓰기 휴대폰 앱이 QR 로 등록하고 녹음을 보내면 PC 가 받아 적는다 (link.rs)
+    pub link_enabled: bool,
+    /// 휴대폰 연결이 듣는 포트 (같은 Wi-Fi · Tailscale 에서 휴대폰이 이 포트로 들어온다)
+    pub link_port: u16,
+    /// 휴대폰이 보낸 녹음은 받아 적은 뒤 요약까지
+    pub link_summarize: bool,
     /// 받아쓰기 입력 모드 — 단축키를 누른 채 말하면 지금 커서가 있는 창에 글자가 들어간다 (dictate.rs)
     pub dictation: bool,
     /// 말로 입력 단축키 (누른 채 말하기 · 톡 누르면 말이 끝날 때까지)
@@ -195,6 +201,9 @@ impl Default for Settings {
             watch_folder: false,
             watch_dir: String::new(),
             watch_summarize: true,
+            link_enabled: false,
+            link_port: crate::link::DEFAULT_PORT,
+            link_summarize: true,
             dictation: false,
             dictation_hotkey: "Ctrl+Alt+Space".into(),
             dictation_insert: "paste".into(),

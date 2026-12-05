@@ -15,7 +15,7 @@ use crate::session::{fmt_dur, fmt_time, star_note, SessionDoc, TrMode};
 use crate::share::{self, Kind};
 
 /// 화자 색 (화면 ui/app.js 의 `COLORS` 와 같은 차례)
-const COLORS: [&str; 10] = ["7c6cff", "0ea5e9", "f59e0b", "10b981", "f43f5e", "6366f1", "14b8a6", "f97316", "a855f7", "84cc16"];
+const COLORS: [&str; 10] = ["5b74d6", "2f9a8c", "c08a3e", "b0628c", "6f9440", "8a6fc6", "3f8cbf", "c46b4f", "7d8291", "9c8a3a"];
 /// 화자가 없는 문단의 색
 const NO_SPEAKER: &str = "8a8a99";
 
