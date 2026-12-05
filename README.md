@@ -330,6 +330,7 @@ docs/                   홈페이지 (GitHub Pages)
 - [x] 회의 후 전체 화자 재정리 (v0.4)
 - [x] 한국어 특화 STT API(리턴제로 · CLOVA Speech) · ElevenLabs Scribe 연동 (v0.4.43)
 - [x] 화자 목소리 기억 — 다음 회의에서 이름 자동 지정 (v0.4)
+- [x] 휴대폰 앱(Android) — 휴대폰에서 받아 적기 · PC로 보내기 (v0.5.0)
 - [ ] macOS 지원
 
 **기능 확장 계획** — 다른 받아쓰기 · 회의록 앱(클로바노트 · 티로 · Otter · Granola · Wispr Flow 등)을 살펴보고 받아쓰기에 맞는 것만 골랐습니다. 참고한 앱 · 만드는 방법 · 하지 않기로 한 것은 [ROADMAP.md](ROADMAP.md).
