@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DESIGN.md 토큰 중 창 · 아이콘에 쓰는 것만. 화면 색은 ui/theme/Color.kt -->
+    <color name="bd_bg">#FAFAF9</color>
+    <color name="bd_accent">#3358D4</color>
+    <color name="ic_launcher_background">#3358D4</color>
+</resources>

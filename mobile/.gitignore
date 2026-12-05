@@ -1,0 +1,14 @@
+build/
+.gradle/
+.cxx/
+.kotlin/
+local.properties
+*.iml
+.idea/
+# 서명 — 절대 커밋하지 않는다
+.keystore/
+*.jks
+*.keystore
+*.p12
+*signing.properties
+.cache/

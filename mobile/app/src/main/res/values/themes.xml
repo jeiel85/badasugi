@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose 가 그리기 전 창 바탕만 정한다 -->
+    <style name="Theme.Badasugi" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bd_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
