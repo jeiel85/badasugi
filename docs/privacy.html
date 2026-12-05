@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>받아쓰기 개인정보 처리방침</title>
+<style>
+  body { margin:0 auto; max-width:720px; padding:32px 20px 60px; font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; line-height:1.75; color:#1c1917; background:#fafaf9; }
+  @media (prefers-color-scheme: dark) { body { color:#ededef; background:#121214; } }
+  h1 { font-size:24px; } h2 { font-size:17px; margin-top:28px; }
+  li { margin:4px 0; }
+</style>
+</head>
+<body>
+<h1>받아쓰기 개인정보 처리방침</h1>
+<p>시행일: 2026년 12월 5일 · 대상: 받아쓰기 Windows 앱과 받아쓰기 휴대폰 앱(Android, <code>com.jeiel85.badasugi</code>)</p>
+
+<h2>1. 모으는 정보와 쓰임</h2>
+<ul>
+  <li><b>녹음(음성)</b>: 사용자가 녹음 단추를 누른 동안만 마이크 소리를 녹음해 기기 안에 저장합니다. 받아 적기(글로 바꾸기)에만 씁니다.</li>
+  <li><b>받아 적은 글 · 요약</b>: 기기 안에 저장합니다.</li>
+  <li><b>API 키</b>: 사용자가 넣은 음성 인식 · 요약 서비스 키는 기기 안에 암호화해 저장하고, 그 서비스에 요청할 때만 씁니다.</li>
+</ul>
+<p>개발자는 어떤 정보도 개발자의 서버로 모으지 않습니다. 광고 · 분석 도구를 넣지 않았습니다.</p>
+
+<h2>2. 바깥으로 나가는 경우 (사용자가 고를 때만)</h2>
+<ul>
+  <li><b>휴대폰에서 직접(온디바이스)</b>: 녹음이 기기 밖으로 나가지 않습니다.</li>
+  <li><b>API 엔진(Groq · OpenAI 등)</b>: 사용자가 이 엔진을 고르면 녹음이 그 회사로 보내져 받아 적힙니다. 그 회사의 개인정보 처리방침을 따릅니다.</li>
+  <li><b>PC로 보내기</b>: 사용자가 QR 로 등록한 자신의 PC(받아쓰기 Windows 앱)로만, 같은 Wi-Fi 나 사용자의 VPN(Tailscale 등) 안에서 암호화(TLS)해 보냅니다.</li>
+  <li><b>업데이트 확인(GitHub 판)</b>: 새 버전이 있는지 GitHub 에 묻고 받습니다. 녹음 · 글은 보내지 않습니다.</li>
+  <li><b>음성 인식 모델 받기(휴대폰)</b>: 온디바이스 모델을 고르면 모델 파일을 Hugging Face 에서 받습니다. 녹음 · 글은 보내지 않습니다.</li>
+  <li><b>QR 스캔(휴대폰)</b>: PC 를 등록할 때 쓰는 Google Play 서비스 코드 스캐너는 기기 정보(제조사 · 모델 · OS 버전)와 오류 코드 같은 진단 정보를 Google 로 보냅니다. 찍은 화면은 보내지 않습니다. <a href="https://developers.google.com/ml-kit/android-data-disclosure">Google 안내</a></li>
+</ul>
+
+<h2>3. 보관과 지우기</h2>
+<p>모든 정보는 사용자의 기기에만 있으며, 앱에서 녹음 · 기록을 지우거나 앱을 삭제하면 지워집니다. PC 로 보낸 녹음은 PC 받아쓰기 앱의 기록에서 지울 수 있습니다.</p>
+
+<h2>4. 권한</h2>
+<ul>
+  <li>마이크: 녹음</li>
+  <li>알림 · 포그라운드 서비스: 녹음 · 받아 적기 진행 표시</li>
+  <li>인터넷 · 네트워크 상태: API 엔진, PC 로 보내기, 업데이트 확인</li>
+  <li>앱 설치(GitHub 판만): 앱 안 업데이트</li>
+</ul>
+
+<h2>5. 문의</h2>
+<p><a href="https://github.com/jeiel85/badasugi/issues">github.com/jeiel85/badasugi/issues</a></p>
+</body>
+</html>
