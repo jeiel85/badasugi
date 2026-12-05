@@ -96,9 +96,11 @@ pub const SPEAKER_MODEL: ModelSpec = ModelSpec {
     label: "화자 인식 (3D-Speaker CAM++)",
     note: "화자 분리용 · 28MB",
     file: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
-    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+    // sherpa-onnx 릴리스 파일은 2026-11-19 에 다시 올라와 바뀌었다(1바이트 · 해시 다름) — 받아 둔 사용자와 같은
+    // 파일(목소리 기억이 그대로 맞는)을 받도록 그 사본이 있는 Hugging Face 고정 커밋에서 받는다
+    url: "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/0743f301363dec56491a490f6d6cbc9d67f9a3bf/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
     size: 28_281_164,
-        sha256: "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+    sha256: "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
 };
 
 impl ModelSpec {

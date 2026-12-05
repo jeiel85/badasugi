@@ -4624,6 +4624,7 @@ async function makeLinkQr() {
   try {
     const r = await api.invoke('link_pair_qr');
     qr.innerHTML = r.svg;
+    qr.dataset.url = r.url;
     qr.classList.remove('expired');
     qr.dataset.at = String(Date.now());
     $('#link-qr-note').textContent = '이 QR 은 5분 동안 한 번만 쓸 수 있어요';
@@ -4631,6 +4632,7 @@ async function makeLinkQr() {
     linkQrTimer = setTimeout(() => {
       qr.classList.add('expired');
       delete qr.dataset.at;
+      delete qr.dataset.url;
       $('#link-qr-note').textContent = 'QR 이 지났어요 — 새 QR 을 눌러 주세요';
     }, (r.expiresIn || 300) * 1000);
   } catch (e) {
@@ -4652,6 +4654,13 @@ bind('opt-link-port', (t) => {
   setTimeout(() => renderLink(true), 900);
 });
 $('#btn-link-qr').addEventListener('click', () => makeLinkQr());
+// 카메라로 찍기 어려울 때 — 같은 링크를 메신저 등으로 휴대폰에 보내 열면 똑같이 연결된다 (5분 · 한 번)
+$('#btn-link-copy').addEventListener('click', async () => {
+  const url = $('#link-qr').dataset.url;
+  if (!url) { toast('새 QR 을 먼저 만들어 주세요'); return; }
+  await navigator.clipboard.writeText(url);
+  toast('연결 링크를 복사했어요 — 5분 안에 휴대폰에서 열어 주세요');
+});
 $('#link-devices').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-revoke]');
   if (!b) return;
