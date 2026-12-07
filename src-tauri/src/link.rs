@@ -516,6 +516,7 @@ async fn route(app: &AppHandle, req: Request<Incoming>, device: &Device, method:
         (Method::GET, "/api/v1/info") => info(app),
         (Method::POST, "/api/v1/uploads") => upload(app, req, device).await,
         (Method::GET, "/api/v1/uploads") => json(StatusCode::OK, &crate::watch::phone_jobs(app)),
+        (Method::GET, "/api/v1/templates") => templates(app),
         (Method::GET, "/api/v1/sessions") => sessions(app, req.uri().query()),
         (Method::GET, p) if p.starts_with("/api/v1/sessions/") => session(app, &p["/api/v1/sessions/".len()..]),
         (Method::DELETE, "/api/v1/devices/self") => {
@@ -733,9 +734,10 @@ async fn upload(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Res
         let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
         return error(StatusCode::BAD_REQUEST, &msg);
     }
-    // 보낸 휴대폰 · 요약 여부를 옆에 적어 둔다 (받아 적은 뒤 요약할지 · 화면에 누가 보냈는지)
+    // 보낸 휴대폰 · 요약 여부 · 녹음 종류(요약 틀)를 옆에 적어 둔다 (받아 적은 뒤 요약할지 · 어떤 틀로 · 화면에 누가 보냈는지)
     let summarize = query_param(q.as_deref(), "summarize").map_or(true, |v| v != "0");
-    let meta = serde_json::json!({ "device": device.label(), "deviceId": device.id, "summarize": summarize, "name": name });
+    let template = query_param(q.as_deref(), "template").and_then(|t| clean_template_id(&t));
+    let meta = serde_json::json!({ "device": device.label(), "deviceId": device.id, "summarize": summarize, "template": template, "name": name });
     let _ = tokio::fs::write(tmp_dir.join(crate::watch::PHONE_META), serde_json::to_vec(&meta).unwrap_or_default()).await;
     if let Err(e) = tokio::fs::rename(&tmp_dir, &final_dir).await {
         let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
@@ -773,6 +775,24 @@ async fn write_body(mut body: Incoming, path: &Path, want_sha: Option<&str>) -> 
         }
     }
     Ok(())
+}
+
+/// 휴대폰이 고른 녹음 종류(요약 틀 id) — 틀 id 모양(영문 · 숫자 · `-` · `_`, 64자까지)만 받는다.
+/// 없어진 틀이면 요약할 때 설정의 기본 틀로 간다 (templates::resolve)
+fn clean_template_id(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    (!t.is_empty() && t.len() <= 64 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| t.to_string())
+}
+
+/// 휴대폰이 보낼 때 고를 녹음 종류 — 기본 틀 + PC 설정의 내 틀, 그리고 PC 의 기본 틀
+fn templates(app: &AppHandle) -> Resp {
+    let cfg = app.state::<AppState>().settings.lock().summary.clone();
+    let list: Vec<_> = crate::templates::list(&cfg)
+        .into_iter()
+        .map(|t| serde_json::json!({ "id": t.id, "name": t.name, "desc": t.desc }))
+        .collect();
+    let default = crate::templates::resolve(&cfg, None).id;
+    json(StatusCode::OK, &serde_json::json!({ "templates": list, "default": default }))
 }
 
 fn sessions(app: &AppHandle, q: Option<&str>) -> Resp {
@@ -866,6 +886,16 @@ mod tests {
         assert_eq!(query_param(Some("x=1"), "name"), None);
         assert_eq!(query_param(None, "name"), None);
         assert_eq!(query_param(Some("name=100%"), "name").as_deref(), Some("100%"));
+    }
+
+    #[test]
+    fn template_ids_from_the_phone_are_checked() {
+        assert_eq!(clean_template_id("small_group").as_deref(), Some("small_group"));
+        assert_eq!(clean_template_id(" my-1a2b ").as_deref(), Some("my-1a2b"));
+        assert_eq!(clean_template_id(""), None);
+        assert_eq!(clean_template_id("../x"), None);
+        assert_eq!(clean_template_id("회의"), None);
+        assert_eq!(clean_template_id(&"a".repeat(65)), None);
     }
 
     #[test]

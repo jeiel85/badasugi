@@ -35,6 +35,13 @@ data class Recording(
     /** PC 가 준 받은 녹음 번호 */
     val uploadId: String? = null,
     val pcSessionId: String? = null,
+    /** 보낸(보낼) PC 의 연결 번호 — v0.5 에 보낸 것은 없다(null = 첫 PC) */
+    val pcId: String? = null,
+    /** PC 에 요약을 맡길 때 고른 녹음 종류(요약 틀 id · 이름). 고르지 않았으면 null = PC 의 기본 틀 */
+    val template: String? = null,
+    val templateName: String? = null,
+    /** PC 에 요약도 맡겼는지 */
+    val summarize: Boolean = true,
 ) {
     val busy: Boolean get() = state == RecordingState.TRANSCRIBING || state == RecordingState.SENDING || state == RecordingState.SENT_TO_PC
 
@@ -44,6 +51,10 @@ data class Recording(
         put("message", message ?: JSONObject.NULL)
         put("uploadId", uploadId ?: JSONObject.NULL)
         put("pcSessionId", pcSessionId ?: JSONObject.NULL)
+        put("pcId", pcId ?: JSONObject.NULL)
+        put("template", template ?: JSONObject.NULL)
+        put("templateName", templateName ?: JSONObject.NULL)
+        put("summarize", summarize)
     }
 
     companion object {
@@ -57,6 +68,10 @@ data class Recording(
             message = o.optStringOrNull("message"),
             uploadId = o.optStringOrNull("uploadId"),
             pcSessionId = o.optStringOrNull("pcSessionId"),
+            pcId = o.optStringOrNull("pcId"),
+            template = o.optStringOrNull("template"),
+            templateName = o.optStringOrNull("templateName"),
+            summarize = o.optBoolean("summarize", true),
         )
     }
 }

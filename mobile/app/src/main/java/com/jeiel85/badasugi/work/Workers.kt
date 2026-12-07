@@ -123,8 +123,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val id = inputData.getString(Jobs.KEY_ID) ?: return Result.failure()
         val rec = c.recordings.get(id) ?: return Result.failure()
-        val client = c.pcClient() ?: run {
-            c.recordings.update(id) { it.copy(state = RecordingState.FAILED, message = "연결한 PC 가 없어요 — PC 탭에서 먼저 연결해 주세요") }
+        val client = c.pcClient(rec.pcId) ?: run {
+            val msg = if (rec.pcId != null && c.pc.links.value.isNotEmpty()) "보내려던 PC 와 연결을 끊었어요 — 다른 PC 를 골라 다시 보내 주세요"
+            else "연결한 PC 가 없어요 — PC 탭에서 먼저 연결해 주세요"
+            c.recordings.update(id) { it.copy(state = RecordingState.FAILED, message = msg) }
             return Result.failure()
         }
         val notifId = ("u$id").hashCode()
@@ -134,14 +136,14 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         return try {
             val sha = withContext(Dispatchers.IO) { sha256(file) }
             var lastPct = -1
-            val uploadId = client.upload(file, uploadName(rec.title), c.settings.current.pcSummarize, sha) { sent, total ->
+            val uploadId = client.upload(file, uploadName(rec.title), rec.summarize, rec.template, sha) { sent, total ->
                 val p = if (total > 0) (sent * 100 / total).toInt() else 0
                 if (p != lastPct) {
                     lastPct = p
                     c.recordings.update(id) { it.copy(progress = p) }
                 }
             }
-            c.recordings.update(id) { it.copy(state = RecordingState.SENT_TO_PC, progress = 0, uploadId = uploadId, message = null) }
+            c.recordings.update(id) { it.copy(state = RecordingState.SENT_TO_PC, progress = 0, uploadId = uploadId, pcId = client.link.pcId, message = null) }
             c.jobs.syncPc(restart = true)
             Result.success()
         } catch (e: CancellationException) {
@@ -170,9 +172,12 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         const val MAX_ATTEMPTS = 5
 
-        /** PC 가 받는 파일 이름 — 경로 · 금지 문자를 빼고 .m4a */
+        /**
+         * PC 가 받는 파일 이름 — 경로 · 금지 문자를 빼고 .m4a. 이 이름이 PC 기록의 제목이 되므로 시각의 ':' 는
+         * 빼지 않고 파일 이름에 쓸 수 있는 '∶'(U+2236)로 바꾼다 ("오후 300 녹음" 이 되지 않게)
+         */
         fun uploadName(title: String): String {
-            val clean = title.filter { !it.isISOControl() && it !in "\\/:*?\"<>|" }.trim().trimStart('.').take(100)
+            val clean = title.replace(':', '∶').filter { !it.isISOControl() && it !in "\\/:*?\"<>|" }.trim().trimStart('.').take(100)
             return (clean.ifEmpty { "녹음" }) + ".m4a"
         }
 
@@ -195,7 +200,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 class PcSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = applicationContext.container
-        if (c.pc.link.value == null) return Result.success()
+        if (c.pc.links.value.isEmpty()) return Result.success()
         return when (c.pcSync.syncOnce()) {
             true -> Result.success()
             false -> if (runAttemptCount < 200) Result.retry() else Result.success()

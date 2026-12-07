@@ -61,7 +61,17 @@ import com.jeiel85.badasugi.ui.SpeakerDot
 import com.jeiel85.badasugi.ui.StateText
 import com.jeiel85.badasugi.ui.Tabular
 import com.jeiel85.badasugi.ui.TopBar
+import com.jeiel85.badasugi.ui.SummaryView
+import com.jeiel85.badasugi.ui.aiTitle
+import com.jeiel85.badasugi.ui.send.SendToPcSheet
 import com.jeiel85.badasugi.ui.fmtClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import com.jeiel85.badasugi.ui.fmtDate
 import com.jeiel85.badasugi.ui.fmtDuration
 import com.jeiel85.badasugi.ui.theme.bd
@@ -79,7 +89,8 @@ class DetailViewModel(private val c: AppContainer, private val id: String) : Vie
     val recording = c.recordings.all.map { l -> l.firstOrNull { it.id == id } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, c.recordings.get(id))
     val transcript = MutableStateFlow<Transcript?>(null)
-    val pcLinked = c.pc.link
+    val pcLinks = c.pc.links
+    fun pcName(pcId: String?): String? = c.pc.get(pcId)?.label
 
     init {
         // 다 되면(또는 처음 열 때) 받아 적은 글을 읽는다
@@ -95,7 +106,7 @@ class DetailViewModel(private val c: AppContainer, private val id: String) : Vie
     val audioFile get() = c.recordings.audio(id)
 
     fun transcribe() = c.jobs.transcribe(id)
-    fun send() = c.jobs.upload(id)
+
     fun cancel() = c.jobs.cancelFor(id)
     fun syncNow() = viewModelScope.launch { c.pcSync.syncOnce() }
 
@@ -110,9 +121,11 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
     val vm: DetailViewModel = viewModel(key = "detail-$id") { DetailViewModel(c, id) }
     val r by vm.recording.collectAsState()
     val t by vm.transcript.collectAsState()
-    val link by vm.pcLinked.collectAsState()
+    val links by vm.pcLinks.collectAsState()
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var sending by rememberSaveable { mutableStateOf(false) }
+    var showText by rememberSaveable { mutableStateOf(false) }
 
     val rec = r
     LaunchedEffect(rec?.state) {
@@ -124,7 +137,7 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
 
     // 아래 탭을 덮고 터치도 막는다
     Surface(Modifier.fillMaxSize(), color = bd.bg) { Column(Modifier.fillMaxSize()) {
-        TopBar(rec?.title ?: "녹음", onBack = onBack) {
+        TopBar("", onBack = onBack) {
             val text = t?.let { tr -> textFor(rec, tr) }
             IconAction(R.drawable.ic_copy, "복사", { text?.let { copy(context, it) } }, enabled = text != null)
             IconAction(R.drawable.ic_share, "공유", { text?.let { share(context, rec?.title ?: "받아쓰기", it) } }, enabled = text != null)
@@ -139,33 +152,62 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
         ) {
             item {
-                Text("${fmtDate(rec.createdAt)} · ${fmtDuration(rec.durationMs)}", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted)
-                Gap(12.dp)
+                // 제목은 머리줄이 아니라 여기서 — AI 가 붙인 긴 제목도 잘리지 않게
+                Text(aiTitle(rec.title) ?: rec.title, style = MaterialTheme.typography.titleLarge, color = bd.text)
+                Gap(4.dp)
+                val meta = listOfNotNull(
+                    fmtDate(rec.createdAt), fmtDuration(rec.durationMs), rec.templateName,
+                    vm.pcName(rec.pcId)?.takeIf { rec.uploadId != null }?.let { "$it 에서" },
+                ).joinToString(" · ")
+                Text(meta, style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted)
+                Gap(14.dp)
                 Player(vm.audioFile)
                 Gap(12.dp)
-                StatusCard(rec, linked = link != null, onPhone = vm::transcribe, onPc = vm::send, onCancel = vm::cancel)
-                Gap(16.dp)
+                if (rec.state != RecordingState.DONE || rec.message != null) {
+                    StatusCard(rec, linked = links.isNotEmpty(), onPhone = vm::transcribe, onPc = { sending = true }, onCancel = vm::cancel)
+                    Gap(16.dp)
+                }
             }
             val tr = t
             if (tr != null) {
-                tr.summary?.takeIf { it.isNotBlank() }?.let { s ->
+                val summary = tr.summary?.takeIf { it.isNotBlank() }
+                if (summary != null) {
                     item {
-                        SectionLabel("요약")
-                        NoteBox { SelectionContainer { Text(s, style = MaterialTheme.typography.bodyMedium, color = bd.text) } }
-                        Gap(16.dp)
+                        Tabs(listOf("요약", "받아 적은 글 ${tr.lines.size}"), if (showText) 1 else 0) { showText = it == 1 }
+                        Gap(14.dp)
                     }
                 }
-                item {
-                    SectionLabel("받아 적은 글" + (tr.engine?.let { " · $it" } ?: ""))
-                    if (tr.lines.isEmpty()) Text("말소리를 찾지 못했어요", color = bd.muted, style = MaterialTheme.typography.bodyMedium)
+                if (summary != null && !showText) {
+                    item { SummaryView(summary) }
+                } else {
+                    item {
+                        if (summary == null) SectionLabel("받아 적은 글" + (tr.engine?.let { " · $it" } ?: ""))
+                        if (tr.lines.isEmpty()) Text("말소리를 찾지 못했어요", color = bd.muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    itemsIndexed(tr.lines) { i, line ->
+                        LineRow(line, showSpeaker = line.speaker != null && line.speaker != tr.lines.getOrNull(i - 1)?.speaker)
+                    }
+                    if (summary != null) tr.engine?.let { e ->
+                        item { Gap(8.dp); Text(e, style = MaterialTheme.typography.bodySmall, color = bd.muted) }
+                    }
                 }
-                itemsIndexed(tr.lines) { i, line ->
-                    LineRow(line, showSpeaker = line.speaker != null && line.speaker != tr.lines.getOrNull(i - 1)?.speaker)
+            }
+            if (rec.state == RecordingState.DONE && rec.message == null) {
+                item {
+                    Gap(24.dp)
+                    HorizontalDivider(color = bd.line)
+                    Gap(8.dp)
+                    Text("다시 받아 적기", style = MaterialTheme.typography.bodySmall, color = bd.muted, modifier = Modifier.padding(start = 4.dp))
+                    Row {
+                        QuietButton("휴대폰에서", vm::transcribe)
+                        if (links.isNotEmpty()) QuietButton("PC로 보내기", { sending = true })
+                    }
                 }
             }
         }
     } }
 
+    if (sending) SendToPcSheet(c, id, onDismiss = { sending = false })
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -215,8 +257,29 @@ private fun StatusCard(r: Recording, linked: Boolean, onPhone: () -> Unit, onPc:
     }
 }
 
+/** 밑줄 탭 (요약 · 받아 적은 글) — 포인트색 밑줄 하나, 나머지는 회색 */
 @Composable
-private fun LineRow(l: TranscriptLine, showSpeaker: Boolean) {
+internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            labels.forEachIndexed { i, label ->
+                Column(Modifier.width(IntrinsicSize.Max).clickable { onSelect(i) }) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge.merge(Tabular),
+                        color = if (i == selected) bd.text else bd.muted,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                    )
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (i == selected) bd.accent else Color.Transparent))
+                }
+            }
+        }
+        HorizontalDivider(color = bd.line)
+    }
+}
+
+@Composable
+internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         if (showSpeaker) {
             Gap(6.dp)

@@ -246,7 +246,8 @@ class AudioTest {
 class UploadNameTest {
     @Test
     fun safeNames() {
-        assertEquals("12월 5일 오후 3:00 녹음.m4a".replace(":", ""), UploadWorker.uploadName("12월 5일 오후 3:00 녹음"))
+        // v0.6: 시각의 ":" 는 빼지 않고 "∶" 로 — 이름이 PC 기록의 제목이 된다 (빼면 "오후 300 녹음")
+        assertEquals("12월 5일 오후 3∶00 녹음.m4a", UploadWorker.uploadName("12월 5일 오후 3:00 녹음"))
         assertEquals("evil.m4a", UploadWorker.uploadName("../evil"))
         assertEquals("녹음.m4a", UploadWorker.uploadName("   "))
     }

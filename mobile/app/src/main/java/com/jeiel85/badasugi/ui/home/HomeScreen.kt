@@ -48,9 +48,14 @@ import com.jeiel85.badasugi.ui.SectionLabel
 import com.jeiel85.badasugi.ui.StateText
 import com.jeiel85.badasugi.ui.Tabular
 import com.jeiel85.badasugi.ui.TopBar
+import com.jeiel85.badasugi.ui.aiTitle
+import com.jeiel85.badasugi.ui.dayLabel
 import com.jeiel85.badasugi.ui.fmtClock
-import com.jeiel85.badasugi.ui.fmtDate
 import com.jeiel85.badasugi.ui.fmtDuration
+import com.jeiel85.badasugi.ui.fmtTime
+import com.jeiel85.badasugi.ui.send.SendToPcSheet
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.jeiel85.badasugi.ui.theme.bd
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,14 +65,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val recorder = c.recorder.state
     val recorderError = c.recorder.error
     val ask = c.askAfterRecord
-    val pcLink = c.pc.link
+    val pcLinks = c.pc.links
 
     fun start(context: Context) = c.recorder.start(context)
     fun stop(context: Context) = c.recorder.stop(context)
     fun clearError() { c.recorder.error.value = null }
 
     fun transcribe(id: String) { c.askAfterRecord.value = null; c.jobs.transcribe(id) }
-    fun send(id: String) { c.askAfterRecord.value = null; c.jobs.upload(id) }
+
     fun later() { c.askAfterRecord.value = null }
 
     /** 화면이 보이는 동안 PC 쪽 진행을 자주 가져온다 */
@@ -81,8 +86,9 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
     val list by vm.recordings.collectAsState()
     val rec by vm.recorder.collectAsState()
     val ask by vm.ask.collectAsState()
-    val link by vm.pcLink.collectAsState()
+    val links by vm.pcLinks.collectAsState()
     val error by vm.recorderError.collectAsState()
+    var sendId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val permissions = remember {
         buildList {
@@ -121,20 +127,24 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { RecorderCard(rec, ::onRecordClick) }
-            item {
-                Gap(6.dp)
-                SectionLabel("녹음")
-            }
             if (list.isEmpty()) {
                 item {
+                    Gap(6.dp)
                     Text(
-                        "아직 녹음이 없어요. 위 버튼을 눌러 회의를 녹음해 보세요.",
+                        "아직 녹음이 없어요. 위 버튼을 눌러 회의 · 대화 · 모임을 녹음해 보세요.",
                         style = MaterialTheme.typography.bodyMedium, color = bd.muted,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 }
             }
-            items(list, key = { it.id }) { r -> RecordingRow(r) { onOpen(r.id) } }
+            // 날짜별로 묶는다 — 줄에는 시각만
+            list.groupBy { dayLabel(it.createdAt) }.forEach { (day, rs) ->
+                item(key = "day-$day") {
+                    Gap(6.dp)
+                    SectionLabel(day)
+                }
+                items(rs, key = { it.id }) { r -> RecordingRow(r) { onOpen(r.id) } }
+            }
         }
     }
 
@@ -145,14 +155,16 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
             title = { Text("어떻게 받아 적을까요?") },
             text = {
                 Text(
-                    (r?.title?.let { "$it · " } ?: "") +
-                        if (link != null) "휴대폰에서 바로 받아 적거나, 연결한 PC(${link?.pcName})로 보내 받아 적을 수 있어요."
-                        else "휴대폰에서 받아 적어요. PC 탭에서 PC 를 연결하면 PC 로도 보낼 수 있어요.",
+                    when {
+                        links.size > 1 -> "휴대폰에서 바로 받아 적거나, 연결한 PC 중 하나로 보내 받아 적고 요약할 수 있어요."
+                        links.size == 1 -> "휴대폰에서 바로 받아 적거나, 연결한 PC(${links[0].label})로 보내 받아 적고 요약할 수 있어요."
+                        else -> "휴대폰에서 받아 적어요. PC 탭에서 PC 를 연결하면 PC 로 보내 요약까지 받을 수 있어요."
+                    },
                 )
             },
             confirmButton = {
                 Row {
-                    if (link != null) QuietButton("PC로 보내기", { vm.send(id) })
+                    if (links.isNotEmpty()) QuietButton("PC로 보내기", { vm.later(); sendId = id })
                     QuietButton("휴대폰에서", { vm.transcribe(id) })
                 }
             },
@@ -160,6 +172,7 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
             containerColor = bd.elev,
         )
     }
+    sendId?.let { id -> SendToPcSheet(c, id, onDismiss = { sendId = null }) }
     error?.let { msg ->
         AlertDialog(
             onDismissRequest = { vm.clearError() },
@@ -171,7 +184,7 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun RecorderCard(rec: RecorderState, onClick: () -> Unit) {
+internal fun RecorderCard(rec: RecorderState, onClick: () -> Unit) {
     val recording = rec is RecorderState.Recording
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(recording) {
@@ -200,13 +213,19 @@ private fun RecorderCard(rec: RecorderState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RecordingRow(r: Recording, onClick: () -> Unit) {
+internal fun RecordingRow(r: Recording, onClick: () -> Unit) {
+    val named = aiTitle(r.title)
     BdCard(Modifier.fillMaxWidth(), onClick = onClick) {
-        Text(r.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Gap(2.dp)
+        Text(
+            named ?: "${fmtTime(r.createdAt)} 녹음",
+            style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (named != null) bd.text else bd.text2,
+        )
+        Gap(4.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${fmtDate(r.createdAt)} · ${fmtDuration(r.durationMs)}",
+                (if (named != null) "${fmtTime(r.createdAt)} · " else "") + fmtDuration(r.durationMs) +
+                    (r.templateName?.let { " · $it" } ?: ""),
                 style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted,
                 modifier = Modifier.weight(1f),
             )

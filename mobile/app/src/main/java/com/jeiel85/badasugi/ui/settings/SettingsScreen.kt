@@ -80,7 +80,7 @@ fun SettingsScreen(c: AppContainer) {
                 BdCard(Modifier.fillMaxWidth()) {
                     Choice("어떻게 할지 물어봐요", s.afterRecord == AfterRecord.ASK) { vm.update { it.copy(afterRecord = AfterRecord.ASK) } }
                     Choice("휴대폰에서 받아 적어요", s.afterRecord == AfterRecord.PHONE) { vm.update { it.copy(afterRecord = AfterRecord.PHONE) } }
-                    Choice("PC 로 보내요", s.afterRecord == AfterRecord.PC, "PC 가 연결돼 있지 않으면 물어봐요") { vm.update { it.copy(afterRecord = AfterRecord.PC) } }
+                    Choice("PC 로 보내요", s.afterRecord == AfterRecord.PC, "마지막으로 보낸 PC 로, 마지막으로 고른 녹음 종류로 보내요. PC 가 연결돼 있지 않으면 물어봐요") { vm.update { it.copy(afterRecord = AfterRecord.PC) } }
                 }
             }
             item {
@@ -124,7 +124,11 @@ fun SettingsScreen(c: AppContainer) {
                 Gap(8.dp)
                 SectionLabel("PC 로 보낼 때")
                 BdCard(Modifier.fillMaxWidth()) {
-                    Toggle("요약도 만들어 달라고 해요", "PC 의 요약 설정을 따라요", s.pcSummarize) { on -> vm.update { it.copy(pcSummarize = on) } }
+                    Toggle("요약도 만들어 달라고 해요", "보낼 때마다 바꿀 수 있어요. 요약은 PC 의 요약 설정(AI)을 따라요", s.pcSummarize) { on -> vm.update { it.copy(pcSummarize = on) } }
+                    s.lastTemplateName?.let {
+                        Gap(4.dp)
+                        Text("녹음 종류: 지난번 고른 '$it' — 보낼 때 회의 · 대화 · 교회 소그룹 같은 종류를 골라요", style = MaterialTheme.typography.bodySmall, color = bd.muted)
+                    }
                 }
             }
             item {

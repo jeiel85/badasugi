@@ -1938,7 +1938,7 @@ mod tests {
         });
         let cfg = crate::settings::Settings::load(&settings).summary;
         let doc: SessionDoc = serde_json::from_str(&std::fs::read_to_string(&doc_path).unwrap()).unwrap();
-        // 요약 틀: BD_SUMMARY_TEMPLATE(meeting · one_on_one · interview · lecture · customer · ideas · 내 틀 id),
+        // 요약 틀: BD_SUMMARY_TEMPLATE(meeting · one_on_one · interview · lecture · customer · ideas · conversation · small_group · 내 틀 id),
         // 없으면 그 회의에 마지막으로 쓴 틀 → 설정의 기본 틀
         let id = std::env::var("BD_SUMMARY_TEMPLATE").ok().or(doc.summary_template.clone());
         let tpl = templates::resolve(&cfg, id.as_deref());

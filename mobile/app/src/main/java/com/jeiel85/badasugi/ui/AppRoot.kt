@@ -44,6 +44,7 @@ fun AppRoot(c: AppContainer, openRecording: MutableStateFlow<String?>) {
     var tab by rememberSaveable { mutableStateOf(Tab.RECORD) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var pcSessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pcSessionPc by rememberSaveable { mutableStateOf<String?>(null) }
 
     val pendingPair by c.pendingPair.collectAsState()
     LaunchedEffect(pendingPair) {
@@ -99,12 +100,12 @@ fun AppRoot(c: AppContainer, openRecording: MutableStateFlow<String?>) {
             Box(Modifier.padding(pad)) {
                 when (tab) {
                     Tab.RECORD -> HomeScreen(c, onOpen = { detailId = it })
-                    Tab.PC -> PcScreen(c, onOpenSession = { pcSessionId = it })
+                    Tab.PC -> PcScreen(c, onOpenSession = { pc, sid -> pcSessionPc = pc; pcSessionId = sid })
                     Tab.SETTINGS -> SettingsScreen(c)
                 }
             }
         }
         detailId?.let { id -> DetailScreen(c, id, onBack = { detailId = null }) }
-        pcSessionId?.let { id -> PcSessionScreen(c, id, onBack = { pcSessionId = null }) }
+        pcSessionId?.let { id -> pcSessionPc?.let { pc -> PcSessionScreen(c, pc, id, onBack = { pcSessionId = null }) } }
     }
 }

@@ -68,6 +68,11 @@ data class PcSession(
     fun toTranscript(): Transcript = Transcript(lines = lines, summary = summary, source = "pc", engine = engine)
 }
 
+/** 녹음 종류 = PC 의 요약 틀 (일반 회의 · 대화 · 교회 소그룹 · 내 틀 …) */
+data class PcTemplate(val id: String, val name: String, val desc: String)
+
+data class PcTemplates(val list: List<PcTemplate>, val default: String?)
+
 data class PairResult(
     val token: String,
     val deviceId: String,
@@ -119,6 +124,17 @@ object PcJson {
             pcName = o.optString("pcName"),
             version = o.optString("version"),
         )
+    }
+
+    fun templates(body: String): PcTemplates {
+        val o = JSONObject(body)
+        val arr = o.optJSONArray("templates") ?: JSONArray()
+        val list = (0 until arr.length()).mapNotNull { i ->
+            val t = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = t.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            PcTemplate(id = id, name = t.optString("name").ifEmpty { id }, desc = t.optString("desc"))
+        }
+        return PcTemplates(list, o.optStringOrNull("default")?.takeIf { d -> list.any { it.id == d } })
     }
 
     fun sessions(body: String): List<PcSessionSummary> {
