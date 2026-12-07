@@ -380,6 +380,17 @@ pub fn fmt_dur(ms: u64) -> String {
     }
 }
 
+/// 요약이 제안한 제목을 자동 제목 뒤에 붙인다: "12월 03일 15:33 회의" + "MIS 개발 회의"
+/// → "12월 03일 15:33 회의 - MIS 개발 회의". 날짜(언제 한 회의인지)는 남기고 무슨 회의인지를 더한다.
+/// 모델이 자동 제목까지 되풀이해 적었으면 한 번만, 자동 제목이 비어 있으면 제안한 제목만
+pub fn with_ai_title(base: &str, ai: &str) -> String {
+    let (base, ai) = (base.trim(), ai.trim());
+    if base.is_empty() || ai.starts_with(base) {
+        return ai.to_string();
+    }
+    format!("{base} - {ai}")
+}
+
 /// 중요 표시 ⭐ 코멘트면 ⭐ 뒤의 글(없으면 빈 글) — 메모의 `[12:34] ⭐` · `[12:34] ⭐ 가격 다시 확인` 줄.
 /// (화면의 ⭐ 단축키 · 문장 도구가 이렇게 적는다. 화면 쪽 app.js 의 starNote 와 같은 규칙)
 pub fn star_note(text: &str) -> Option<&str> {
@@ -1659,6 +1670,15 @@ fn write_md(dir: &Path, doc: &SessionDoc) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_title_goes_after_the_date_title() {
+        assert_eq!(with_ai_title("12월 03일 15:33 회의", "MIS 개발 회의"), "12월 03일 15:33 회의 - MIS 개발 회의");
+        assert_eq!(with_ai_title(" 12월 03일 15:33 회의 ", " 주간 보고 "), "12월 03일 15:33 회의 - 주간 보고");
+        // 모델이 날짜 제목까지 되풀이해 적었으면 두 번 붙이지 않는다
+        assert_eq!(with_ai_title("12월 03일 15:33 회의", "12월 03일 15:33 회의 - 주간 보고"), "12월 03일 15:33 회의 - 주간 보고");
+        assert_eq!(with_ai_title("", "주간 보고"), "주간 보고");
+    }
 
     fn u(id: u64, start: u64, speaker: u32) -> Utterance {
         Utterance {

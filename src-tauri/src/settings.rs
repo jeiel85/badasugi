@@ -64,6 +64,9 @@ pub struct Settings {
     pub watch_dir: String,
     /// 받아 적은 뒤 요약까지 (설정 › 요약의 AI 로)
     pub watch_summarize: bool,
+    /// 회의를 마치면 요약까지 — 녹음을 멈추거나 파일 받아쓰기가 끝나면 (녹음 뒤 다시 받아 적기가 켜져 있으면 그게 끝난 뒤)
+    /// 설정 › 요약의 AI 로 요약한다. 녹음 폴더 · 휴대폰이 보낸 녹음은 `watch_summarize` · `link_summarize` 를 따른다
+    pub auto_summarize: bool,
     /// 휴대폰 연결 — 받아쓰기 휴대폰 앱이 QR 로 등록하고 녹음을 보내면 PC 가 받아 적는다 (link.rs)
     pub link_enabled: bool,
     /// 휴대폰 연결이 듣는 포트 (같은 Wi-Fi · Tailscale 에서 휴대폰이 이 포트로 들어온다)
@@ -201,6 +204,7 @@ impl Default for Settings {
             watch_folder: false,
             watch_dir: String::new(),
             watch_summarize: true,
+            auto_summarize: true,
             link_enabled: false,
             link_port: crate::link::DEFAULT_PORT,
             link_summarize: true,
@@ -400,6 +404,15 @@ mod tests {
         assert!(!s.watch_folder);
         assert!(s.watch_dir.is_empty());
         assert!(s.watch_summarize);
+    }
+
+    #[test]
+    fn meetings_are_summarized_when_they_end_unless_turned_off() {
+        // 자동 요약이 생기기 전의 설정 파일도 켜진 채로
+        let s: Settings = serde_json::from_str(r#"{ "hotkey": "Ctrl+Alt+R" }"#).unwrap();
+        assert!(s.auto_summarize);
+        let s: Settings = serde_json::from_str(r#"{ "autoSummarize": false }"#).unwrap();
+        assert!(!s.auto_summarize);
     }
 
     #[test]

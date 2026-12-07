@@ -6,7 +6,7 @@
 //! - 멈추거나 앱이 꺼져도 다시 받아 적은 데까지는 기록에 남고, 회의 화면에서 이어서 할 수 있다.
 //! - 바꾸기 전 글을 기록에 남겨 되돌릴 수 있다 (`SessionDoc::undo_redo`).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -54,6 +54,8 @@ struct Inner {
     waiting: bool,
     /// 일하는 스레드가 있다
     worker: bool,
+    /// 다시 받아 적은 뒤 요약할 기록 (회의를 마치면 요약 — 고친 글로 요약하게 기다린다)
+    summarize_after: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -143,22 +145,33 @@ pub fn enqueue(app: &AppHandle, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 녹음이 끝났다 — 설정에서 켰으면 다시 받아 적기를 시작한다 (못 하면 그 까닭을 화면에 한 번 알린다)
-pub fn after_recording(app: &AppHandle, id: &str) {
+/// 녹음이 끝났다 — 설정에서 켰으면 다시 받아 적기를 시작한다 (못 하면 그 까닭을 화면에 한 번 알린다).
+/// `summarize` 면 다시 받아 적기가 끝나거나 멈춘 뒤 요약을 청한다 ([`crate::request_auto_summary`]).
+/// → 다시 받아 적기를 시작했는지 (아니면 요약은 부른 쪽이 바로 청한다)
+pub fn after_recording(app: &AppHandle, id: &str, summarize: bool) -> bool {
     {
         let st = app.state::<AppState>();
         if st.settings.lock().redo_model_path(&st.paths.models).is_none() {
-            return;
+            return false;
         }
     }
+    if summarize {
+        // 일하는 스레드가 이 기록을 먼저 끝내도 놓치지 않게 차례에 넣기 전에
+        app.state::<RedoQueue>().inner.lock().summarize_after.insert(id.to_string());
+    }
     match enqueue(app, id) {
-        Ok(()) => log::info!("녹음 뒤 다시 받아 적기 시작: 기록 {id}"),
+        Ok(()) => {
+            log::info!("녹음 뒤 다시 받아 적기 시작: 기록 {id}");
+            true
+        }
         Err(e) => {
+            app.state::<RedoQueue>().inner.lock().summarize_after.remove(id);
             log::info!("녹음 뒤 다시 받아 적기 못 함 (기록 {id}): {e}");
             // 받아 적은 문장이 없어 지운 기록은 조용히
             if !e.starts_with("지운 기록") && !e.starts_with("받아 적은 문장이 없") {
                 let _ = app.emit("bd://redo", serde_json::json!({ "kind": "error", "id": id, "message": e }));
             }
+            false
         }
     }
 }
@@ -166,15 +179,22 @@ pub fn after_recording(app: &AppHandle, id: &str) {
 /// 멈춘다 — 하고 있으면 받아 적은 데까지 기록에 남기고, 기다리던 것이면 빼기만 한다
 pub fn cancel(app: &AppHandle, id: &str) {
     let q = app.state::<RedoQueue>();
-    {
+    // 차례를 기다리다 빠진 기록 — 다시 받아 적기를 기다리던 요약은 지금 글로 (하던 것이면 멈춘 뒤 일하는 스레드가)
+    let summarize = {
         let mut i = q.inner.lock();
         if i.running.as_ref().is_some_and(|p| p.id == id) {
             q.stop.store(true, Ordering::SeqCst);
+            false
         } else {
+            let before = i.queue.len();
             i.queue.retain(|x| x != id);
+            i.queue.len() != before && i.summarize_after.remove(id)
         }
-    }
+    };
     emit_status(app);
+    if summarize {
+        crate::request_auto_summary(app, id);
+    }
 }
 
 /// 한 회의를 다시 받아 적은 결과
@@ -212,6 +232,8 @@ fn work(app: &AppHandle) {
         let t0 = Instant::now();
         let r = run_one(app, &id, &mut used);
         let secs = t0.elapsed().as_secs();
+        // 회의를 마치면 요약 — 다시 받아 적은 글로 (멈췄으면 받아 적은 데까지 · 지운 기록은 하지 않는다)
+        let summarize = q.inner.lock().summarize_after.remove(&id) && !matches!(r, Ok(Outcome::Deleted));
         let ev = match r {
             Ok(Outcome::Finished { changed, total }) => {
                 log::info!("다시 받아 적기 끝: 기록 {id} · 문장 {total}개 중 {changed}개 바뀜 · {secs}초");
@@ -232,6 +254,9 @@ fn work(app: &AppHandle) {
         };
         q.inner.lock().running = None;
         let _ = app.emit("bd://redo", ev);
+        if summarize {
+            crate::request_auto_summary(app, &id);
+        }
     }
     emit_status(app);
     // 녹음 때 모델과 다른 큰 모델을 메모리에 들고 있지 않게 (그 사이 녹음이 다른 모델을 열었으면 그대로)
