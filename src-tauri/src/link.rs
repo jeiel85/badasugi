@@ -44,12 +44,27 @@ const SEEN_SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 #[serde(default, rename_all = "camelCase")]
 pub struct Device {
     pub id: String,
+    /// 휴대폰이 알려 준 이름 (기종 — 예: samsung SM-S921N)
     pub name: String,
+    /// PC 에서 붙인 별명 — 비어 있으면 `name` 을 쓴다. 같은 휴대폰을 다시 등록해도 남는다
+    pub alias: String,
     pub platform: String,
     /// 기기 토큰의 SHA-256 (hex) — 토큰 자체는 두지 않는다
     pub token_sha256: String,
     pub paired_at: String,
     pub last_seen: String,
+}
+
+impl Device {
+    /// 화면 · 기록에 보일 이름 — 별명이 있으면 별명
+    pub fn label(&self) -> &str {
+        if self.alias.is_empty() { &self.name } else { &self.alias }
+    }
+}
+
+/// 별명 다듬기 — 앞뒤 공백 · 제어 문자를 빼고 60자까지 (비면 별명을 지운다)
+fn clean_alias(raw: &str) -> String {
+    raw.trim().chars().filter(|c| !c.is_control()).take(60).collect::<String>().trim().to_string()
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -406,6 +421,25 @@ pub fn link_revoke(app: AppHandle, id: String) -> Result<(), String> {
         return Err("이미 지운 휴대폰이에요".into());
     }
     i.book.save(&link.book_path);
+    drop(i);
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "removed" }));
+    Ok(())
+}
+
+/// 등록한 휴대폰에 별명을 붙인다 (빈 값이면 별명을 지우고 휴대폰이 알려 준 이름으로)
+#[tauri::command]
+pub fn link_rename(app: AppHandle, id: String, alias: String) -> Result<(), String> {
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let Some(d) = i.book.devices.iter_mut().find(|d| d.id == id) else {
+        return Err("이미 지운 휴대폰이에요".into());
+    };
+    let alias = clean_alias(&alias);
+    // 휴대폰이 알려 준 이름과 같으면 별명을 따로 두지 않는다
+    d.alias = if alias == d.name { String::new() } else { alias };
+    i.book.save(&link.book_path);
+    drop(i);
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "renamed" }));
     Ok(())
 }
 
@@ -490,7 +524,7 @@ async fn route(app: &AppHandle, req: Request<Incoming>, device: &Device, method:
             i.book.devices.retain(|d| d.id != device.id);
             i.book.save(&link.book_path);
             drop(i);
-            let _ = app.emit("bd://link", serde_json::json!({ "kind": "removed", "name": device.name }));
+            let _ = app.emit("bd://link", serde_json::json!({ "kind": "removed", "name": device.label() }));
             json(StatusCode::OK, &serde_json::json!({ "ok": true }))
         }
         _ => error(StatusCode::NOT_FOUND, "없는 주소예요"),
@@ -570,12 +604,15 @@ async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp
     let device_id = p.device_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect::<String>();
     let name: String = p.device_name.trim().chars().take(60).collect();
     let name = if name.is_empty() { "휴대폰".to_string() } else { name };
-    // 같은 휴대폰을 다시 등록하면 예전 항목을 바꾼다
+    // 같은 휴대폰을 다시 등록하면 예전 항목을 바꾼다 (PC 에서 붙인 별명은 남긴다)
+    let alias = i.book.devices.iter().find(|d| !device_id.is_empty() && d.id == device_id).map(|d| d.alias.clone()).unwrap_or_default();
     i.book.devices.retain(|d| d.id != device_id || device_id.is_empty());
     let id = if device_id.is_empty() { hex::encode(random::<8>()) } else { device_id };
+    let label = if alias.is_empty() { name.clone() } else { alias.clone() };
     i.book.devices.push(Device {
         id: id.clone(),
         name: name.clone(),
+        alias,
         platform: p.platform.chars().take(20).collect(),
         token_sha256: hex::encode(sha256(token.as_bytes())),
         paired_at: now_str(),
@@ -584,8 +621,8 @@ async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp
     i.book.save(&link.book_path);
     let pc_id = i.book.pc_id.clone();
     drop(i);
-    log::info!("휴대폰 등록: {name}");
-    let _ = app.emit("bd://link", serde_json::json!({ "kind": "paired", "name": name }));
+    log::info!("휴대폰 등록: {label}");
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "paired", "name": label }));
     json(
         StatusCode::OK,
         &serde_json::json!({
@@ -698,14 +735,14 @@ async fn upload(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Res
     }
     // 보낸 휴대폰 · 요약 여부를 옆에 적어 둔다 (받아 적은 뒤 요약할지 · 화면에 누가 보냈는지)
     let summarize = query_param(q.as_deref(), "summarize").map_or(true, |v| v != "0");
-    let meta = serde_json::json!({ "device": device.name, "deviceId": device.id, "summarize": summarize, "name": name });
+    let meta = serde_json::json!({ "device": device.label(), "deviceId": device.id, "summarize": summarize, "name": name });
     let _ = tokio::fs::write(tmp_dir.join(crate::watch::PHONE_META), serde_json::to_vec(&meta).unwrap_or_default()).await;
     if let Err(e) = tokio::fs::rename(&tmp_dir, &final_dir).await {
         let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
         return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("받은 녹음을 옮기지 못했어요 ({e})"));
     }
-    log::info!("휴대폰({})에서 녹음을 받음: {name}", device.name);
-    let _ = app.emit("bd://link", serde_json::json!({ "kind": "received", "name": name, "device": device.name }));
+    log::info!("휴대폰({})에서 녹음을 받음: {name}", device.label());
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "received", "name": name, "device": device.label() }));
     crate::watch::wake(app);
     json(StatusCode::OK, &serde_json::json!({ "id": id }))
 }
@@ -793,6 +830,21 @@ fn session(app: &AppHandle, id: &str) -> Resp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alias_is_cleaned_and_preferred() {
+        assert_eq!(clean_alias("  거실 폰
+ "), "거실 폰");
+        assert_eq!(clean_alias("   "), "");
+        assert_eq!(clean_alias(&"가".repeat(80)).chars().count(), 60);
+        let mut d = Device { name: "samsung SM-S921N".into(), ..Default::default() };
+        assert_eq!(d.label(), "samsung SM-S921N");
+        d.alias = "내 폰".into();
+        assert_eq!(d.label(), "내 폰");
+        // 예전 link.json (alias 없음)도 그대로 읽힌다
+        let old: Device = serde_json::from_str(r#"{"id":"a","name":"Pixel 9"}"#).unwrap();
+        assert_eq!(old.label(), "Pixel 9");
+    }
 
     #[test]
     fn names_from_the_phone_are_made_safe() {

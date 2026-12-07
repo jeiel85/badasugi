@@ -2839,6 +2839,7 @@ fn main() {
             link::link_status,
             link::link_pair_qr,
             link::link_revoke,
+            link::link_rename,
             calendar::calendar_status,
             dictate::dictate_state,
             dictate::dictate_ready,

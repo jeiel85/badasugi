@@ -4666,8 +4666,16 @@ async function renderLink(freshQr = false) {
   box.hidden = !lines.length;
   $('#link-addr').textContent = st.addresses.length ? `${st.addresses.join(' · ')} : ${st.port}` : '네트워크 주소를 찾지 못했어요 — Wi-Fi 연결을 확인해 주세요';
   const devs = $('#link-devices');
-  devs.innerHTML = st.devices.length
-    ? st.devices.map((d) => `<div class="link-dev"><div><b>${esc(d.name)}</b><small>${esc(d.lastSeen ? `마지막 연결 ${String(d.lastSeen).slice(5)}` : `등록 ${String(d.pairedAt).slice(5)}`)}</small></div><button type="button" class="btn danger sm" data-revoke="${esc(d.id)}">연결 끊기</button></div>`).join('')
+  // 별명을 고치는 중이면 목록을 다시 그리지 않는다 (저장 · 그만두기 때 다시 그린다)
+  if (!devs.querySelector('input.link-rename')) devs.innerHTML = st.devices.length
+    ? st.devices.map((d) => {
+      const when = d.lastSeen ? `마지막 연결 ${String(d.lastSeen).slice(5)}` : `등록 ${String(d.pairedAt).slice(5)}`;
+      // 별명을 붙였으면 휴대폰이 알려 준 이름(기종)을 작게 함께 보인다
+      const sub = d.alias ? `${d.name} · ${when}` : when;
+      return `<div class="link-dev" data-id="${esc(d.id)}"><div><b>${esc(d.alias || d.name)}</b><small>${esc(sub)}</small></div>`
+        + `<button type="button" class="btn ghost sm" data-rename="${esc(d.id)}">이름 바꾸기</button>`
+        + `<button type="button" class="btn danger sm" data-revoke="${esc(d.id)}">연결 끊기</button></div>`;
+    }).join('')
     : '<span class="link-none">아직 없어요 — 휴대폰 앱에서 위 QR 을 찍어 주세요</span>';
   if (st.running && (freshQr || !$('#link-qr').dataset.at)) await makeLinkQr();
   if (!st.running) { $('#link-qr').innerHTML = ''; delete $('#link-qr').dataset.at; }
@@ -4715,12 +4723,58 @@ $('#btn-link-copy').addEventListener('click', async () => {
   toast('연결 링크를 복사했어요 — 5분 안에 휴대폰에서 열어 주세요');
 });
 $('#link-devices').addEventListener('click', async (e) => {
+  const rn = e.target.closest('[data-rename]');
+  if (rn) { startLinkRename(rn.closest('.link-dev')); return; }
   const b = e.target.closest('[data-revoke]');
   if (!b) return;
   if (!(await api.ask('이 휴대폰의 연결을 끊을까요? 다시 쓰려면 QR 로 다시 등록해야 해요.', { title: '받아쓰기', kind: 'warning' }))) return;
   try { await api.invoke('link_revoke', { id: b.dataset.revoke }); } catch (err) { toast(String(err), 'warn'); }
   renderLink();
 });
+
+// 연결한 휴대폰의 별명 — 이름 자리에서 바로 고친다 (Enter · 칸 밖 누르기 = 저장, Esc = 그만두기, 비우면 기종 이름으로)
+function startLinkRename(row) {
+  if (!row || row.querySelector('input')) return;
+  const b = row.querySelector('b');
+  const inp = document.createElement('input');
+  inp.className = 'link-rename';
+  inp.maxLength = 60;
+  inp.value = b.textContent;
+  inp.placeholder = '별명 — 비우면 기종 이름';
+  b.replaceWith(inp);
+  inp.focus();
+  inp.select();
+  let settled = false;
+  const done = async (ok) => {
+    if (settled) return;
+    settled = true;
+    const alias = inp.value;
+    // 편집 칸을 먼저 걷어야 renderLink 가 목록을 다시 그린다
+    inp.replaceWith(b);
+    if (ok) {
+      try { await api.invoke('link_rename', { id: row.dataset.id, alias }); } catch (err) { toast(String(err), 'warn'); }
+    }
+    renderLink();
+  };
+  inp.addEventListener('keydown', (e) => {
+    // 한글 등 조합 중의 Enter 는 글자를 끝내는 것 — 저장으로 받지 않는다
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+  });
+  inp.addEventListener('blur', () => done(true), { once: true });
+}
+// 휴대폰이 등록 · 해제되면 (link.rs 의 bd://link) 열려 있는 설정 화면을 바로 고친다
+function onLink(e) {
+  if (e.kind === 'received') return;
+  if (e.kind === 'paired') {
+    toast(e.name ? `휴대폰을 연결했어요 — ${e.name}` : '휴대폰을 연결했어요');
+    // 등록에 쓴 QR 은 한 번 쓰면 끝 — 설정을 다시 열 때도 새로 만들게 표시를 지운다
+    delete $('#link-qr').dataset.at;
+    delete $('#link-qr').dataset.url;
+  }
+  if (!$('#panel-settings').hidden && S.setTab === 'general') renderLink(e.kind === 'paired');
+}
 
 async function pickWatchDir() {
   const r = await api.open({ directory: true, multiple: false, defaultPath: S.settings.watchDir || undefined });
@@ -5254,6 +5308,7 @@ $('#btn-quit').addEventListener('click', () => call('quit_app'));
   await api.listen('bd://star', () => addStar());
   await api.listen('bd://update', (e) => onUpdate(e.payload));
   await api.listen('bd://watch', (e) => onWatch(e.payload || {}));
+  await api.listen('bd://link', (e) => onLink(e.payload || {}));
   await api.listen('bd://calendar', (e) => onCalendar(e.payload || {}));
   await api.listen('bd://redo', (e) => onRedo(e.payload || {}));
   await api.listen('bd://auto-summary', (e) => autoSummary(e.payload?.id));
@@ -5479,7 +5534,8 @@ function createMock() {
       if (cmd === 'list_voices') return mockVoices;
       if (cmd === 'calendar_status') return { kind: 'ready', trusted: true, now: { subject: '주간 개발 회의', start: '2026-11-20 14:00', end: '2026-11-20 15:00', attendees: ['김 팀장', '이 개발', '박 디자인'] }, next: { subject: '고객사 미팅', start: '2026-11-20 16:00', end: '2026-11-20 17:00', attendees: [] } };
       if (cmd === 'watch_status') return { on: st.settings.watchFolder, problem: null, working: null, waiting: 1, done: 3, skipped: 12, stopped: 0, failed: 0, last: { state: 'done', name: '음성 메모 2026-11-20 0930.m4a', at: '2026-11-20 10:02', doc: 's4' } };
-      if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['192.168.0.12', '100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02' }] };
+      if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['192.168.0.12', '100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', alias: st.linkAlias || '', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02' }] };
+      if (cmd === 'link_rename') { const a = String(args.alias || '').trim().slice(0, 60); st.linkAlias = a === 'Galaxy S24' ? '' : a; return; }
       if (cmd === 'link_pair_qr') return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1zM10 10h2v2h-2z" fill="#1c1917"/></svg>', url: 'https://jeiel85.github.io/badasugi/pair.html#demo', expiresIn: 300 };
       if (cmd === 'forget_voice') { mockVoices = mockVoices.filter((v) => v.name !== args.name); return; }
       if (cmd === 'forget_all_voices') { mockVoices = []; return; }
