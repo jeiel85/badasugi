@@ -401,6 +401,9 @@ fn run(app: &AppHandle, c: &mut Checks) {
             return;
         }
     };
+    // 점검은 요약을 보지 않는다 — 회의가 끝날 때 저절로 요약하면 이 PC 의 실제 AI(Ollama 등)를 불러
+    // 그래픽 메모리를 차지하고, 뒤이은 받아쓰기 점검이 그 상태에 따라 흔들린다
+    app.state::<AppState>().settings.lock().auto_summarize = false;
     let sessions = app.state::<AppState>().paths.sessions.clone();
 
     // ── 0. 화면: 스크립트 오류가 있으면 화면이 비고 이 신호가 오지 않는다 ──
