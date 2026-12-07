@@ -182,7 +182,11 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun makeDefault(pcId: String) = c.pc.setDefault(pcId)
+    /** 먼저 보낼 PC 를 바꿔도 보고 있는 PC(와 그 회의 기록)는 그대로 둔다 */
+    fun makeDefault(pcId: String) {
+        if (selected.value == null) selected.value = shownPc()?.pcId
+        c.pc.setDefault(pcId)
+    }
 
     /** 연결 끊기 — PC 에서도 이 휴대폰을 지운다. PC 에 닿지 않아도 휴대폰 쪽은 끊는다 */
     fun unpair(pcId: String) {

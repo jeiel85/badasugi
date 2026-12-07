@@ -10,6 +10,7 @@ import com.jeiel85.badasugi.link.PairPayload
 import com.jeiel85.badasugi.link.PcClient
 import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.link.PcStore
+import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcSync
 import com.jeiel85.badasugi.record.RecorderController
 import com.jeiel85.badasugi.work.Jobs
@@ -35,6 +36,15 @@ class AppContainer(private val context: Context) {
     val recorder = RecorderController()
     val jobs = Jobs(context)
     val pcSync = PcSync(this)
+
+    init {
+        // v0.5 에 보내고 아직 결과를 기다리는 녹음은 PC 번호가 없다 — 그때 PC 는 한 대뿐(옮겨 온 PC)이었으니,
+        // 다른 PC 를 연결해 먼저 고를 PC 가 바뀌기 전에 그 PC 로 묶어 둔다
+        pc.preferred()?.let { p ->
+            recordings.all.value.filter { it.pcId == null && it.state == RecordingState.SENT_TO_PC }
+                .forEach { r -> recordings.update(r.id) { it.copy(pcId = p.pcId) } }
+        }
+    }
 
     /** 링크 · QR 로 들어온 연결 요청 — PC 화면이 확인을 받는다 */
     val pendingPair = MutableStateFlow<PairPayload?>(null)
