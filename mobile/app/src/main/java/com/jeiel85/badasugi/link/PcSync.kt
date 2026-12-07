@@ -2,13 +2,15 @@ package com.jeiel85.badasugi.link
 
 import android.util.Log
 import com.jeiel85.badasugi.AppContainer
+import com.jeiel85.badasugi.data.Recording
 import com.jeiel85.badasugi.data.RecordingState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 /**
- * PC 로 보낸 녹음의 진행을 가져오고, 끝난 것은 PC 의 받아 적은 글 · 요약을 휴대폰에 옮겨 둔다.
+ * PC 로 보낸 녹음의 진행을 가져오고, 끝난 것은 PC 의 받아 적은 글 · 요약 · 제목을 휴대폰에 옮겨 둔다.
+ * 녹음마다 보낸 PC 가 다를 수 있어(여러 대 연결) PC 별로 묻는다.
  * 화면이 열려 있으면 화면이, 닫혀 있으면 PcSyncWorker 가 부른다.
  */
 class PcSync(private val c: AppContainer) {
@@ -22,19 +24,35 @@ class PcSync(private val c: AppContainer) {
     private suspend fun syncLocked(): Boolean {
         val waiting = c.recordings.all.value.filter { it.state == RecordingState.SENT_TO_PC && it.uploadId != null }
         if (waiting.isEmpty()) return true
-        val client = c.pcClient() ?: return true
+        var pending = 0
+        // v0.5 에 보낸 녹음은 PC 번호가 없다 — 그때는 PC 가 한 대뿐이었으니 먼저 고를 PC 에 묻는다
+        for ((pcId, recs) in waiting.groupBy { it.pcId ?: c.pc.preferred()?.pcId }) {
+            val link = c.pc.get(pcId)
+            if (link == null) {
+                recs.forEach { r ->
+                    c.recordings.update(r.id) { it.copy(state = RecordingState.FAILED, message = "보낸 PC 와 연결을 끊어 결과를 가져올 수 없어요") }
+                }
+                continue
+            }
+            pending += syncPc(c.clientFor(link), recs)
+        }
+        return pending == 0
+    }
+
+    /** 한 PC 에 보낸 녹음들 — 아직 기다릴 개수 */
+    private suspend fun syncPc(client: PcClient, waiting: List<Recording>): Int {
         val jobs = try {
             client.uploads().associateBy { it.id }
         } catch (e: PcException) {
             if (e.status == 401) {
                 waiting.forEach { r -> c.recordings.update(r.id) { it.copy(state = RecordingState.FAILED, message = e.message) } }
-                return true
+                return 0
             }
             Log.w(TAG, "PC 상태를 받지 못함", e)
-            return false
+            return waiting.size
         } catch (e: IOException) {
             Log.i(TAG, "PC 에 닿지 않음 — 나중에 다시", e)
-            return false
+            return waiting.size
         }
         var pending = 0
         for (r in waiting) {
@@ -53,7 +71,11 @@ class PcSync(private val c: AppContainer) {
                     try {
                         val s = client.session(sid)
                         c.recordings.saveTranscript(r.id, s.toTranscript())
-                        c.recordings.update(r.id) { it.copy(state = RecordingState.DONE, progress = 100, pcSessionId = sid, message = null) }
+                        // PC 가 요약하며 붙인 제목("12월 8일 오후 3:00 녹음 - 주간 보고")도 가져온다
+                        c.recordings.update(r.id) {
+                            it.copy(state = RecordingState.DONE, progress = 100, pcSessionId = sid, message = null,
+                                title = titleFromPc(it.title, s.title))
+                        }
                     } catch (e: IOException) {
                         Log.w(TAG, "PC 기록을 가져오지 못함: $sid", e)
                         pending++
@@ -76,10 +98,21 @@ class PcSync(private val c: AppContainer) {
                 }
             }
         }
-        return pending == 0
+        return pending
     }
 
-    private companion object {
-        const val TAG = "badasugi-sync"
+    companion object {
+        private const val TAG = "badasugi-sync"
+
+        /**
+         * PC 기록의 제목을 휴대폰 녹음 제목으로 — 비었으면 지금 제목 그대로.
+         * PC 제목은 보낸 파일 이름(':' → '∶')으로 시작하니, 그 앞부분은 휴대폰의 원래 제목으로 되돌린다
+         */
+        fun titleFromPc(current: String, pc: String): String {
+            val p = pc.trim().take(200)
+            if (p.isEmpty()) return current
+            val sent = com.jeiel85.badasugi.work.UploadWorker.uploadName(current).removeSuffix(".m4a")
+            return if (p.startsWith(sent)) current + p.substring(sent.length) else p
+        }
     }
 }

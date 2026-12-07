@@ -19,6 +19,9 @@ data class Settings(
     val koreanOnly: Boolean = true,
     val openAiModel: String = OPENAI_MODELS.first(),
     val pcSummarize: Boolean = true,
+    /** 마지막으로 고른 녹음 종류(PC 요약 틀 id · 이름) — 다음에 보낼 때 먼저 고른다. null = PC 의 기본 틀 */
+    val lastTemplate: String? = null,
+    val lastTemplateName: String? = null,
 ) {
     val language: String get() = if (koreanOnly) "ko" else "auto"
 
@@ -53,6 +56,8 @@ class SettingsStore(context: Context) {
             koreanOnly = prefs.getBoolean("koreanOnly", d.koreanOnly),
             openAiModel = prefs.getString("openAiModel", null)?.takeIf { it in Settings.OPENAI_MODELS } ?: d.openAiModel,
             pcSummarize = prefs.getBoolean("pcSummarize", d.pcSummarize),
+            lastTemplate = prefs.getString("lastTemplate", null),
+            lastTemplateName = prefs.getString("lastTemplateName", null),
         )
     }
 
@@ -66,6 +71,8 @@ class SettingsStore(context: Context) {
             .putBoolean("koreanOnly", s.koreanOnly)
             .putString("openAiModel", s.openAiModel)
             .putBoolean("pcSummarize", s.pcSummarize)
+            .putString("lastTemplate", s.lastTemplate)
+            .putString("lastTemplateName", s.lastTemplateName)
             .apply()
         _flow.value = s
     }

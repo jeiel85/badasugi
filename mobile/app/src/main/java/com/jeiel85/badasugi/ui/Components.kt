@@ -216,6 +216,44 @@ fun fmtDuration(ms: Long): String {
 
 fun fmtDate(at: Long): String = SimpleDateFormat("M월 d일 (E) a h:mm", Locale.KOREAN).format(Date(at))
 
+fun fmtTime(at: Long): String = SimpleDateFormat("a h:mm", Locale.KOREAN).format(Date(at))
+
+/** 목록의 날짜 묶음 머리: "오늘" · "어제" · "12월 5일 (금)" (올해가 아니면 연도도) */
+fun dayLabel(at: Long, now: Long = System.currentTimeMillis()): String {
+    val cal = java.util.Calendar.getInstance()
+    fun dayIndex(t: Long): Long {
+        cal.timeInMillis = t
+        return cal.get(java.util.Calendar.YEAR) * 1000L + cal.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+    cal.timeInMillis = now
+    val thisYear = cal.get(java.util.Calendar.YEAR)
+    val today = dayIndex(now)
+    cal.timeInMillis = now
+    cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+    val yesterday = dayIndex(cal.timeInMillis)
+    val d = dayIndex(at)
+    return when (d) {
+        today -> "오늘"
+        yesterday -> "어제"
+        else -> {
+            cal.timeInMillis = at
+            val pattern = if (cal.get(java.util.Calendar.YEAR) == thisYear) "M월 d일 (E)" else "yyyy년 M월 d일 (E)"
+            SimpleDateFormat(pattern, Locale.KOREAN).format(Date(at))
+        }
+    }
+}
+
+/**
+ * 녹음 제목에서 PC 의 AI 가 붙인 부분: "12월 8일 오후 3:00 녹음 - 주간 보고" → "주간 보고".
+ * 날짜만 있는 자동 제목이면 null (목록은 날짜를 따로 보여 준다)
+ */
+fun aiTitle(title: String): String? {
+    val m = AUTO_TITLE.find(title.trim()) ?: return title.trim().ifEmpty { null }
+    return title.trim().substring(m.range.last + 1).trim().ifEmpty { null }
+}
+
+private val AUTO_TITLE = Regex("^\\d{1,2}월 \\d{1,2}일 (오전|오후) \\d{1,2}[:∶]?\\d{2} 녹음(\\s*-\\s*)?")
+
 fun fmtBytes(b: Long): String = when {
     b >= 1_000_000_000 -> "%.1f GB".format(b / 1e9)
     b >= 1_000_000 -> "%.0f MB".format(b / 1e6)

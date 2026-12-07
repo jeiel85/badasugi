@@ -68,6 +68,8 @@ const FILES: &[(&str, &str)] = &[
     ("templates/lecture.md", include_str!("../prompts/templates/lecture.md")),
     ("templates/customer.md", include_str!("../prompts/templates/customer.md")),
     ("templates/ideas.md", include_str!("../prompts/templates/ideas.md")),
+    ("templates/conversation.md", include_str!("../prompts/templates/conversation.md")),
+    ("templates/small_group.md", include_str!("../prompts/templates/small_group.md")),
 ];
 
 /// md 를 보낼 글로: `{{다른 파일}}` 자리를 그 파일 내용으로 바꾸고 끝의 줄바꿈을 뗀다

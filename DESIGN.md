@@ -66,3 +66,7 @@ PC 앱(`ui/`)과 휴대폰 앱(`mobile/`)이 함께 따르는 규칙이다. 화�
 - 같은 토큰을 `mobile/.../ui/theme/Color.kt` 에 그대로 옮긴다. Material3 의 dynamic color(배경화면 색)는 쓰지 않는다.
 - `primary = accent`, `background = bg`, `surface = surface`, `surfaceVariant = sunken`, `outline = line-strong`, `error = rec`.
 - 카드는 elevation 0 + 1dp 테두리. 녹음 버튼은 위 규칙과 같은 모양(지름 72dp).
+- 녹음 목록은 날짜("오늘" · "어제" · "12월 5일 (금)")로 묶고, 줄에는 시각만. 제목은 PC 요약이 붙인 부분("… 녹음 - 주간 보고" 의 "주간 보고")을 먼저, 없으면 "오후 3:00 녹음"을 흐린 글자로.
+- 녹음 화면의 제목은 머리줄이 아니라 본문 맨 위에 `titleLarge` 로 (긴 AI 제목이 잘리지 않게). 요약이 있으면 "요약 | 받아 적은 글" 밑줄 탭(포인트색 2dp 밑줄 하나).
+- 요약(마크다운)은 글로 풀어 보여 준다(`ui/Summary.kt`): 섹션 제목 `titleSmall`, 글머리 점 · 하위 글머리 빈 점, 할 일은 체크 상자, 근거 시각은 흐린 12sp 숫자. `###` · `**` 를 그대로 보이지 않는다.
+- 고르는 것(보낼 PC · 녹음 종류)은 아래에서 올라오는 시트에. 녹음 종류는 칩(선택 = `accent-soft` 바탕 + `accent` 테두리 · 글자).

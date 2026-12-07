@@ -31,7 +31,7 @@ class PcUnreachableException(message: String, cause: Throwable? = null) : IOExce
  */
 class PcClient(
     base: OkHttpClient,
-    private val link: PcLink,
+    val link: PcLink,
     private val onHostWorked: (String) -> Unit,
 ) {
     private val quick = PinnedTls.client(
@@ -82,13 +82,21 @@ class PcClient(
     suspend fun session(id: String): PcSession =
         call(quick, { authed("$it/api/v1/sessions/${URLEncoder.encode(id, "UTF-8")}").get().build() }, PcJson::session)
 
+    /** 보낼 때 고를 녹음 종류(PC 의 요약 틀). v0.6 전 PC 는 이 길이 없어(404) null */
+    suspend fun templates(): PcTemplates? = try {
+        call(quick, { authed("$it/api/v1/templates").get().build() }, PcJson::templates)
+    } catch (e: PcException) {
+        if (e.status == 404) null else throw e
+    }
+
     suspend fun unpair() {
         call(quick, { authed("$it/api/v1/devices/self").delete().build() }) { }
     }
 
-    /** 녹음을 보낸다. 돌려주는 값은 PC 가 붙인 받은 녹음 번호 */
-    suspend fun upload(file: File, name: String, summarize: Boolean, sha256: String, onProgress: (Long, Long) -> Unit): String {
-        val q = "name=${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}&summarize=${if (summarize) 1 else 0}"
+    /** 녹음을 보낸다. `template` 은 녹음 종류(요약 틀 id, 없으면 PC 의 기본 틀). 돌려주는 값은 PC 가 붙인 받은 녹음 번호 */
+    suspend fun upload(file: File, name: String, summarize: Boolean, template: String?, sha256: String, onProgress: (Long, Long) -> Unit): String {
+        val q = "name=${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}&summarize=${if (summarize) 1 else 0}" +
+            (template?.let { "&template=${URLEncoder.encode(it, "UTF-8")}" } ?: "")
         return call(slow, { base ->
             authed("$base/api/v1/uploads?$q")
                 .header("x-content-sha256", sha256)

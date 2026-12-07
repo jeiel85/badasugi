@@ -30,7 +30,8 @@
 | `GET /api/v1/hello` | 없음 | `{app:"badasugi", v}` |
 | `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
 | `GET /api/v1/info` | Bearer | `{pcId, pcName, version, v, recording, engineProblem}` |
-| `POST /api/v1/uploads?name=<이름>&summarize=1\|0` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만 |
+| `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
+| `GET /api/v1/templates` | Bearer | `{templates:[{id, name, desc}], default}` — 보낼 때 고를 녹음 종류(기본 틀 + PC 의 내 틀). v0.6.0 부터 — 그 전 PC 는 404, 휴대폰은 종류 고르기를 숨긴다 |
 | `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
 | `GET /api/v1/sessions?limit=50` | Bearer | PC 기록 목록 `[{id, title, startedAt, durationMs, count, speakers, preview}]` |
 | `GET /api/v1/sessions/{id}` | Bearer | `{id, title, startedAt, durationMs, engine, sourceFile, summary, lines:[{startMs, endMs, speaker, speakerNo, text}]}` |
@@ -42,4 +43,4 @@
 
 - `link.json` — PC 연결 번호, 등록한 휴대폰(휴대폰이 알려 준 이름 · PC 에서 붙인 별명 · 토큰 SHA-256 · 등록/마지막 연결 시각). 별명은 PC 에만 두고 같은 휴대폰을 다시 등록해도 남는다
 - `link-cert.der` · `link-key.der` — 인증서와 키 (지우면 지문이 바뀌어 모든 휴대폰을 다시 등록해야 한다)
-- `phone-inbox/<받은 번호>/<원래 이름>` + `meta.json` — 받은 녹음. 받는 중에는 `.part-<번호>` 폴더
+- `phone-inbox/<받은 번호>/<원래 이름>` + `meta.json`(보낸 휴대폰 · 요약 여부 · 녹음 종류) — 받은 녹음. 받는 중에는 `.part-<번호>` 폴더

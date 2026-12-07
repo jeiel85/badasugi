@@ -291,11 +291,13 @@ fn scan_phone(inbox: &Path) -> Vec<Found> {
 pub struct PhoneMeta {
     pub device: String,
     pub summarize: bool,
+    /// 휴대폰이 고른 녹음 종류(요약 틀 id) — 없으면 설정의 기본 틀
+    pub template: Option<String>,
 }
 
 impl Default for PhoneMeta {
     fn default() -> Self {
-        Self { device: String::new(), summarize: true }
+        Self { device: String::new(), summarize: true, template: None }
     }
 }
 
@@ -932,17 +934,19 @@ fn finish_job(app: &AppHandle) {
     ev["phone"] = serde_json::json!(job.phone.is_some());
     let _ = app.emit("bd://watch", ev);
     if let Some(id) = summarize_id {
-        summarize_later(app.clone(), id, job.name);
+        let template = job.phone.as_deref().and_then(|p| phone_meta(p).template);
+        summarize_later(app.clone(), id, job.name, template);
     }
 }
 
 /// 받아 적은 기록을 요약한다 (설정 › 요약의 AI 로) — 따로 돌려 다음 파일을 기다리게 하지 않는다
-fn summarize_later(app: AppHandle, id: String, name: String) {
+/// `template` 은 휴대폰이 고른 녹음 종류 — 없으면 설정의 기본 틀
+fn summarize_later(app: AppHandle, id: String, name: String, template: Option<String>) {
     let (app_for_err, id_for_err) = (app.clone(), id.clone());
     let spawned = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
         let token = SUMMARY_TOKEN_BASE + app.state::<Watch>().tokens.fetch_add(1, Ordering::SeqCst);
         let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summarizing", "id": id, "file": name }));
-        match tauri::async_runtime::block_on(crate::summarize_doc(&app, id.clone(), token, None, true)) {
+        match tauri::async_runtime::block_on(crate::summarize_doc(&app, id.clone(), token, template, true)) {
             Ok(r) => {
                 log::info!("녹음 폴더 파일 요약 끝");
                 let _ = app.emit(

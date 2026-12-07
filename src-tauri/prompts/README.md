@@ -5,7 +5,7 @@ LLM 에게 보내는 지시문입니다. 빌드할 때 실행 파일에 들어�
 | 파일 | 쓰는 곳 |
 | --- | --- |
 | `summary.md` | 회의록 — 짧은 회의는 녹취록을 한 번에, 긴 회의는 구간 메모를 합칠 때. `{형식}` 자리는 고른 요약 틀의 형식, `{남은 질문 기준}` 은 그 틀에 "남은 질문" 섹션이 있을 때만 `rules/open_questions.md` 로 (`src/prompts.rs` 의 `summary_with`) |
-| `templates/*.md` | 요약 틀의 회의록 형식 — "### 제목" 뒤의 섹션 목록 (meeting = 일반 회의 · one_on_one = 1:1 면담 · interview = 면접 · 인터뷰 · lecture = 강의 · 세미나 · customer = 고객 미팅 · ideas = 아이디어 회의). 이름 · 설명은 `src/templates.rs` 의 `BUILTIN` |
+| `templates/*.md` | 요약 틀의 회의록 형식 — "### 제목" 뒤의 섹션 목록 (meeting = 일반 회의 · one_on_one = 1:1 면담 · interview = 면접 · 인터뷰 · lecture = 강의 · 세미나 · customer = 고객 미팅 · ideas = 아이디어 회의 · conversation = 대화 · 통화 · small_group = 교회 소그룹). 이름 · 설명은 `src/templates.rs` 의 `BUILTIN` |
 | `summary_part.md` | 긴 회의의 구간 메모 (구간 메모 · 메모 합치기 · 줄이기) |
 | `merge_final.md` | 구간 메모를 모두 합쳐 회의록으로 만들라는 지시 (사용자 글 앞머리) |
 | `merge_notes.md` | 메모 묶음을 하나의 메모로 합치라는 지시 (사용자 글 앞머리) |

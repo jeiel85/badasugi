@@ -22,6 +22,8 @@ const BUILTIN: &[(&str, &str, &str, &str)] = &[
     ("lecture", "강의 · 세미나", "교육 · 발표 · 세미나 — 배운 것 위주", "templates/lecture.md"),
     ("customer", "고객 미팅", "영업 · 고객 상담 · 협력사 미팅", "templates/customer.md"),
     ("ideas", "아이디어 회의", "브레인스토밍 — 나온 아이디어를 빠짐없이", "templates/ideas.md"),
+    ("conversation", "대화 · 통화", "둘이나 몇 사람이 나눈 이야기 — 오간 말과 약속", "templates/conversation.md"),
+    ("small_group", "교회 소그룹", "구역 · 셀 · 목장 모임 — 말씀 · 나눔 · 기도 제목", "templates/small_group.md"),
 ];
 
 /// 내 틀은 섹션을 이만큼까지만 (너무 많으면 한 섹션에 한두 줄씩 흩어진다)
