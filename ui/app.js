@@ -4757,6 +4757,8 @@ function startLinkRename(row) {
     renderLink();
   };
   inp.addEventListener('keydown', (e) => {
+    // 한글 등 조합 중의 Enter 는 글자를 끝내는 것 — 저장으로 받지 않는다
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') { e.preventDefault(); done(true); }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
   });
