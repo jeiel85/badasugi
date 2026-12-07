@@ -7,3 +7,5 @@
 /.claude/
 /dist/
 !tests/fixtures/*.wav
+
+hs_err_pid*.log
