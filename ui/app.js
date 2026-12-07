@@ -2887,30 +2887,37 @@ async function runSummary(tplId, auto = null) {
     renderSummary();
     updateActions();
     // 요약하는 동안 마친 회의가 있으면 이어서
-    const next = S.autoSumWaiting?.shift();
-    if (next) autoSummary(next);
+    nextAutoSummary();
+  }
+}
+// 기다리던 회의를 차례로 — 건너뛸 회의(이미 요약했다 · 지웠다 · 문장이 없다)면 그다음으로
+async function nextAutoSummary() {
+  while (!S.summarizing && S.autoSumWaiting?.length) {
+    if (await autoSummary(S.autoSumWaiting.shift())) return;
   }
 }
 // 앱이 '회의를 마쳤으니 요약하라'고 알렸다 (bd://auto-summary — 설정에서 켰을 때, 다시 받아 적기가 켜져 있으면 그게 끝난 뒤).
-// 요약이 이미 있거나(회의 중에 요약했다) 직접 쓰는 중이면 하지 않는다
+// 요약이 이미 있거나(회의 중에 요약했다) 직접 쓰는 중이면 하지 않는다.
+// → 요약을 시작했거나 기다리게 했는지 (false 면 건너뛴 것 — 기다리던 다음 회의로 넘어간다)
 const SUMMARY_KEPT = '그 사이 요약이 생겨 자동 요약은 넣지 않았어요'; // main.rs 의 SUMMARY_KEPT 와 같은 글
 async function autoSummary(id) {
-  if (!id) return;
+  if (!id) return false;
   // 다른 회의를 요약하는 중이면 끝난 뒤에
   if (S.summarizing) {
     S.autoSumWaiting ||= [];
     if (S.sumId !== id && !S.autoSumWaiting.includes(id)) S.autoSumWaiting.push(id);
-    return;
+    return true;
   }
-  if (S.sumEdit?.doc?.id === id) return;
+  if (S.sumEdit?.doc?.id === id) return false;
   let d = [S.liveDoc, S.viewDoc].find((x) => x?.id === id);
   if (!d) {
     // 보고 있지 않은 회의 (다시 받아 적는 사이 다른 회의로 옮겨 갔다)
-    try { d = await api.invoke('load_session', { id }); } catch { return; /* 내용이 없어 지운 기록 */ }
-    if (S.summarizing) { autoSummary(id); return; }
+    try { d = await api.invoke('load_session', { id }); } catch { return false; /* 내용이 없어 지운 기록 */ }
+    if (S.summarizing) return autoSummary(id);
   }
-  if (!d.utterances?.length || String(d.summary || '').trim()) return;
+  if (!d.utterances?.length || String(d.summary || '').trim()) return false;
   runSummary(undefined, { doc: d });
+  return true;
 }
 $('#summary-card').addEventListener('click', (e) => {
   const b = e.target.closest('#btn-cancel-summary');
