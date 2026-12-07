@@ -789,6 +789,13 @@ pub(crate) fn start_session(app: &AppHandle, file: Option<&Path>, source: Option
     }
 }
 
+/// 회의를 마쳤다 — 화면에 이 회의를 요약하라고 알린다 (`bd://auto-summary`).
+/// 요약은 화면이 요약 단추와 같은 길로 돌린다: 진행 막대 · 멈추기가 보이고, 요약이 이미 있거나 고치는 중이면 하지 않는다
+pub(crate) fn request_auto_summary(app: &AppHandle, id: &str) {
+    log::info!("회의를 마쳐 자동 요약을 청함: 기록 {id}");
+    let _ = app.emit("bd://auto-summary", serde_json::json!({ "id": id }));
+}
+
 /// 녹음을 시작했다 — 지금 시각의 Outlook 일정이 있으면 그 제목을 회의 제목으로, 참석자를 화자 이름 후보로
 /// (설정에서 켰을 때만 · Outlook 을 기다리는 동안 녹음은 이미 돌고 있다)
 fn apply_calendar(app: &AppHandle) {
@@ -1068,15 +1075,21 @@ fn on_pipeline_event(app: &AppHandle, ev: Event) {
                 badasugi_core::asr::whisper::unload();
             }
             badasugi_core::perf::restore_power_throttling();
-            watch::job_ended(app, ended_id.as_deref());
+            let watch_job = watch::job_ended(app, ended_id.as_deref());
             set_rec(app, RecState::Idle);
             if st.quit_after_stop.load(Ordering::SeqCst) {
                 app.exit(0);
                 return;
             }
-            // 실시간 녹음이었으면 더 정확한 모델로 다시 받아 적기 (설정에서 켰을 때 · 파일은 처음부터 그 모델로 받아 적었다)
-            if let (false, Some(id)) = (was_file, ended_id.as_deref()) {
-                redo::after_recording(app, id);
+            if let Some(id) = ended_id.as_deref() {
+                // 회의를 마치면 요약 (설정에서 켰을 때) — 녹음 폴더 · 휴대폰 파일은 watch.rs 가 따로 정한다
+                let summarize = !watch_job && st.settings.lock().auto_summarize;
+                // 실시간 녹음이었으면 더 정확한 모델로 다시 받아 적기 (설정에서 켰을 때 · 파일은 처음부터 그 모델로 받아 적었다).
+                // 다시 받아 적으면 요약은 그게 끝난 뒤 고친 글로
+                let redoing = !was_file && redo::after_recording(app, id, summarize);
+                if summarize && !redoing {
+                    request_auto_summary(app, id);
+                }
             }
             update::maybe_install(app);
         }
@@ -1568,9 +1581,10 @@ impl Drop for BusyGuard<'_> {
 }
 
 #[tauri::command]
-/// `template` 은 쓸 요약 틀 — 없으면 이 회의에 마지막으로 쓴 틀, 그것도 없으면 설정의 기본 틀
-async fn summarize(app: AppHandle, id: String, token: u64, template: Option<String>) -> CmdResult<SummaryDto> {
-    summarize_doc(&app, id, token, template, false).await
+/// `template` 은 쓸 요약 틀 — 없으면 이 회의에 마지막으로 쓴 틀, 그것도 없으면 설정의 기본 틀.
+/// `auto` 는 회의를 마쳐 저절로 하는 요약 — 그 사이 생긴 요약을 덮지 않는다 ([`SUMMARY_KEPT`])
+async fn summarize(app: AppHandle, id: String, token: u64, template: Option<String>, auto: Option<bool>) -> CmdResult<SummaryDto> {
+    summarize_doc(&app, id, token, template, auto.unwrap_or(false)).await
 }
 
 /// 자동 요약을 넣지 않았다 — 그 사이 사람이 요약을 고쳤거나 직접 요약했다
@@ -1657,7 +1671,8 @@ pub(crate) async fn summarize_doc(
     latest.summary = Some(text.clone());
     latest.summary_edited = false;
     latest.summary_template = Some(tpl_id.clone());
-    let title = sum.title.filter(|_| latest.auto_title);
+    // 자동 제목("12월 03일 15:33 회의")이면 제안한 제목을 뒤에 붙인다 — 사람이 고친 제목 · 일정 제목은 그대로
+    let title = sum.title.filter(|_| latest.auto_title).map(|t| session::with_ai_title(&latest.title, &t));
     if let Some(t) = &title {
         latest.title = t.clone();
         latest.auto_title = false;

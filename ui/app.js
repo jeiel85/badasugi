@@ -2813,15 +2813,20 @@ $('#opt-sum-template').addEventListener('change', (e) => {
 $('#btn-summary').addEventListener('click', () => runSummary());
 $('#btn-summary-ai').addEventListener('click', () => runSummary());
 // tplId: 쓸 요약 틀 (없으면 다음에 쓸 틀 — 요약 전에 고른 것 · 이 회의에 마지막으로 쓴 것 · 기본 틀)
-async function runSummary(tplId) {
-  const d = doc();
+// auto: 회의를 마쳐 저절로 하는 요약 { doc } (autoSummary) — 보고 있지 않은 회의일 수 있고, 묻지 않으며,
+// 그 사이 생긴 요약은 앱이 덮지 않는다
+async function runSummary(tplId, auto = null) {
+  const d = auto ? auto.doc : doc();
   if (!d || S.summarizing) return;
-  if (S.sumEdit?.doc === d) { toast('요약을 고치는 중이에요. 저장하거나 취소한 뒤에 AI 로 요약할 수 있어요', 'warn'); return; }
-  // 직접 고친 요약은 묻고 바꾼다
-  if (d.summary && d.summaryEdited
-    && !(await api.ask('직접 고친 요약이 있어요.\nAI 로 새로 요약하면 지금 요약이 바뀌어요. 계속할까요?', { title: '받아쓰기', kind: 'warning' }))) return;
-  if (doc() !== d || S.summarizing) return;
-  if (S.rec !== 'idle' && S.live) toast('지금까지의 내용으로 요약할게요');
+  if (!auto) {
+    if (S.sumEdit?.doc === d) { toast('요약을 고치는 중이에요. 저장하거나 취소한 뒤에 AI 로 요약할 수 있어요', 'warn'); return; }
+    // 직접 고친 요약은 묻고 바꾼다
+    if (d.summary && d.summaryEdited
+      && !(await api.ask('직접 고친 요약이 있어요.\nAI 로 새로 요약하면 지금 요약이 바뀌어요. 계속할까요?', { title: '받아쓰기', kind: 'warning' }))) return;
+    if (doc() !== d || S.summarizing) return;
+    if (S.rec !== 'idle' && S.live) toast('지금까지의 내용으로 요약할게요');
+  }
+  const shown = doc()?.id === d.id;
   // 방금 고친 문장이 요약에 들어가게, 기다리던 저장을 먼저 보낸다 (요약은 그 저장이 끝난 뒤 기록을 읽는다)
   persistDoc.flush();
   S.summarizing = true;
@@ -2839,7 +2844,9 @@ async function runSummary(tplId) {
   $('#summary-card').classList.remove('folded');
   renderSummary();
   updateActions();
-  if (notesShown()) {
+  if (!shown) {
+    // 다른 회의를 보는 중에 저절로 시작한 요약 — 보던 화면은 그대로
+  } else if (notesShown()) {
     // 노트가 열려 있으면 요약은 노트의 요약 탭에 — 녹취록은 보던 곳 그대로
     showNotesTab('summary');
   } else {
@@ -2848,16 +2855,30 @@ async function runSummary(tplId) {
     body.scrollTop = 0;
   }
   try {
-    const r = await api.invoke('summarize', { id: d.id, token: S.sumToken, template: S.sumTpl });
-    d.summary = r.text;
-    d.summaryEdited = false;
-    d.summaryTemplate = r.template || S.sumTpl;
+    const r = await api.invoke('summarize', { id: d.id, token: S.sumToken, template: S.sumTpl, auto: !!auto });
+    // 요약하는 사이 화면이 같은 회의를 앱이 다시 읽어 준 사본으로 바꿨을 수 있다 (녹음을 마친 뒤 · 다시 받아 적은 뒤) —
+    // 지금 들고 있는 사본 모두에 넣어야 나중에 그 사본을 저장할 때 빈 요약으로 덮지 않는다
+    for (const x of new Set([d, S.liveDoc, S.viewDoc])) {
+      if (x?.id !== d.id) continue;
+      x.summary = r.text;
+      x.summaryEdited = false;
+      x.summaryTemplate = r.template || S.sumTpl;
+      // 기다리는 사이 사람이 제목을 고쳤으면(아직 저장 전이어도) 그 제목을 지킨다
+      if (r.title && x.autoTitle) { x.title = r.title; x.autoTitle = false; }
+    }
     if (S.tplPick) delete S.tplPick[d.id];
-    if (r.title) { d.title = r.title; d.autoTitle = false; renderMeta(); }
+    if (doc()?.id === d.id) renderMeta();
+    if (auto) {
+      refreshLists();
+      if (doc()?.id !== d.id) toast(`'${r.title || d.title}' 요약을 마쳤어요`);
+    }
   } catch (e) {
     // 사람이 멈춘 것은 오류가 아니다
     const msg = String(e);
-    toast(msg, msg === '요약을 멈췄어요' ? undefined : 'error');
+    if (msg === '요약을 멈췄어요') toast(msg);
+    else if (auto && msg === SUMMARY_KEPT) toast(msg);
+    else if (auto) toast(`회의를 마쳐 요약하려 했지만 하지 못했어요\n${msg}\n설정 › 요약에서 AI 를 확인하거나 '회의를 마치면 요약'을 끌 수 있어요`, 'warn', 8000);
+    else toast(msg, 'error');
   } finally {
     clearInterval(S.sumTimer);
     S.summarizing = false;
@@ -2865,7 +2886,31 @@ async function runSummary(tplId) {
     S.sumProgress = null;
     renderSummary();
     updateActions();
+    // 요약하는 동안 마친 회의가 있으면 이어서
+    const next = S.autoSumWaiting?.shift();
+    if (next) autoSummary(next);
   }
+}
+// 앱이 '회의를 마쳤으니 요약하라'고 알렸다 (bd://auto-summary — 설정에서 켰을 때, 다시 받아 적기가 켜져 있으면 그게 끝난 뒤).
+// 요약이 이미 있거나(회의 중에 요약했다) 직접 쓰는 중이면 하지 않는다
+const SUMMARY_KEPT = '그 사이 요약이 생겨 자동 요약은 넣지 않았어요'; // main.rs 의 SUMMARY_KEPT 와 같은 글
+async function autoSummary(id) {
+  if (!id) return;
+  // 다른 회의를 요약하는 중이면 끝난 뒤에
+  if (S.summarizing) {
+    S.autoSumWaiting ||= [];
+    if (S.sumId !== id && !S.autoSumWaiting.includes(id)) S.autoSumWaiting.push(id);
+    return;
+  }
+  if (S.sumEdit?.doc?.id === id) return;
+  let d = [S.liveDoc, S.viewDoc].find((x) => x?.id === id);
+  if (!d) {
+    // 보고 있지 않은 회의 (다시 받아 적는 사이 다른 회의로 옮겨 갔다)
+    try { d = await api.invoke('load_session', { id }); } catch { return; /* 내용이 없어 지운 기록 */ }
+    if (S.summarizing) { autoSummary(id); return; }
+  }
+  if (!d.utterances?.length || String(d.summary || '').trim()) return;
+  runSummary(undefined, { doc: d });
 }
 $('#summary-card').addEventListener('click', (e) => {
   const b = e.target.closest('#btn-cancel-summary');
@@ -4505,6 +4550,7 @@ function renderSettings() {
   renderDictate();
   $('#opt-watch').checked = !!s.watchFolder;
   $('#opt-watch-sum').checked = s.watchSummarize !== false;
+  $('#opt-auto-sum').checked = s.autoSummarize !== false;
   renderWatch();
   renderLink();
   setSeg('seg-theme', s.theme || 'system');
@@ -4998,6 +5044,7 @@ $('#btn-watch-dir').addEventListener('click', async () => {
   setTimeout(renderWatch, 900);
 });
 bind('opt-watch-sum', (t) => (S.settings.watchSummarize = t.checked));
+bind('opt-auto-sum', (t) => (S.settings.autoSummarize = t.checked));
 bind('opt-calendar', (t) => {
   S.settings.calendar = t.checked;
   renderCalendar();
@@ -5202,6 +5249,7 @@ $('#btn-quit').addEventListener('click', () => call('quit_app'));
   await api.listen('bd://watch', (e) => onWatch(e.payload || {}));
   await api.listen('bd://calendar', (e) => onCalendar(e.payload || {}));
   await api.listen('bd://redo', (e) => onRedo(e.payload || {}));
+  await api.listen('bd://auto-summary', (e) => autoSummary(e.payload?.id));
   await api.listen('bd://redo-status', (e) => onRedoStatus(e.payload || {}));
   await refreshState();
   loadTemplates();
@@ -5330,8 +5378,11 @@ function createMock() {
     if (tpl.id !== 'meeting') {
       return { template: tpl.id, title: null, text: tpl.sections.map((s, i) => `### ${s}\n${i === 0 ? '15일 출시 확정' : `- ${s} 예시 요점 (김 팀장) [00:25]`}`).join('\n\n') };
     }
+    // 자동 제목이면 앱(session::with_ai_title)처럼 날짜 제목 뒤에 제안한 제목을 붙인다
+    const cur = docById(id);
+    const title = cur?.autoTitle ? `${cur.title} - 앱 출시 일정 점검` : null;
     // 근거 시각: [00:34] 는 녹취록으로 가는 단추, 회의(1분) 뒤인 [12:00] 은 지어낸 값이라 글자 그대로
-    return { template: tpl.id, text: '### 한 줄 요약\n15일 출시 확정\n\n### 주요 논의\n- **출시 일정**\n  - ⭐ 15일 출시, 목요일 점검 (김 팀장) [00:25]\n- **키오스크 응답 속도**\n  - 인덱스 추가로 2초 → 0.4초 (이 개발) [00:34]\n\n### 결정 사항\n- 15일 출시 [00:25]\n\n### 할 일\n- [ ] 공지 — 담당: 박 디자인 / 기한: 14일 [12:00]\n\n### 남은 질문\n- 없음', title: null };
+    return { template: tpl.id, title, text: '### 한 줄 요약\n15일 출시 확정\n\n### 주요 논의\n- **출시 일정**\n  - ⭐ 15일 출시, 목요일 점검 (김 팀장) [00:25]\n- **키오스크 응답 속도**\n  - 인덱스 추가로 2초 → 0.4초 (이 개발) [00:34]\n\n### 결정 사항\n- 15일 출시 [00:25]\n\n### 할 일\n- [ ] 공지 — 담당: 박 디자인 / 기한: 14일 [12:00]\n\n### 남은 질문\n- 없음' };
   }
   // 브라우저 미리보기: 읽는 척 잠깐 쉬었다가 답을 조금씩 보낸다 (?askslow 면 느리게 · ?askfail 이면 오류)
   const mockQa = {};
@@ -5364,7 +5415,7 @@ function createMock() {
       diarization: { enabled: true, threshold: 0.45, maxSpeakers: 0, splitTurns: true }, rememberVoices: true,
       saveAudio: false, unloadWhenIdle: true, livePreview: 'auto', gpu: true, redoModel: '', hotkey: 'Ctrl+Alt+R', starHotkey: 'Ctrl+Alt+B', alwaysOnTop: false,
       meetingAlert: false, meetingApps: ['zoom', 'teams', 'browser', 'webex'], theme: 'system',
-      watchFolder: false, watchDir: '', watchSummarize: true, linkEnabled: false, linkPort: 47821, linkSummarize: true, calendar: false,
+      watchFolder: false, watchDir: '', watchSummarize: true, autoSummarize: true, linkEnabled: false, linkPort: 47821, linkSummarize: true, calendar: false,
       dictation: false, dictationHotkey: 'Ctrl+Alt+Space', dictationInsert: 'paste', dictationPolish: false,
       autoUpdate: true, lastVersion: '', miniMode: false, miniPos: null, fullBounds: null,
       summary: { provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: 'exaone3.5:7.8b', groqModel: 'openai/gpt-oss-120b', geminiModel: 'gemini-flash-latest', openaiModel: 'gpt-5-mini', anthropicModel: 'claude-opus-5-5', customUrl: '', customModel: '', template: 'meeting', templates: [] },
@@ -5498,7 +5549,13 @@ function createMock() {
         else { const k = l.findIndex((y) => y.q === args.item.q && y.at === args.item.at && y.a === args.item.a); if (k >= 0) l.splice(k, 1); }
         return;
       }
-      if (cmd === 'toggle_recording') { const h = handlers['bd://rec']; st.rec = st.rec === 'idle' ? 'recording' : 'idle'; h && h({ payload: st.rec }); return; }
+      if (cmd === 'toggle_recording') {
+        const h = handlers['bd://rec']; st.rec = st.rec === 'idle' ? 'recording' : 'idle'; h && h({ payload: st.rec });
+        // 회의를 마치면 요약 (앱의 request_auto_summary 처럼)
+        const id = S.liveDoc?.id, a = handlers['bd://auto-summary'];
+        if (st.rec === 'idle' && id && a && st.settings.autoSummarize !== false) setTimeout(() => a({ payload: { id } }), 300);
+        return;
+      }
       return null;
     },
     listen: async (ev, fn) => { handlers[ev] = fn; },

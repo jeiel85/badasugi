@@ -519,19 +519,22 @@ pub fn wake(app: &AppHandle) {
 }
 
 /// 받아쓰기가 끝났다 (`Stopped`) — 끝난 기록 id
-pub fn job_ended(app: &AppHandle, doc: Option<&str>) {
+/// → 끝난 것이 녹음 폴더 · 휴대폰 파일 받아쓰기였는지 (그러면 요약은 여기서 따로 정한다)
+pub fn job_ended(app: &AppHandle, doc: Option<&str>) -> bool {
     let Some(w) = app.try_state::<Watch>() else {
-        return;
+        return false;
     };
     let mut i = w.inner.lock();
-    if let Some(j) = i.job.as_mut().filter(|j| !j.ended) {
-        j.ended = true;
-        if j.doc.is_none() {
-            j.doc = doc.map(str::to_string);
-        }
-        w.busy.store(false, Ordering::SeqCst);
-        w.wake();
+    let Some(j) = i.job.as_mut().filter(|j| !j.ended) else {
+        return false;
+    };
+    j.ended = true;
+    if j.doc.is_none() {
+        j.doc = doc.map(str::to_string);
     }
+    w.busy.store(false, Ordering::SeqCst);
+    w.wake();
+    true
 }
 
 /// 받아쓰기 중 오류 (연결이 계속 안 돼 멈춤 · 엔진을 못 엶 등)
