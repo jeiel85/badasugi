@@ -24,6 +24,9 @@ data class PcNotice(
         const val PHONE_DONE = "phone_done"
         const val PHONE_FAILED = "phone_failed"
 
+        /** 이미 보인 녹음 알림(그때 [last])보다 오래된 알림인지 — 때를 모르면(0) 오래되지 않은 것으로 */
+        fun isStale(last: Long, ts: Long): Boolean = ts in 1 until last
+
         /** 읽지 못하면 [JSONException] — 판(v)이 1 이 아니거나, PC 번호 · 제목이 없으면 */
         fun parse(json: String): PcNotice {
             val o = JSONObject(json)

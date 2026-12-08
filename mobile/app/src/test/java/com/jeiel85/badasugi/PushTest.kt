@@ -105,4 +105,14 @@ class PushTest {
         assertFalse(PushReceiver.shouldUnregisterStale("tok-a", t0 + 1_000))
         assertTrue(PushReceiver.shouldUnregisterStale("tok-a", t0 + PushReceiver.STALE_COOLDOWN_MS))
     }
+
+    /** Codex 리뷰(PR #73): 늦게 닿은 '녹음 시작'이 끝난 녹음을 '녹음 중'으로 되살리지 않게 */
+    @Test
+    fun anOlderRecordingNoticeIsIgnored() {
+        assertFalse("처음 받은 알림", PcNotice.isStale(0L, 1_000L))
+        assertTrue("끝(2000) 뒤에 늦게 닿은 시작(1000)", PcNotice.isStale(2_000L, 1_000L))
+        assertFalse("다음 녹음의 시작", PcNotice.isStale(2_000L, 3_000L))
+        assertFalse("같은 때", PcNotice.isStale(2_000L, 2_000L))
+        assertFalse("때를 모르는 알림은 보인다", PcNotice.isStale(2_000L, 0L))
+    }
 }

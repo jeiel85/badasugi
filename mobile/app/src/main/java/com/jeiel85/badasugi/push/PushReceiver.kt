@@ -93,7 +93,7 @@ class PushReceiver : BroadcastReceiver() {
         if (notice.kind == PcNotice.PHONE_DONE || notice.kind == PcNotice.PHONE_FAILED) c.jobs.syncPc(restart = true)
     }
 
-    /** 방송은 10초쯤만 살 수 있다 — 그때까지 닿지 않은 PC 는 다음에 앱을 켤 때 따라잡는다 */
+    /** 방송은 10초쯤만 살 수 있다 — 그때까지 닿지 않은 PC 는 다음에 앱을 열 때 따라잡는다 */
     private fun registerWithAllPcs(context: Context) {
         val pending = goAsync()
         val app = context.applicationContext

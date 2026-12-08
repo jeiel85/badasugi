@@ -36,6 +36,9 @@ object PcAlerts {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 33 && !nm.areNotificationsEnabled()) return
         val tag = n.pcId
+        // 녹음 시작 · 끝은 따로따로 보내져 늦게 닿을 수 있다 — 이미 보인 것보다 오래된 것은 버린다
+        // (늦게 닿은 '시작'이 끝난 녹음을 '녹음 중'으로 되살리지 않게)
+        if ((n.kind == PcNotice.REC_STARTED || n.kind == PcNotice.REC_STOPPED) && !takeRecEvent(context, n)) return
         when (n.kind) {
             PcNotice.REC_STARTED -> nm.notify(tag, ID_REC, recording(context, n, pcLabel))
             PcNotice.REC_STOPPED -> nm.notify(tag, ID_REC, plain(context, CH_PC_REC, n.title, listOf(n.body, pcLabel)).setTimeoutAfter(3600_000L).build())
@@ -43,6 +46,16 @@ object PcAlerts {
             // 받아 적기 결과 · 시험 · 모르는 종류 — 알림마다 따로 (여러 녹음이 겹쳐도 하나가 다른 것을 덮지 않게)
             else -> nm.notify(tag, n.id.hashCode(), plain(context, CH_PC, n.title, listOf(n.body, pcLabel)).build())
         }
+    }
+
+    /** 이 PC 의 녹음 알림으로 보일지 — 보인 것 중 가장 늦은 때보다 오래되지 않았으면 그때를 적고 true */
+    @Synchronized
+    private fun takeRecEvent(context: Context, n: PcNotice): Boolean {
+        val prefs = context.getSharedPreferences("pc-alerts", Context.MODE_PRIVATE)
+        val last = prefs.getLong(n.pcId, 0L)
+        if (PcNotice.isStale(last, n.ts)) return false
+        if (n.ts > last) prefs.edit().putLong(n.pcId, n.ts).apply()
+        return true
     }
 
     private fun recording(context: Context, n: PcNotice, pcLabel: String): Notification {

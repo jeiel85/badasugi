@@ -18,7 +18,6 @@ import com.jeiel85.badasugi.link.PcStore
 import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcSync
 import com.jeiel85.badasugi.push.PushRegistrar
-import com.jeiel85.badasugi.push.PushState
 import com.jeiel85.badasugi.record.RecorderController
 import com.jeiel85.badasugi.work.Jobs
 import com.jeiel85.badasugi.work.Notifications
@@ -180,6 +179,11 @@ class AppContainer(private val context: Context) {
         shareMyName()
     }
 
+    /** 알림을 켰고 이 PC 가 아직 구독을 받아 주지 않았으면 맡긴다 (PC 에 닿은 뒤) */
+    fun ensurePush(l: PcLink) {
+        PushRegistrar.scope.launch { PushRegistrar.ensure(context, l) }
+    }
+
     /** 알림을 켰으면 이 PC 에 알림 구독을 맡긴다 (연결한 직후) */
     fun syncPush(l: PcLink) {
         PushRegistrar.scope.launch { PushRegistrar.ensure(context, l, force = true) }
@@ -208,8 +212,7 @@ class BadasugiApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         Notifications.ensureChannels(this)
-        // 알림을 켰으면 연결한 PC 마다 구독을 맡겨 둔다 (꺼져 있던 PC · 다시 설치한 PC 가 따라잡게)
-        if (PushState(this).enabled) PushRegistrar.ensureAllAsync(this)
+        // 알림 구독은 앱이 앞으로 올 때(MainActivity.onStart) · PC 탭에서 PC 에 닿을 때 맡긴다
     }
 }
 

@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 연결한 PC 마다 이 휴대폰의 알림 구독을 맡긴다 (`POST /api/v1/push`).
- * 엔드포인트가 바뀔 때 · PC 를 연결한 뒤 · 앱을 켤 때 부른다 — 꺼져 있던 PC 는 다음에 따라잡는다.
+ * 엔드포인트가 바뀔 때 · PC 를 연결한 뒤 · 앱이 앞으로 올 때 · PC 탭에서 PC 에 닿을 때 부른다 — 꺼져 있던 PC 는 다음에 따라잡는다.
  */
 object PushRegistrar {
     private const val TAG = "badasugi-push"
