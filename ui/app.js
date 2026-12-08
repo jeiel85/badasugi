@@ -4478,6 +4478,11 @@ function renderSettings() {
   queueMicrotask(() => { if (typing != null && document.activeElement === act) act.value = typing; });
   setSeg('seg-engine', s.engine);
   $$('[data-engine]').forEach((el) => (el.hidden = el.dataset.engine !== s.engine));
+  // 모델 목록은 어느 엔진에서나 — 로컬이면 엔진 설정 안에, 아니면 따로 (모델만 받으려고 엔진을 바꾸지 않게)
+  const local = s.engine === 'local';
+  $('#models-elsewhere').hidden = local;
+  const home = $(local ? '#models-local' : '#models-other');
+  if ($('#model-list').parentElement !== home) home.append($('#model-list'));
   $('#engine-desc').innerHTML = ENGINE_DESC[s.engine];
   $('#opt-beam').checked = s.beamSize >= 2;
   // GPU 배포본에서만: 마지막으로 모델을 연 장치를 함께 보여 준다
@@ -5499,9 +5504,10 @@ function createMock() {
     },
     rec: 'idle',
     models: [
-      { id: 'large-v3-turbo-q5_0', label: 'Large v3 Turbo (q5)', note: '추천 · 빠르고 한국어 정확도가 높음', size: 574041195, ready: true },
-      { id: 'large-v3-turbo-q8_0', label: 'Large v3 Turbo (q8)', note: '조금 더 정확 · 메모리 더 사용', size: 874188075, ready: false },
-      { id: 'medium-q5_0', label: 'Medium (q5)', note: '중간 사양 PC', size: 539212467, ready: false },
+      { id: 'large-v3-turbo-q5_0', kind: 'whisper', label: 'Large v3 Turbo (q5)', note: '추천 · 빠르고 한국어 정확도가 높음', size: 574041195, ready: true },
+      { id: 'large-v3-turbo-q8_0', kind: 'whisper', label: 'Large v3 Turbo (q8)', note: '조금 더 정확 · 메모리 더 사용', size: 874188075, ready: false },
+      { id: 'medium-q5_0', kind: 'whisper', label: 'Medium (q5)', note: '중간 사양 PC', size: 539212467, ready: false },
+      { id: 'cohere-transcribe-2-nano-q8_0', kind: 'cohere', label: 'Cohere Transcribe 2 Nano', note: '다시 받아 적기 전용 · Large v3 Turbo 보다 정확하고 빠름', size: 504000000, ready: false },
     ],
     customModels: [], speakerModelReady: true,
     keys: { openai: false, groq: false, custom: false, anthropic: false, gemini: false, llmCustom: false, rtzrId: false, rtzr: false, clova: false, elevenlabs: false },

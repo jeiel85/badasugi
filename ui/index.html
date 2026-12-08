@@ -350,7 +350,8 @@
             <p class="desc" id="engine-desc"></p>
 
             <div data-engine="local">
-              <div class="models" id="model-list"></div>
+              <!-- 모델 목록(#model-list)은 로컬 엔진이면 여기, 다른 엔진이면 아래 '로컬 모델 받아 두기'로 옮긴다 (renderSettings) -->
+              <div id="models-local"><div class="models" id="model-list"></div></div>
               <div class="set-group">
                 <label class="row"><span>정확도 우선<small>빔 서치로 조금 더 정확하지만 느려져요</small></span><input type="checkbox" class="switch" id="opt-beam" /></label>
                 <label class="row" id="gpu-row" hidden><span>GPU 가속<small id="gpu-desc">그래픽 카드로 더 빨리 받아 적어요 — 없거나 안 되면 저절로 CPU</small></span><input type="checkbox" class="switch" id="opt-gpu" /></label>
@@ -400,6 +401,12 @@
               <label class="field"><span>API 키 <small>(선택)</small></span><input type="password" id="key-custom" autocomplete="off" /></label>
             </div>
             <button class="btn ghost" id="btn-test">연결 테스트</button>
+          </section>
+
+          <section id="models-elsewhere" hidden>
+            <h4>로컬 모델 받아 두기</h4>
+            <p class="desc">지금 엔진은 그대로 두고 모델만 받거나 지워요. 엔진을 '로컬'로 바꾸면 여기서 고른 모델로 받아 적어요.</p>
+            <div id="models-other"></div>
           </section>
 
           <section>
