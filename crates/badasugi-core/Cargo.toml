@@ -11,6 +11,8 @@ default = ["local-whisper"]
 local-whisper = ["dep:whisper-rs"]
 # GPU 가속 (Vulkan SDK 필요) — 장치 확인에 ggml 장치 목록(raw-api)을 쓴다
 vulkan = ["local-whisper", "whisper-rs?/vulkan", "whisper-rs?/raw-api"]
+# Cohere Transcribe 2 (GGUF) — CrispASR(crispasr.dll)를 실행 중에 불러온다 (다시 받아 적기용)
+cohere = ["dep:libloading"]
 
 [dependencies]
 anyhow = "1"
@@ -30,6 +32,7 @@ symphonia = { version = "0.5.5", default-features = false, features = ["wav", "p
 rustfft = "6.4"
 ort = "=2.0.0-rc.15"
 whisper-rs = { version = "0.16", optional = true }
+libloading = { version = "0.8", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "charset", "system-proxy", "json", "multipart", "blocking"] }
 # 리턴제로 스트리밍 음성 인식 (WebSocket) — 작은 동기 클라이언트, TLS 는 reqwest 와 같은 native-tls
 tungstenite = { version = "0.29", default-features = false, features = ["handshake", "native-tls"] }

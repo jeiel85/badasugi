@@ -28,7 +28,9 @@ Set-Location $root
 $env:PATH = "$HOME\.cargo\bin;$env:PATH"
 . (Join-Path $PSScriptRoot "build-env.ps1")
 $targetDir = Use-BuildEnv -Gpu:(-not $Cpu)
-$features = if ($Cpu) { @() } else { @("--features", "vulkan") }
+. (Join-Path $PSScriptRoot "crispasr.ps1")
+# GPU build: also the Cohere Transcribe 2 engine (CrispASR DLLs, bundled under <install dir>\crispasr)
+$features = if ($Cpu) { @() } else { @("--features", "vulkan,cohere") }
 
 $repo = "jeiel85/badasugi"
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
@@ -52,7 +54,9 @@ if (-not (Test-Path $keyPath)) { throw "Signing key not found: $keyPath" }
 Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY, Env:TAURI_SIGNING_PRIVATE_KEY_PATH, Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
 if (-not $SkipBuild) {
     $noSign = Join-Path ([IO.Path]::GetTempPath()) "badasugi-nosign.json"
-    [IO.File]::WriteAllText($noSign, '{"bundle":{"createUpdaterArtifacts":false}}')
+    $bundleCfg = [ordered]@{ createUpdaterArtifacts = $false }
+    if (-not $Cpu) { $bundleCfg.resources = Get-CrispAsrResources (Build-CrispAsr) }
+    [IO.File]::WriteAllText($noSign, (@{ bundle = $bundleCfg } | ConvertTo-Json -Depth 4 -Compress))
     try {
         cargo tauri build --config $noSign @features
         if ($LASTEXITCODE -ne 0) { throw "build failed" }
@@ -85,10 +89,12 @@ $portableName = "Badasugi_${version}_x64-portable.zip"
 Copy-Item $setup.FullName (Join-Path $dist $setupName)
 Copy-Item $sigFile (Join-Path $dist "$setupName.sig")
 
-# Portable: the exe alone (models are downloaded on first use; WebView2 ships with Windows 10/11)
+# Portable: the exe (and the Cohere DLLs) (models are downloaded on first use; WebView2 ships with Windows 10/11)
 $stage = Join-Path $dist "portable"
 New-Item -ItemType Directory $stage | Out-Null
 Copy-Item (Join-Path $targetDir "release\badasugi.exe") $stage
+# GPU build: the Cohere engine DLLs next to the exe (the app looks in <exe dir>\crispasr)
+if (-not $Cpu) { Copy-CrispAsr -From (Build-CrispAsr) -To (Join-Path $stage "crispasr") }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath (Join-Path $dist $portableName)
 Remove-Item $stage -Recurse -Force
 

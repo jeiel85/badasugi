@@ -44,7 +44,7 @@ pub struct Settings {
     /// GPU 가속 (GPU 빌드에서 로컬 엔진) — GPU 가 없거나 열지 못하면 저절로 CPU
     pub gpu: bool,
     /// 녹음 뒤 다시 받아 적기 (로컬 엔진) — 녹음 중에는 `local_model` 로 빠르게 받아 적고, 녹음이 끝나면 저장된 녹음을
-    /// 이 모델(더 정확하고 느린 모델의 id 또는 모델 폴더의 파일 이름)로 다시 받아 적어 글을 바꾼다. 녹음 파일 받아쓰기 ·
+    /// 이 모델(더 정확한 모델 — whisper 나 Cohere Transcribe 2 — 의 id 또는 모델 폴더의 파일 이름)로 다시 받아 적어 글을 바꾼다. 녹음 파일 받아쓰기 ·
     /// 녹음 폴더는 처음부터 이 모델로. 빈 값이면 끔 (redo.rs)
     pub redo_model: String,
 
@@ -319,7 +319,7 @@ impl Settings {
 
 /// 모델 id(설정 › 녹음의 목록) 또는 모델 폴더에 직접 넣은 파일 이름 → 경로
 fn model_path(model: &str, models_dir: &Path) -> PathBuf {
-    match badasugi_core::models::find_whisper(model) {
+    match badasugi_core::models::find_asr(model) {
         Some(spec) => spec.path_in(models_dir),
         None => models_dir.join(model),
     }

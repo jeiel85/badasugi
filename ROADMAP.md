@@ -217,6 +217,12 @@
 - **실제 키로 확인할 것**: 리턴제로 스트리밍에 소리를 실시간보다 빨리 몰아 보내도 되는지(공식 예제는 실시간 속도로 나눠 보냄), CLOVA 장문 sync 의 짧은 발화 지연, ElevenLabs 무료 플랜의 API 사용 가능 여부(문서끼리 다름).
 - **하지 않은 것**: Qwen3-ASR(로컬) — whisper.cpp 로 돌릴 수 없고 새 실행 엔진이 필요해 "가벼움" 원칙과 부딪친다. Mistral Voxtral Transcribe 3 — 시험하지 않기로 했다(2026-11-27). 주소(`https://api.mistral.ai/v1/audio/transcriptions`) · Bearer 인증 · `file` · `model` · `language` · 응답 `text` 가 OpenAI 와 같아 **사용자 지정** 엔진으로 붙일 수 있어 보이지만, 앱이 함께 보내는 `response_format` · `prompt`(용어집)는 문서에 없고 용어집은 `context_bias` 로 따로 받아 실제 키로 확인해야 한다. 그런데 무료 API 가 없고(결제 수단 + 선불 크레딧) 요금도 시간당 약 $0.21(Mini) · $0.24(Small)로 ElevenLabs 와 비슷해 키를 따로 받을 이유가 약했다.
 
+### 20. Cohere Transcribe 2 로 다시 받아 적기 — v0.7.0
+
+- **왜**: 2026-12 에 나온 Cohere Transcribe 2(Apache 2.0, 한국어 포함 14개 언어)가 로컬에서 whisper 보다 정확했다. 한국어 FLEURS 382문장을 앱과 같은 양자화로 비교해 글자 오류율이 Nano q8_0 4.66%(turbo q5 6.08%), 2B q8_0 4.00%(large-v3 q5 6.62%)였고, GGUF 판(CrispASR, Vulkan)은 RTX 5060 에서 실시간의 60배 · 42배로 large-v3(12배)보다 빨랐다.
+- **어떻게** (`asr/cohere.rs`): CrispASR 의 C API(`crispasr_session_*`)를 `libloading` 으로 실행 중에 불러온다. whisper-rs 는 ggml 을 정적으로 넣었고 CrispASR 는 자기 ggml DLL 을 써서 한 프로세스에서 둘이 섞이지 않는다(번갈아 돌리기 · 한쪽을 닫은 뒤까지 확인, `examples/cohere.rs`). 로컬 엔진이 모델 확장자(`.gguf`)로 가르므로 설정 · 다시 받아 적기 흐름은 그대로다. GPU 는 ggml 이 외장을 내장보다 먼저 고른다. DLL 은 `scripts/crispasr.ps1` 이 고정 커밋(v0.8.57)을 `GGML_NATIVE=OFF`(AVX2 기준)로 빌드해 설치 폴더 `crispasr\` 에 넣는다(GPU 배포본만).
+- **녹음 중 모델로는 쓰지 않는 까닭**: 용어집(프롬프트)을 받지 않고, 무음만 주면 말을 지어낸다(VAD 로 자른 말소리 구간에만 쓴다).
+
 ## 하지 않기로 한 것
 
 | 기능 | 하는 앱 | 안 하는 이유 |
