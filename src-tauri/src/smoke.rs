@@ -433,8 +433,12 @@ fn run(app: &AppHandle, c: &mut Checks) {
     let redo_with = {
         let st = app.state::<AppState>();
         let local = st.settings.lock().local_model.clone();
-        let m = badasugi_core::models::WHISPER_MODELS
+        // Cohere 가 설치돼 있으면 그것부터 (CrispASR DLL 을 불러와 whisper 와 한 프로세스에서 도는지까지 본다)
+        let cohere: &[badasugi_core::models::ModelSpec] =
+            if cfg!(feature = "cohere") { badasugi_core::models::COHERE_MODELS } else { &[] };
+        let m = cohere
             .iter()
+            .chain(badasugi_core::models::WHISPER_MODELS)
             .find(|m| m.id != local && m.is_ready(&st.paths.models))
             .map(|m| m.id.to_string());
         if let Some(m) = &m {

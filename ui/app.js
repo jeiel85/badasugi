@@ -1506,19 +1506,22 @@ function renderRedoSetting() {
   const s = S.settings, a = S.app;
   if (!sel || !s || !a) return;
   const opts = [['', '끄기']];
-  for (const m of a.models) if (m.ready && m.id !== s.localModel) opts.push([m.id, m.label]);
+  for (const m of a.models) if (m.ready && m.id !== s.localModel) opts.push([m.id, m.kind === 'cohere' ? `${m.label} (용어집 없음)` : m.label]);
   for (const f of a.customModels) if (f !== s.localModel) opts.push([f, f]);
   sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
   // 고른 모델을 지웠거나 녹음 모델과 같아졌으면 '끄기'로 보인다 (다시 받거나 녹음 모델을 바꾸면 그대로 살아난다)
   const on = !!redoModel();
   sel.value = on ? s.redoModel : '';
+  const cohere = a.models.find((m) => m.id === s.redoModel)?.kind === 'cohere';
   $('#redo-desc').textContent = opts.length < 2
-    ? '더 정확한 모델(Large v3 등)을 위 목록에서 받으면 고를 수 있어요'
+    ? '더 정확한 모델(Cohere Transcribe 2 · Large v3 등)을 위 목록에서 받으면 고를 수 있어요'
     : !on
       ? '녹음 중엔 빠른 모델로, 끝나면 더 정확한 모델로 다시 받아 적어요'
-      : s.saveAudio
-        ? '끝나면 이 모델로 다시 받아 적어 글을 바꿔요 · 회의 길이의 절반~1배쯤 걸려요'
-        : '설정 › 일반 › 녹음 파일도 저장을 켜야 녹음 뒤에 다시 받아 적어요';
+      : !s.saveAudio
+        ? '설정 › 일반 › 녹음 파일도 저장을 켜야 녹음 뒤에 다시 받아 적어요'
+        : cohere
+          ? '끝나면 이 모델로 다시 받아 적어 글을 바꿔요 · 용어집은 쓰지 않아요'
+          : '끝나면 이 모델로 다시 받아 적어 글을 바꿔요 · 회의 길이의 절반~1배쯤 걸려요';
 }
 $('#transcript').addEventListener('click', (e) => {
   const n = e.target.closest('.g-name');
@@ -4963,22 +4966,29 @@ function renderModels() {
   const box = $('#model-list');
   if (!box || !S.app) return;
   const s = S.settings;
-  const rows = S.app.models.map((m) => {
+  // pick: 녹음 중 모델로 고를 수 있는 줄 (whisper). Cohere 는 용어집을 받지 않아 아래 '다시 받아 적기 전용' 줄로만
+  const row = (m, pick) => {
     const dl = S.downloads[m.id];
     const act = dl
       ? `<button class="link" data-cancel>취소</button>`
       : m.ready
         ? `<span class="badge ok">설치됨</span><button class="icon-btn sm" data-delmodel="${m.id}" title="삭제"><svg><use href="#i-trash"/></svg></button>`
         : `<button class="btn sm" data-dl="${m.id}">받기 · ${mb(m.size)}</button>`;
-    return `<div class="model ${s.localModel === m.id ? 'on' : ''}" data-model="${m.id}">
+    return `<div class="model ${pick ? (s.localModel === m.id ? 'on' : '') : 'fixed'}"${pick ? ` data-model="${m.id}"` : ''}>
       <span class="radio"></span>
       <div><b>${esc(m.label)}</b><small>${esc(m.note)}</small></div>
       <div class="m-act">${act}</div>
       ${dl ? `<div class="progress"><i style="width:${(dl.done / Math.max(dl.total, 1)) * 100}%"></i></div>` : ''}
     </div>`;
-  });
+  };
+  const rows = S.app.models.filter((m) => m.kind === 'whisper').map((m) => row(m, true));
   for (const f of S.app.customModels) {
     rows.push(`<div class="model ${s.localModel === f ? 'on' : ''}" data-model="${esc(f)}"><span class="radio"></span><div><b>${esc(f)}</b><small>모델 폴더에 직접 넣은 모델</small></div><div class="m-act"><span class="badge ok">설치됨</span></div></div>`);
+  }
+  const redoOnly = S.app.models.filter((m) => m.kind === 'cohere');
+  if (redoOnly.length) {
+    rows.push('<p class="models-sub">녹음이 끝난 뒤 다시 받아 적기 전용 · 더 정확하지만 용어집은 쓰지 않아요</p>');
+    for (const m of redoOnly) rows.push(row(m, false));
   }
   box.innerHTML = rows.join('');
 

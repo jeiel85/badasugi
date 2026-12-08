@@ -13,6 +13,8 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub enum ModelKind {
     Whisper,
+    /// Cohere Transcribe 2 (GGUF, CrispASR) — 녹음 뒤 다시 받아 적기에만 (용어집을 받지 않는다)
+    Cohere,
     Speaker,
 }
 
@@ -90,6 +92,30 @@ pub const WHISPER_MODELS: &[ModelSpec] = &[
     },
 ];
 
+/// Cohere Transcribe 2 (Apache 2.0) — CrispASR 용 GGUF 를 cstr 저장소의 고정 커밋에서 받는다.
+/// 녹음 뒤 다시 받아 적기 목록에만 나온다 (녹음 중 모델로는 고르지 않는다: 용어집을 받지 않는다)
+pub const COHERE_MODELS: &[ModelSpec] = &[
+    ModelSpec {
+        id: "cohere-transcribe-2-nano-q8_0",
+        kind: ModelKind::Cohere,
+        label: "Cohere Transcribe 2 Nano",
+        note: "Large v3 Turbo 보다 정확 · 빠름 · 용어집은 쓰지 않음",
+        file: "cohere-transcribe-2-nano-q8_0.gguf",
+        url: "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/9a191d6b52e9f34aeb69411cb801c0ec4931f857/cohere-transcribe-2-nano-q8_0.gguf",
+        size: 504_498_240,
+        sha256: "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+    },
+    ModelSpec {
+        id: "cohere-transcribe-2-q8_0",
+        kind: ModelKind::Cohere,
+        label: "Cohere Transcribe 2",
+        note: "가장 정확 · Large v3 보다 빠름 · 용어집은 쓰지 않음 (GPU 권장)",
+        file: "cohere-transcribe-2-q8_0.gguf",
+        url: "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/2965d8452a2b9f951439f66bc287ec469a4118af/cohere-transcribe-2-q8_0.gguf",
+        size: 2_313_732_064,
+        sha256: "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+    },
+];
 pub const SPEAKER_MODEL: ModelSpec = ModelSpec {
     id: "campplus-zh-en",
     kind: ModelKind::Speaker,
@@ -117,6 +143,11 @@ impl ModelSpec {
 
 pub fn find_whisper(id: &str) -> Option<&'static ModelSpec> {
     WHISPER_MODELS.iter().find(|m| m.id == id)
+}
+
+/// 받아 적기 모델 (whisper · Cohere) 중 하나
+pub fn find_asr(id: &str) -> Option<&'static ModelSpec> {
+    WHISPER_MODELS.iter().chain(COHERE_MODELS).find(|m| m.id == id)
 }
 
 /// 모델 폴더에 사용자가 직접 넣은 ggml 모델까지 포함한 목록
@@ -215,7 +246,7 @@ mod tests {
 
     #[test]
     fn every_model_has_a_sha256() {
-        for m in WHISPER_MODELS.iter().chain(std::iter::once(&SPEAKER_MODEL)) {
+        for m in WHISPER_MODELS.iter().chain(COHERE_MODELS).chain(std::iter::once(&SPEAKER_MODEL)) {
             assert_eq!(m.sha256.len(), 64, "{}", m.id);
             assert!(m.sha256.chars().all(|c| c.is_ascii_hexdigit()), "{}", m.id);
         }

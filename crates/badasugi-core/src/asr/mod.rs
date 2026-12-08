@@ -2,6 +2,8 @@
 //! 전용 형식 API(리턴제로 · CLOVA Speech · ElevenLabs) 를 같은 인터페이스로 다룬다.
 
 pub mod clova;
+#[cfg(feature = "cohere")]
+pub mod cohere;
 pub mod elevenlabs;
 pub mod gpu;
 pub mod openai;
@@ -325,6 +327,16 @@ pub fn local_device() -> Option<String> {
 
 pub fn create(cfg: &EngineConfig) -> Result<Box<dyn Transcriber>> {
     match cfg {
+        // Cohere Transcribe 2 (GGUF) — 다시 받아 적기 모델. 확장자로 whisper(ggml .bin)와 가른다
+        #[cfg(feature = "cohere")]
+        EngineConfig::Local { model_path, threads, .. } if cohere::is_model(model_path) => {
+            Ok(Box::new(cohere::CohereTranscriber::new(model_path, *threads, gpu::should_try())?))
+        }
+        // Cohere Transcribe 2 (GGUF) — 다시 받아 적기 모델. 확장자로 whisper(ggml .bin)와 가른다
+        #[cfg(feature = "cohere")]
+        EngineConfig::Local { model_path, threads, .. } if cohere::is_model(model_path) => {
+            Ok(Box::new(cohere::CohereTranscriber::new(model_path, *threads, gpu::should_try())?))
+        }
         #[cfg(feature = "local-whisper")]
         EngineConfig::Local {
             model_path,

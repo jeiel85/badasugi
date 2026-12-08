@@ -28,16 +28,19 @@ Set-Location $root
 $env:PATH = "$HOME\.cargo\bin;$env:PATH"
 . (Join-Path $PSScriptRoot "build-env.ps1")
 $targetDir = Use-BuildEnv -Gpu:(-not $Cpu)
+. (Join-Path $PSScriptRoot "crispasr.ps1")
 
 if (-not $SkipTests) {
     if ($Cpu) { cargo test --release -p badasugi -p badasugi-core }
-    else { cargo test --release -p badasugi -p badasugi-core --features badasugi-core/vulkan }
+    else { cargo test --release -p badasugi -p badasugi-core --features badasugi-core/vulkan,badasugi-core/cohere }
     if ($LASTEXITCODE -ne 0) { throw "unit tests failed" }
 }
 if (-not $SkipBuild) {
     if ($Cpu) { cargo build --release -p badasugi }
-    else { cargo build --release -p badasugi --features vulkan }
+    else { cargo build --release -p badasugi --features vulkan,cohere }
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
+    # Cohere Transcribe 2 engine (GPU build only): the app loads <exe dir>\crispasr\crispasr.dll
+    if (-not $Cpu) { Copy-CrispAsr -From (Build-CrispAsr) -To (Join-Path $targetDir "release\crispasr") }
 }
 
 $fixture = Join-Path $root "tests\fixtures\ko_meeting.wav"

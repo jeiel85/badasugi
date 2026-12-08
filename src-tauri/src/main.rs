@@ -198,8 +198,10 @@ fn get_state(app: AppHandle) -> StateDto {
     let dto = StateDto {
         settings: st.settings.lock().clone(),
         rec: *st.rec.lock(),
+        // whisper 다음에 Cohere (다시 받아 적기 전용 — 화면이 kind 로 가른다)
         models: models::WHISPER_MODELS
             .iter()
+            .chain(if cfg!(feature = "cohere") { models::COHERE_MODELS } else { &[] })
             .map(|m| ModelDto {
                 spec: m.clone(),
                 ready: m.is_ready(models_dir),
@@ -517,7 +519,7 @@ fn download_model(app: AppHandle, id: String) -> CmdResult<()> {
     let spec: ModelSpec = if id == models::SPEAKER_MODEL.id {
         models::SPEAKER_MODEL.clone()
     } else {
-        models::find_whisper(&id).cloned().ok_or("알 수 없는 모델")?
+        models::find_asr(&id).cloned().ok_or("알 수 없는 모델")?
     };
     let st = app.state::<AppState>();
     {
@@ -565,7 +567,7 @@ fn delete_model(app: AppHandle, id: String) -> CmdResult<()> {
     if *st.rec.lock() != RecState::Idle {
         return Err("녹음 중에는 모델을 지울 수 없습니다".into());
     }
-    let path = match models::find_whisper(&id) {
+    let path = match models::find_asr(&id) {
         Some(spec) => spec.path_in(&st.paths.models),
         None if id.starts_with("ggml-") && id.ends_with(".bin") && !id.contains(['/', '\\']) => st.paths.models.join(&id),
         None => return Err("알 수 없는 모델".into()),
@@ -2652,6 +2654,11 @@ fn main() {
             let config_dir_for_usage = config_dir.clone();
             let mut settings = Settings::load(&settings_path);
             badasugi_core::asr::gpu::set_enabled(settings.gpu);
+            // Cohere 엔진(crispasr.dll · ggml DLL)은 설치 폴더의 crispasr 아래 (release.ps1 이 넣는다)
+            #[cfg(feature = "cohere")]
+            if let Ok(dir) = path.resource_dir() {
+                badasugi_core::asr::cohere::set_lib_dir(dir.join("crispasr"));
+            }
             if smoke {
                 settings.save_audio = true;
                 settings.mini_mode = false;
