@@ -42,6 +42,8 @@ data class Recording(
     val templateName: String? = null,
     /** PC 에 요약도 맡겼는지 */
     val summarize: Boolean = true,
+    /** 녹음하면서 중요 표시한 곳 — 녹음 안의 시각(ms) */
+    val marks: List<Long> = emptyList(),
 ) {
     val busy: Boolean get() = state == RecordingState.TRANSCRIBING || state == RecordingState.SENDING || state == RecordingState.SENT_TO_PC
 
@@ -55,6 +57,7 @@ data class Recording(
         put("template", template ?: JSONObject.NULL)
         put("templateName", templateName ?: JSONObject.NULL)
         put("summarize", summarize)
+        put("marks", org.json.JSONArray(marks))
     }
 
     companion object {
@@ -72,6 +75,7 @@ data class Recording(
             template = o.optStringOrNull("template"),
             templateName = o.optStringOrNull("templateName"),
             summarize = o.optBoolean("summarize", true),
+            marks = o.optJSONArray("marks")?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty(),
         )
     }
 }

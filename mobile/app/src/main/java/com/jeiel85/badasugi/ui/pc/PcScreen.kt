@@ -49,12 +49,12 @@ import com.jeiel85.badasugi.ui.SummaryView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.update
 import com.jeiel85.badasugi.link.PcInfo
 import com.jeiel85.badasugi.link.PcSession
 import com.jeiel85.badasugi.link.PcSessionSummary
 import com.jeiel85.badasugi.ui.BdCard
+import com.jeiel85.badasugi.ui.BdIcon
 import com.jeiel85.badasugi.ui.Gap
 import com.jeiel85.badasugi.ui.HGap
 import com.jeiel85.badasugi.ui.IconAction
@@ -78,6 +78,7 @@ import java.io.IOException
 /** 연결한 PC 하나의 지금 상태 */
 data class PcStatus(val info: PcInfo? = null, val error: String? = null, val loading: Boolean = false)
 
+/** 설정의 'PC 연결' — 연결 · 별명 · 끊기 · 종류별로 보낼 PC. PC 의 회의 기록은 처음 화면의 'PC 기록'에서 본다 */
 class PcViewModel(private val c: AppContainer) : ViewModel() {
     val links = c.pc.links
     val defaultId = c.pc.defaultId
@@ -88,15 +89,8 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
     val pairing = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
     val status = MutableStateFlow<Map<String, PcStatus>>(emptyMap())
-    /** 회의 기록을 보여 줄 PC (null = 먼저 고를 PC) */
-    val selected = MutableStateFlow<String?>(null)
-    val sessions = MutableStateFlow<List<PcSessionSummary>>(emptyList())
-    val sessionsError = MutableStateFlow<String?>(null)
-    val loadingSessions = MutableStateFlow(false)
     /** 이미 연결한 PC 가 있을 때 하나 더 연결하는 중 */
     val adding = MutableStateFlow(false)
-
-    fun shownPc(): PcLink? = c.pc.get(selected.value) ?: c.pc.preferred()
 
     fun offer(raw: String): Boolean {
         val p = PairPayload.fromLink(raw)
@@ -124,7 +118,6 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
                 c.pc.save(l)
                 c.pendingPair.value = null
                 adding.value = false
-                selected.value = l.pcId
                 message.value = "${l.label} 에 연결했어요"
                 refresh()
             } catch (e: IOException) {
@@ -137,14 +130,7 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun select(pcId: String) {
-        if (selected.value == pcId) return
-        selected.value = pcId
-        sessions.value = emptyList()
-        loadSessions()
-    }
-
-    /** 모든 PC 의 상태와, 보고 있는 PC 의 회의 기록을 다시 가져온다 */
+    /** 모든 PC 의 상태와 녹음 종류를 다시 가져온다 */
     fun refresh() {
         c.pc.links.value.forEach { l ->
             if (status.value[l.pcId]?.loading == true) return@forEach
@@ -161,35 +147,9 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
             }
         }
         viewModelScope.launch { c.refreshKinds() }
-        loadSessions()
     }
 
-    private fun loadSessions() {
-        val l = shownPc() ?: return
-        loadingSessions.value = true
-        viewModelScope.launch {
-            try {
-                val list = c.clientFor(l).sessions(50)
-                if (shownPc()?.pcId == l.pcId) {
-                    sessions.value = list
-                    sessionsError.value = null
-                }
-            } catch (e: IOException) {
-                if (shownPc()?.pcId == l.pcId) {
-                    sessions.value = emptyList()
-                    sessionsError.value = e.message ?: "PC 에 닿지 않아요"
-                }
-            } finally {
-                loadingSessions.value = false
-            }
-        }
-    }
-
-    /** 기본 PC 를 바꿔도 보고 있는 PC(와 그 회의 기록)는 그대로 둔다 */
-    fun makeDefault(pcId: String) {
-        if (selected.value == null) selected.value = shownPc()?.pcId
-        c.pc.setDefault(pcId)
-    }
+    fun makeDefault(pcId: String) = c.pc.setDefault(pcId)
 
     fun route(kind: String, pcId: String?) = c.pc.setRoute(kind, pcId)
 
@@ -202,18 +162,14 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
             val reached = runCatching { c.clientFor(l).unpair() }.isSuccess
             c.pc.remove(pcId)
             status.update { it - pcId }
-            if (selected.value == pcId) {
-                selected.value = null
-                sessions.value = emptyList()
-                loadSessions()
-            }
             message.value = if (reached) "${l.label} 와 연결을 끊었어요" else "휴대폰에서 연결을 끊었어요 — ${l.label} 의 '휴대폰 연결'에서도 지워 주세요"
         }
     }
 }
 
+/** 설정 맨 위의 'PC 연결' 묶음 */
 @Composable
-fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -> Unit) {
+fun PcConnectSection(c: AppContainer) {
     val vm: PcViewModel = viewModel { PcViewModel(c) }
     val links by vm.links.collectAsState()
     val defaultId by vm.defaultId.collectAsState()
@@ -224,83 +180,44 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     val pairing by vm.pairing.collectAsState()
     val message by vm.message.collectAsState()
     val status by vm.status.collectAsState()
-    val selectedId by vm.selected.collectAsState()
-    val sessions by vm.sessions.collectAsState()
-    val sessionsError by vm.sessionsError.collectAsState()
-    val loading by vm.loadingSessions.collectAsState()
     val adding by vm.adding.collectAsState()
     val context = LocalContext.current
     var confirmUnpair by remember { mutableStateOf<PcLink?>(null) }
     var renaming by remember { mutableStateOf<PcLink?>(null) }
 
-    val shown = links.firstOrNull { it.pcId == selectedId } ?: links.firstOrNull { it.pcId == defaultId } ?: links.firstOrNull()
     LaunchedEffect(links.map { it.pcId }) { if (links.isNotEmpty()) vm.refresh() }
     val onScan = { scan(context, onError = { vm.message.value = "QR 을 읽지 못했어요 — 아래에 연결 주소를 붙여 넣어 주세요" }) { vm.offer(it) } }
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar("PC") {
-            if (links.isNotEmpty()) IconAction(R.drawable.ic_refresh, "새로 고침", { vm.refresh() }, enabled = !loading)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("PC 연결", Modifier.weight(1f))
+            if (links.isNotEmpty()) IconAction(R.drawable.ic_refresh, "PC 상태 새로 고침", { vm.refresh() })
         }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            pending?.let { p ->
-                item { PendingCard(p, pairing, onPair = vm::pair, onCancel = vm::dismissPending) }
-            }
-            if (links.isEmpty()) {
-                if (pending == null) item { ConnectCard(onScan = onScan, onPaste = { vm.offer(it) }) }
-            } else {
-                item {
-                    SectionLabel("연결한 PC")
-                    BdCard(Modifier.fillMaxWidth()) {
-                        links.forEachIndexed { i, l ->
-                            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = bd.line)
-                            PcRow(
-                                l, status[l.pcId] ?: PcStatus(loading = true),
-                                shown = links.size > 1 && l.pcId == shown?.pcId,
-                                onClick = { vm.select(l.pcId) },
-                                onRename = { renaming = l },
-                                onUnpair = { confirmUnpair = l },
-                            )
-                        }
-                    }
-                }
-                if (pending == null) item {
-                    if (adding) ConnectCard(onScan = onScan, onPaste = { vm.offer(it) }, onCancel = { vm.adding.value = false })
-                    else SecondaryButton("PC 하나 더 연결하기", { vm.adding.value = true })
-                }
-                if (links.size > 1) item {
-                    Gap(6.dp)
-                    KindRoutesCard(
-                        links, kinds, kindsByPc, routes,
-                        fallback = links.firstOrNull { it.pcId == defaultId } ?: links.first(),
-                        onRoute = vm::route, onFallback = vm::makeDefault,
+        pending?.let { p -> PendingCard(p, pairing, onPair = vm::pair, onCancel = vm::dismissPending) }
+        if (links.isEmpty()) {
+            if (pending == null) ConnectCard(onScan = onScan, onPaste = { vm.offer(it) })
+        } else {
+            BdCard(Modifier.fillMaxWidth()) {
+                links.forEachIndexed { i, l ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = bd.line)
+                    PcRow(
+                        l, status[l.pcId] ?: PcStatus(loading = true),
+                        isDefault = links.size > 1 && l.pcId == defaultId,
+                        onRename = { renaming = l },
+                        onUnpair = { confirmUnpair = l },
                     )
                 }
-                item {
-                    Gap(6.dp)
-                    SectionLabel((if (links.size > 1) "${shown?.label ?: "PC"} 의 " else "PC 의 ") + "회의 기록")
-                    if (loading && sessions.isEmpty()) ProgressLine(null)
-                    else if (sessions.isEmpty()) {
-                        Text(sessionsError ?: "PC 에 받아 적은 기록이 없어요", style = MaterialTheme.typography.bodyMedium, color = bd.muted, modifier = Modifier.padding(4.dp))
-                    }
-                }
-                items(sessions, key = { it.id }) { s ->
-                    BdCard(Modifier.fillMaxWidth(), onClick = { shown?.let { onOpenSession(it.pcId, s.id) } }) {
-                        Text(s.title.ifEmpty { s.startedAt }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Gap(4.dp)
-                        Text(
-                            "${s.startedAt} · ${fmtDuration(s.durationMs)}" + (if (s.speakers > 0) " · ${s.speakers}명" else ""),
-                            style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted,
-                        )
-                        if (s.preview.isNotBlank()) {
-                            Gap(6.dp)
-                            Text(s.preview, style = MaterialTheme.typography.bodyMedium, color = bd.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+            }
+            if (pending == null) {
+                if (adding) ConnectCard(onScan = onScan, onPaste = { vm.offer(it) }, onCancel = { vm.adding.value = false })
+                else SecondaryButton("PC 하나 더 연결하기", { vm.adding.value = true })
+            }
+            if (links.size > 1) {
+                KindRoutesCard(
+                    links, kinds, kindsByPc, routes,
+                    fallback = links.firstOrNull { it.pcId == defaultId } ?: links.first(),
+                    onRoute = vm::route, onFallback = vm::makeDefault,
+                )
             }
         }
     }
@@ -328,45 +245,53 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     }
 }
 
-/** 연결한 PC 한 줄: 이름(별명이면 PC 이름도) · 상태 · (여러 대면) 회의 기록 고르기 */
+/** 연결한 PC 한 줄: 이름(별명이면 PC 이름도) · 기본 표시 · 상태 · 별명 · 연결 끊기 */
 @Composable
 internal fun PcRow(
-    l: PcLink, s: PcStatus, shown: Boolean,
-    onClick: () -> Unit, onRename: () -> Unit, onUnpair: () -> Unit,
+    l: PcLink, s: PcStatus, isDefault: Boolean,
+    onRename: () -> Unit, onUnpair: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
-            .background(if (shown) bd.accentSoft else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            BdIcon(R.drawable.ic_monitor, null, tint = bd.text2)
+            HGap(10.dp)
             Text(l.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (l.alias != null && l.pcName.isNotEmpty()) {
-            Text(l.pcName, style = MaterialTheme.typography.bodySmall, color = bd.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Gap(2.dp)
-        val text = when {
-            s.info != null -> buildString {
-                append("연결됐어요")
-                s.info.version.takeIf { it.isNotEmpty() }?.let { append(" · v$it") }
-                if (s.info.recording) append(" · 녹음 중")
+            if (isDefault) {
+                HGap(6.dp)
+                Text(
+                    "기본", style = MaterialTheme.typography.labelSmall, color = bd.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(bd.accentSoft).padding(horizontal = 7.dp, vertical = 1.dp),
+                )
             }
-            s.loading -> "PC 를 찾는 중이에요"
-            else -> s.error ?: "PC 에 닿지 않아요"
         }
-        Text(text, style = MaterialTheme.typography.bodySmall, color = if (s.info != null) bd.ok else bd.muted)
-        s.info?.engineProblem?.let {
+        Column(Modifier.padding(start = 30.dp)) {
+            if (l.alias != null && l.pcName.isNotEmpty()) {
+                Text(l.pcName, style = MaterialTheme.typography.bodySmall, color = bd.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Gap(2.dp)
-            Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn)
-        }
-        Row {
-            QuietButton("별명", onRename)
-            QuietButton("연결 끊기", onUnpair, danger = true)
+            val text = when {
+                s.info != null -> buildString {
+                    append("연결됐어요")
+                    s.info.version.takeIf { it.isNotEmpty() }?.let { append(" · v$it") }
+                    if (s.info.recording) append(" · 녹음 중")
+                }
+                s.loading -> "PC 를 찾는 중이에요"
+                else -> s.error ?: "PC 에 닿지 않아요"
+            }
+            Text(text, style = MaterialTheme.typography.bodySmall, color = if (s.info != null) bd.ok else bd.muted)
+            s.info?.engineProblem?.let {
+                Gap(2.dp)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn)
+            }
+            Row {
+                QuietButton("별명", onRename)
+                QuietButton("연결 끊기", onUnpair, danger = true)
+            }
         }
     }
 }
+
 @Composable
 private fun PendingCard(p: PairPayload, pairing: Boolean, onPair: () -> Unit, onCancel: () -> Unit) {
     BdCard(Modifier.fillMaxWidth()) {

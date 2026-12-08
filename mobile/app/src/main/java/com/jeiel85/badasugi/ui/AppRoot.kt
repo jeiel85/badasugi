@@ -1,18 +1,9 @@
 package com.jeiel85.badasugi.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,91 +12,74 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.jeiel85.badasugi.AppContainer
-import com.jeiel85.badasugi.R
+import com.jeiel85.badasugi.record.RecorderState
 import com.jeiel85.badasugi.ui.detail.DetailScreen
 import com.jeiel85.badasugi.ui.home.HomeScreen
-import com.jeiel85.badasugi.ui.pc.PcScreen
 import com.jeiel85.badasugi.ui.pc.PcSessionScreen
+import com.jeiel85.badasugi.ui.record.RecordingScreen
 import com.jeiel85.badasugi.ui.settings.SettingsScreen
 import com.jeiel85.badasugi.ui.theme.bd
 import kotlinx.coroutines.flow.MutableStateFlow
 
-enum class Tab(val label: String, @DrawableRes val icon: Int) {
-    RECORD("녹음", R.drawable.ic_mic),
-    PC("PC", R.drawable.ic_monitor),
-    SETTINGS("설정", R.drawable.ic_sliders),
-}
-
-/** 화면 이동: 아래 탭 세 개 + 위에 덮는 상세 화면 두 개. 이 정도면 내비게이션 라이브러리 없이 충분하다 */
+/**
+ * 화면 이동: 처음 화면(녹음 목록 + 녹음 버튼) 하나에, 위로 덮는 화면들 —
+ * 설정(PC 연결 포함) · PC 의 기록 · 녹음 상세 · 녹음 중 화면. 내비게이션 라이브러리 없이 충분하다
+ */
 @Composable
 fun AppRoot(c: AppContainer, openRecording: MutableStateFlow<String?>) {
-    var tab by rememberSaveable { mutableStateOf(Tab.RECORD) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var pcSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var pcSessionPc by rememberSaveable { mutableStateOf<String?>(null) }
+    /** 녹음 중 화면을 접어 두었는지 (새 녹음마다 다시 편다) */
+    var collapsedFor by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val rec by c.recorder.state.collectAsState()
+    val recording = rec as? RecorderState.Recording
 
     val pendingPair by c.pendingPair.collectAsState()
     LaunchedEffect(pendingPair) {
         if (pendingPair != null) {
             detailId = null
             pcSessionId = null
-            tab = Tab.PC
+            settingsOpen = true
+            recording?.let { collapsedFor = it.id }
         }
     }
     val open by openRecording.collectAsState()
     LaunchedEffect(open) {
         open?.let {
-            tab = Tab.RECORD
+            settingsOpen = false
             pcSessionId = null
             detailId = it
             openRecording.value = null
         }
     }
 
-    BackHandler(enabled = detailId != null || pcSessionId != null || tab != Tab.RECORD) {
+    BackHandler(enabled = detailId != null || pcSessionId != null || settingsOpen) {
         when {
             detailId != null -> detailId = null
             pcSessionId != null -> pcSessionId = null
-            else -> tab = Tab.RECORD
+            else -> settingsOpen = false
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = bd.bg,
-            contentWindowInsets = WindowInsets(0.dp),
-            bottomBar = {
-                Column {
-                    HorizontalDivider(color = bd.line)
-                    NavigationBar(containerColor = bd.bg, tonalElevation = 0.dp) {
-                        Tab.entries.forEach { t ->
-                            NavigationBarItem(
-                                selected = tab == t,
-                                onClick = { tab = t },
-                                icon = { BdIcon(t.icon, null, tint = if (tab == t) bd.accent else bd.muted) },
-                                label = { Text(t.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedTextColor = bd.accent,
-                                    unselectedTextColor = bd.muted,
-                                    indicatorColor = bd.accentSoft,
-                                ),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { pad ->
-            Box(Modifier.padding(pad)) {
-                when (tab) {
-                    Tab.RECORD -> HomeScreen(c, onOpen = { detailId = it })
-                    Tab.PC -> PcScreen(c, onOpenSession = { pc, sid -> pcSessionPc = pc; pcSessionId = sid })
-                    Tab.SETTINGS -> SettingsScreen(c)
-                }
+    Surface(Modifier.fillMaxSize(), color = bd.bg) {
+        Box(Modifier.fillMaxSize()) {
+            HomeScreen(
+                c,
+                onOpen = { detailId = it },
+                onOpenPcRecord = { pc, sid -> pcSessionPc = pc; pcSessionId = sid },
+                onSettings = { settingsOpen = true },
+                onExpandRecording = { collapsedFor = null },
+            )
+            if (settingsOpen) SettingsScreen(c, onBack = { settingsOpen = false })
+            pcSessionId?.let { id -> pcSessionPc?.let { pc -> PcSessionScreen(c, pc, id, onBack = { pcSessionId = null }) } }
+            detailId?.let { id -> DetailScreen(c, id, onBack = { detailId = null }) }
+            recording?.takeIf { it.id != collapsedFor }?.let { r ->
+                RecordingScreen(c, r, onCollapse = { collapsedFor = r.id })
             }
         }
-        detailId?.let { id -> DetailScreen(c, id, onBack = { detailId = null }) }
-        pcSessionId?.let { id -> pcSessionPc?.let { pc -> PcSessionScreen(c, pc, id, onBack = { pcSessionId = null }) } }
     }
 }
