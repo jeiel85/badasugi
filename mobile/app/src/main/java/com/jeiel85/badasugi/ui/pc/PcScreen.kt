@@ -373,7 +373,7 @@ private fun PendingCard(p: PairPayload, pairing: Boolean, onPair: () -> Unit, on
         Text("${p.pcName} 에 연결할까요?", style = MaterialTheme.typography.titleSmall)
         Gap(4.dp)
         Text(
-            "연결하면 이 휴대폰의 녹음을 PC 로 보내 받아 적고, PC 의 회의 기록을 볼 수 있어요. PC 와 같은 Wi-Fi 에 있어야 해요.",
+            "연결하면 이 휴대폰의 녹음을 PC 로 보내 받아 적고, PC 의 회의 기록을 볼 수 있어요. PC 와 휴대폰 모두 Tailscale 을 켜 두어야 해요.",
             style = MaterialTheme.typography.bodySmall, color = bd.text2,
         )
         if (pairing) { Gap(10.dp); ProgressLine(null) }

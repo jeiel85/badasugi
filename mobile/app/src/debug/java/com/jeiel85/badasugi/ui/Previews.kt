@@ -48,7 +48,7 @@ private fun HomeSample() {
         templateName = "일반 회의")) {}
     SectionLabel("어제")
     RecordingRow(Recording("c", "12월 7일 오후 8:40 녹음", now - 90_000_000, 61_000, state = RecordingState.FAILED,
-        message = "PC 에 닿지 않아요 — PC 가 켜져 있고 같은 Wi-Fi(또는 Tailscale)에 있는지 봐 주세요")) {}
+        message = "PC 에 닿지 않아요 — PC 가 켜져 있고 PC · 휴대폰 모두 Tailscale 이 켜져 있는지 봐 주세요")) {}
 }
 
 @Preview(name = "home-light", widthDp = 380, heightDp = 760)
@@ -120,7 +120,7 @@ fun PcsLight() = Screen(false) {
         PcRow(link("1", "DESKTOP-5BP128L", alias = "집 PC"), PcStatus(info = PcInfo("1", "DESKTOP-5BP128L", "0.6.0", false, null)), shown = true,
             onClick = {}, onRename = {}, onUnpair = {})
         androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 10.dp), color = bd.line)
-        PcRow(link("2", "회사 PC"), PcStatus(error = "PC 에 닿지 않아요 — PC 가 켜져 있고 같은 Wi-Fi(또는 Tailscale)에 있는지 봐 주세요"),
+        PcRow(link("2", "회사 PC"), PcStatus(error = "PC 에 닿지 않아요 — PC 가 켜져 있고 PC · 휴대폰 모두 Tailscale 이 켜져 있는지 봐 주세요"),
             shown = false, onClick = {}, onRename = {}, onUnpair = {})
     }
     SecondaryButton("PC 하나 더 연결하기", {})

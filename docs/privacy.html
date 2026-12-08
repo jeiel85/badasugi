@@ -27,7 +27,7 @@
 <ul>
   <li><b>휴대폰에서 직접(온디바이스)</b>: 녹음이 기기 밖으로 나가지 않습니다.</li>
   <li><b>API 엔진(Groq · OpenAI 등)</b>: 사용자가 이 엔진을 고르면 녹음이 그 회사로 보내져 받아 적힙니다. 그 회사의 개인정보 처리방침을 따릅니다.</li>
-  <li><b>PC로 보내기</b>: 사용자가 QR 로 등록한 자신의 PC(받아쓰기 Windows 앱)로만, 같은 Wi-Fi 나 사용자의 VPN(Tailscale 등) 안에서 암호화(TLS)해 보냅니다.</li>
+  <li><b>PC로 보내기</b>: 사용자가 QR 로 등록한 자신의 PC(받아쓰기 Windows 앱)로만, 사용자의 Tailscale 네트워크로 암호화(TLS)해 보냅니다.</li>
   <li><b>업데이트 확인(GitHub 판)</b>: 새 버전이 있는지 GitHub 에 묻고 받습니다. 녹음 · 글은 보내지 않습니다.</li>
   <li><b>음성 인식 모델 받기(휴대폰)</b>: 온디바이스 모델을 고르면 모델 파일을 Hugging Face 에서 받습니다. 녹음 · 글은 보내지 않습니다.</li>
   <li><b>QR 스캔(휴대폰)</b>: PC 를 등록할 때 쓰는 Google Play 서비스 코드 스캐너는 기기 정보(제조사 · 모델 · OS 버전)와 오류 코드 같은 진단 정보를 Google 로 보냅니다. 찍은 화면은 보내지 않습니다. <a href="https://developers.google.com/ml-kit/android-data-disclosure">Google 안내</a></li>

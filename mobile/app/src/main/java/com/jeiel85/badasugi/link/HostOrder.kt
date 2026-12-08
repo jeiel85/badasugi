@@ -5,7 +5,7 @@ import java.net.NetworkInterface
 
 /**
  * PC 주소를 어떤 순서로 시도할지. 마지막에 됐던 주소 → 휴대폰과 같은 대역(/24) → 나머지(QR 순서).
- * 같은 Wi-Fi 면 바로 붙고, 밖에서는 Tailscale 같은 주소로 넘어간다.
+ * 지금 PC 는 Tailscale 주소만 알리지만, 그렇게 바뀌기 전에 등록한 PC 는 같은 Wi-Fi 주소도 함께 들고 있어 이 순서가 필요하다.
  */
 object HostOrder {
     fun order(hosts: List<String>, localIps: List<String>, last: String?): List<String> {

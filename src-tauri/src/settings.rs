@@ -69,7 +69,7 @@ pub struct Settings {
     pub auto_summarize: bool,
     /// 휴대폰 연결 — 받아쓰기 휴대폰 앱이 QR 로 등록하고 녹음을 보내면 PC 가 받아 적는다 (link.rs)
     pub link_enabled: bool,
-    /// 휴대폰 연결이 듣는 포트 (같은 Wi-Fi · Tailscale 에서 휴대폰이 이 포트로 들어온다)
+    /// 휴대폰 연결이 듣는 포트 (휴대폰은 PC 의 Tailscale 주소로 이 포트에 들어온다)
     pub link_port: u16,
     /// 휴대폰이 보낸 녹음은 받아 적은 뒤 요약까지
     pub link_summarize: bool,

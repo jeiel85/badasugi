@@ -67,7 +67,7 @@ class PcClient(
                     return@withContext parse(body)
                 }
             }
-            throw PcUnreachableException("PC 에 닿지 않아요 — PC 가 켜져 있고 같은 Wi-Fi(또는 Tailscale)에 있는지 봐 주세요", lastError)
+            throw PcUnreachableException("PC 에 닿지 않아요 — PC 가 켜져 있고 PC · 휴대폰 모두 Tailscale 이 켜져 있는지 봐 주세요", lastError)
         }
 
     private fun authed(url: String): Request.Builder = Request.Builder().url(url).header("Authorization", "Bearer ${link.token}")
@@ -151,7 +151,7 @@ class PcClient(
                 }
             }
             if (pinMismatch) throw PcUnreachableException("QR 의 PC 가 아닌 다른 기기가 답했어요 — PC 에서 QR 을 새로 만들어 주세요", lastError)
-            throw PcUnreachableException("PC 에 닿지 않아요 — 휴대폰과 PC 가 같은 Wi-Fi 에 있는지 봐 주세요", lastError)
+            throw PcUnreachableException("PC 에 닿지 않아요 — 휴대폰과 PC 모두 Tailscale 이 켜져 있는지 봐 주세요", lastError)
         }
 
         fun deviceName(): String {
