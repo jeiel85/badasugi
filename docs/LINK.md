@@ -14,7 +14,7 @@
 | 받은 녹음은 녹음 폴더 지켜보기 워커(watch.rs)가 처리 | 녹음과 겹치지 않게 비키기 · 재시도 · 요약까지 이미 검증된 흐름을 그대로 쓴다 | 링크 서버가 직접 받아 적기 — 녹음과 엔진을 두고 다툼 |
 | PC → 휴대폰 알림은 **ntfy(UnifiedPush) 중계 + RFC 8291 끝에서 끝 암호화** (v0.8.0) | 휴대폰이 Tailscale 을 꺼 두었거나 앱이 잠들어 있어도 알림이 닿아야 한다. 휴대폰의 ntfy 앱이 연결 하나를 붙들고 있으니 이 앱은 배터리를 따로 쓰지 않는다. usage tray · homebase 와 같은 구현(라이브러리 없이 방송 인텐트 · 플랫폼 암호)이라 검증된 코드를 옮겨 왔다. 암호화해 보내므로 ntfy.sh 는 내용을 볼 수 없다. ntfy.sh 는 구독자당 하루 250건까지라 잦은 알림(진행률 등)은 보내지 않는다 | PC 연결을 휴대폰이 계속 물어보기 — 앱이 잠들면 끊기고 배터리를 씀 · FCM — Google 계정 · 서버 키가 필요하고 F-Droid 판에서 못 씀 |
 | 휴대폰 → PC 알림은 **연결 API 로 바로** (`POST /api/v1/events`) + PC 는 Windows 알림(tauri-plugin-notification) | 녹음을 시작할 때 휴대폰은 앱이 앞에 있고 PC 에 바로 닿는다. 닿지 않으면 버린다 — 늦게 닿은 '녹음을 시작했어요'는 틀린 알림이다. Windows 알림은 Tauri 공식 플러그인(설치 파일의 시작 메뉴 바로가기 AUMID 로 뜬다) | PC 도 ntfy 를 구독 — PC 에 상시 연결이 하나 더 생김 · 앱 창 안의 토스트 — 창을 닫아 두면 못 봄 |
-| 녹음 중 알림은 Android 16 **Live Update**(`FLAG_PROMOTED_ONGOING`)로 | 삼성 녹음 앱처럼 상태 표시줄 칩 · Now Bar 에 녹음 시간이 보인다. 칩에는 크로노미터 시간이 보이게 짧은 글(`setShortCriticalText`)은 넣지 않는다. Android 15 이하는 보통 상시 알림 | 직접 그린 알림(RemoteViews) — Live Update 조건에서 빠짐 |
+| 녹음 중 알림은 Android 16 **Live Update**(`EXTRA_REQUEST_PROMOTED_ONGOING` 으로 요청 — `FLAG_PROMOTED_ONGOING` 은 시스템이 승격한 결과)로 | 삼성 녹음 앱처럼 상태 표시줄 칩 · Now Bar 에 녹음 시간이 보인다. 칩에는 크로노미터 시간이 보이게 짧은 글(`setShortCriticalText`)은 넣지 않는다. Android 15 이하는 보통 상시 알림 | 직접 그린 알림(RemoteViews) — Live Update 조건에서 빠짐 |
 | QR 은 `https://jeiel85.github.io/badasugi/pair.html#<데이터>` | 앱이 없는 휴대폰 카메라로 찍어도 설치 안내가 열린다. `#` 뒤는 서버로 가지 않는다 | `badasugi://` 만 — 앱이 없으면 아무 일도 없음 |
 
 ## QR

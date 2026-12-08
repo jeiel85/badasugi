@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import androidx.work.ForegroundInfo
 import com.jeiel85.badasugi.MainActivity
 import com.jeiel85.badasugi.R
@@ -44,8 +45,13 @@ object Notifications {
      * 조건: 진행 중(ongoing) · 제목 있음 · 기본 스타일 · 색 입히지 않음 · 채널 중요도가 최소가 아님
      */
     fun promote(b: Notification.Builder) {
-        if (Build.VERSION.SDK_INT >= 36) b.setFlag(Notification.FLAG_PROMOTED_ONGOING, true)
+        // FLAG_PROMOTED_ONGOING 은 시스템이 승격한 결과로 붙이는 플래그라 앱이 직접 달 수 없다 — 요청은 이 extra 로
+        // (Notification.EXTRA_REQUEST_PROMOTED_ONGOING · NotificationCompat.setRequestPromotedOngoing 과 같은 값.
+        //  상수는 SDK 36.1 부터라 compileSdk 36 에서는 값으로 쓴다)
+        if (Build.VERSION.SDK_INT >= 36) b.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
     }
+
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
     fun openApp(context: Context, recordingId: String? = null): PendingIntent {
         val i = Intent(context, MainActivity::class.java)
