@@ -40,6 +40,7 @@ import com.jeiel85.badasugi.BuildConfig
 import com.jeiel85.badasugi.data.AfterRecord
 import com.jeiel85.badasugi.data.Engine
 import com.jeiel85.badasugi.data.Settings
+import com.jeiel85.badasugi.data.ThemeMode
 import com.jeiel85.badasugi.engine.WhisperModel
 import com.jeiel85.badasugi.ui.BdCard
 import com.jeiel85.badasugi.ui.Gap
@@ -141,6 +142,15 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 Gap(8.dp)
                 SectionLabel("PC 알림")
                 PcAlertsCard(c, s.tellPc) { on -> vm.update { it.copy(tellPc = on) } }
+            }
+            item {
+                Gap(8.dp)
+                SectionLabel("화면")
+                BdCard(Modifier.fillMaxWidth()) {
+                    Choice("휴대폰 설정 따라", s.theme == ThemeMode.SYSTEM, "휴대폰이 다크 모드면 어둡게") { vm.update { it.copy(theme = ThemeMode.SYSTEM) } }
+                    Choice("밝게", s.theme == ThemeMode.LIGHT) { vm.update { it.copy(theme = ThemeMode.LIGHT) } }
+                    Choice("어둡게", s.theme == ThemeMode.DARK) { vm.update { it.copy(theme = ThemeMode.DARK) } }
+                }
             }
             item {
                 Gap(8.dp)
