@@ -290,6 +290,8 @@ fn scan_phone(inbox: &Path) -> Vec<Found> {
 #[serde(default, rename_all = "camelCase")]
 pub struct PhoneMeta {
     pub device: String,
+    /// 보낸 휴대폰의 연결 번호 (받아 적기 결과를 그 휴대폰에만 알린다)
+    pub device_id: String,
     pub summarize: bool,
     /// 휴대폰이 고른 녹음 종류(요약 틀 id) — 없으면 설정의 기본 틀
     pub template: Option<String>,
@@ -297,7 +299,7 @@ pub struct PhoneMeta {
 
 impl Default for PhoneMeta {
     fn default() -> Self {
-        Self { device: String::new(), summarize: true, template: None }
+        Self { device: String::new(), device_id: String::new(), summarize: true, template: None }
     }
 }
 
@@ -933,15 +935,26 @@ fn finish_job(app: &AppHandle) {
     };
     ev["phone"] = serde_json::json!(job.phone.is_some());
     let _ = app.emit("bd://watch", ev);
+    let device = job.phone.as_deref().map(|p| phone_meta(p).device_id).filter(|d| !d.is_empty());
+    // 휴대폰이 보낸 녹음이 끝났으면 그 휴대폰에 알린다 (요약할 녹음은 요약이 끝난 뒤에)
+    if let Some(device) = &device {
+        match out {
+            Outcome::Done if summarize_id.is_none() => crate::link::tell_phone_done(app, device, &job.name, None),
+            Outcome::Failed => crate::link::tell_phone_done(app, device, &job.name, Some(failure.as_deref().unwrap_or("받아 적지 못했어요"))),
+            Outcome::Empty => crate::link::tell_phone_done(app, device, &job.name, Some("녹음에 말소리가 없어요")),
+            _ => {}
+        }
+    }
     if let Some(id) = summarize_id {
         let template = job.phone.as_deref().and_then(|p| phone_meta(p).template);
-        summarize_later(app.clone(), id, job.name, template);
+        summarize_later(app.clone(), id, job.name, template, device);
     }
 }
 
 /// 받아 적은 기록을 요약한다 (설정 › 요약의 AI 로) — 따로 돌려 다음 파일을 기다리게 하지 않는다
 /// `template` 은 휴대폰이 고른 녹음 종류 — 없으면 설정의 기본 틀
-fn summarize_later(app: AppHandle, id: String, name: String, template: Option<String>) {
+/// `device` 는 녹음을 보낸 휴대폰 — 요약이 끝나면 그 휴대폰에 알린다
+fn summarize_later(app: AppHandle, id: String, name: String, template: Option<String>, device: Option<String>) {
     let (app_for_err, id_for_err) = (app.clone(), id.clone());
     let spawned = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
         let token = SUMMARY_TOKEN_BASE + app.state::<Watch>().tokens.fetch_add(1, Ordering::SeqCst);
@@ -964,6 +977,10 @@ fn summarize_later(app: AppHandle, id: String, name: String, template: Option<St
             }
         }
         app.state::<Watch>().inner.lock().summarizing.remove(&id);
+        // 요약이 안 돼도 받아 적은 기록은 있다 — 휴대폰에는 끝났다고 알린다
+        if let Some(device) = &device {
+            crate::link::tell_phone_done(&app, device, &name, None);
+        }
     });
     if spawned.is_err() {
         app_for_err.state::<Watch>().inner.lock().summarizing.remove(&id_for_err);

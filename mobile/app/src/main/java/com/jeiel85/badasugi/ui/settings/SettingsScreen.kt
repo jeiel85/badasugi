@@ -139,6 +139,11 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
             }
             item {
                 Gap(8.dp)
+                SectionLabel("PC 알림")
+                PcAlertsCard(c, s.tellPc) { on -> vm.update { it.copy(tellPc = on) } }
+            }
+            item {
+                Gap(8.dp)
                 SectionLabel("업데이트")
                 BdCard(Modifier.fillMaxWidth()) { UpdateSection() }
             }
@@ -155,7 +160,7 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(vertical = 8.dp), color = bd.line)
+internal fun Divider() = HorizontalDivider(Modifier.padding(vertical = 8.dp), color = bd.line)
 
 @Composable
 private fun Choice(label: String, selected: Boolean, note: String? = null, onClick: () -> Unit) {
@@ -172,7 +177,7 @@ private fun Choice(label: String, selected: Boolean, note: String? = null, onCli
 }
 
 @Composable
-private fun Toggle(label: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(label: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = bd.text)

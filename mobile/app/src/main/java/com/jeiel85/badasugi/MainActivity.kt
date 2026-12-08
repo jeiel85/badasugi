@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.jeiel85.badasugi.link.PairPayload
+import com.jeiel85.badasugi.push.PushRegistrar
+import com.jeiel85.badasugi.push.PushState
 import com.jeiel85.badasugi.ui.AppRoot
 import com.jeiel85.badasugi.ui.theme.BadasugiTheme
 
@@ -23,6 +25,12 @@ class MainActivity : ComponentActivity() {
                 AppRoot(container, openRecording)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // 앱을 켤 때 닿지 않던 PC 도, 앞으로 돌아올 때마다 알림 구독을 다시 맡겨 본다 (이미 받아 준 PC 는 건너뛴다)
+        if (PushState(this).enabled) PushRegistrar.ensureAllAsync(this)
     }
 
     override fun onNewIntent(intent: Intent) {

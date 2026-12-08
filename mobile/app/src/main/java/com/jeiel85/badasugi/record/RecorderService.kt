@@ -16,6 +16,7 @@ import android.util.Log
 import com.jeiel85.badasugi.R
 import com.jeiel85.badasugi.container
 import com.jeiel85.badasugi.data.Recording
+import com.jeiel85.badasugi.push.PcEvents
 import com.jeiel85.badasugi.work.Notifications
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -168,6 +169,7 @@ class RecorderService : Service() {
         current = id to started
         c.recorder.set(RecorderState.Recording(id, started))
         handler.post(meter)
+        PcEvents.tell(this, PcEvents.REC_STARTED)
     }
 
     private fun pause() {
@@ -217,6 +219,7 @@ class RecorderService : Service() {
         file = null
         c.recorder.set(RecorderState.Idle)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        PcEvents.tell(this, PcEvents.REC_STOPPED, duration)
         if (!ok || f == null || !f.isFile || f.length() == 0L) {
             // 너무 짧아 소리가 담기지 않음
             c.recordings.dir(id).deleteRecursively()
@@ -247,15 +250,19 @@ class RecorderService : Service() {
             .setContentText("멈추면 설정대로 받아 적어요")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
             .setContentIntent(Notifications.openApp(this))
         if (paused) {
             b.setUsesChronometer(false).setShowWhen(false)
             b.addAction(Notification.Action.Builder(null, "이어서 녹음", action(2, ACTION_RESUME)).build())
         } else {
-            b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - elapsed)
+            b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - elapsed).setShowWhen(true)
             b.addAction(Notification.Action.Builder(null, "잠시 멈춤", action(2, ACTION_PAUSE)).build())
         }
-        return b.addAction(Notification.Action.Builder(null, "끝내기", action(1, ACTION_STOP)).build()).build()
+        b.addAction(Notification.Action.Builder(null, "끝내기", action(1, ACTION_STOP)).build())
+        // 삼성 녹음 앱처럼 상태 표시줄 칩 · Now Bar 에 녹음 시간이 보이게 (Android 16)
+        Notifications.promote(b)
+        return b.build()
     }
 
     companion object {

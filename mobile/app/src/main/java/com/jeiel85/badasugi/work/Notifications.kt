@@ -8,9 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import androidx.work.ForegroundInfo
 import com.jeiel85.badasugi.MainActivity
 import com.jeiel85.badasugi.R
+import com.jeiel85.badasugi.push.PcAlerts
 
 object Notifications {
     const val CH_RECORD = "record"
@@ -32,9 +34,24 @@ object Notifications {
                 NotificationChannel(CH_DONE, "다 됐어요", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "받아 적기가 끝나면 알려 줘요"
                 },
-            ),
+            ) + PcAlerts.channels(),
         )
     }
+
+    /**
+     * 녹음 중 알림을 Android 16 의 Live Update 로 올려 달라고 한다 — 상태 표시줄 칩 · 잠금 화면 · Now Bar(갤럭시)에
+     * 경과 시간이 보인다 (칩에는 `setUsesChronometer` 의 시간이 — 짧은 글(`setShortCriticalText`)을 넣으면 시간 대신 글이
+     * 보이므로 넣지 않는다). 사용자가 설정에서 이 앱의 실시간 알림을 끄면 보통 알림으로 남는다.
+     * 조건: 진행 중(ongoing) · 제목 있음 · 기본 스타일 · 색 입히지 않음 · 채널 중요도가 최소가 아님
+     */
+    fun promote(b: Notification.Builder) {
+        // FLAG_PROMOTED_ONGOING 은 시스템이 승격한 결과로 붙이는 플래그라 앱이 직접 달 수 없다 — 요청은 이 extra 로
+        // (Notification.EXTRA_REQUEST_PROMOTED_ONGOING · NotificationCompat.setRequestPromotedOngoing 과 같은 값.
+        //  상수는 SDK 36.1 부터라 compileSdk 36 에서는 값으로 쓴다)
+        if (Build.VERSION.SDK_INT >= 36) b.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+    }
+
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
     fun openApp(context: Context, recordingId: String? = null): PendingIntent {
         val i = Intent(context, MainActivity::class.java)

@@ -22,6 +22,8 @@ data class Settings(
     /** 마지막으로 고른 녹음 종류(PC 요약 틀 id · 이름) — 다음에 보낼 때 먼저 고른다. null = PC 의 기본 틀 */
     val lastTemplate: String? = null,
     val lastTemplateName: String? = null,
+    /** 이 휴대폰에서 녹음을 시작 · 마치면 연결한 PC 에 알린다 (PC 에 Windows 알림) */
+    val tellPc: Boolean = true,
 ) {
     val language: String get() = if (koreanOnly) "ko" else "auto"
 
@@ -58,6 +60,7 @@ class SettingsStore(context: Context) {
             pcSummarize = prefs.getBoolean("pcSummarize", d.pcSummarize),
             lastTemplate = prefs.getString("lastTemplate", null),
             lastTemplateName = prefs.getString("lastTemplateName", null),
+            tellPc = prefs.getBoolean("tellPc", d.tellPc),
         )
     }
 
@@ -73,6 +76,7 @@ class SettingsStore(context: Context) {
             .putBoolean("pcSummarize", s.pcSummarize)
             .putString("lastTemplate", s.lastTemplate)
             .putString("lastTemplateName", s.lastTemplateName)
+            .putBoolean("tellPc", s.tellPc)
             .apply()
         _flow.value = s
     }
