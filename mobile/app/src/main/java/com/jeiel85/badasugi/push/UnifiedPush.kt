@@ -136,8 +136,13 @@ object UnifiedPush {
     private fun identity(context: Context): PendingIntent =
         PendingIntent.getBroadcast(context, 0, Intent().setPackage(DUMMY_APP), PendingIntent.FLAG_IMMUTABLE)
 
-    /** API 34+ 는 보낸 쪽 신원을 함께 보내는 방송으로 (규격) */
+    /**
+     * API 34+ 는 보낸 쪽 신원을 함께 보내는 방송으로 (규격).
+     * 막 설치하고 한 번도 열지 않은(또는 강제 종료된) 배포자는 '중지됨' 상태라 이 플래그 없이는 방송을 받지 못한다 —
+     * 설정의 'ntfy 설치하기' 로 설치하고 바로 돌아와 켜면 이 경우다.
+     */
     private fun send(context: Context, intent: Intent) {
+        intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
         if (Build.VERSION.SDK_INT >= 34) {
             val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true)
             context.sendBroadcast(intent, null, options.toBundle())
