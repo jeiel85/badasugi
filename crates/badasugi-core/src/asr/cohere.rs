@@ -204,6 +204,11 @@ impl Transcriber for CohereTranscriber {
             }
             (self.api.result_free)(r);
         }
+        // 받아 적는 도중에는 끊을 수 없다(CrispASR 에 중단 API 가 없음) — 그 사이 멈추라고 했으면 결과를 버리고
+        // whisper 와 같이 오류로 돌려준다 (다시 받아 적기는 그 문장을 끝난 것으로 치지 않고 나중에 이어서 한다)
+        if req.abort.is_some_and(|a| a()) {
+            bail!("다시 받아 적기를 멈췄습니다");
+        }
         Ok(out)
     }
 }
