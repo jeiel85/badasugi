@@ -4,6 +4,7 @@ import android.app.BroadcastOptions
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import java.util.UUID
@@ -61,6 +62,29 @@ object UnifiedPush {
 
     /** 고를 배포자 — ntfy 가 있으면 ntfy, 아니면 처음 찾은 것 */
     fun pick(context: Context): String? = distributors(context).let { list -> list.firstOrNull { it == NTFY_PACKAGE } ?: list.firstOrNull() }
+
+    /**
+     * 설치하고 한 번도 열지 않은(또는 강제 종료된) 앱 — 등록 방송으로 깨어나도 Android 가 뒤에서 듣기 서비스를 띄우지
+     * 못하게 해, 사용자가 한 번 열기 전에는 알림을 받지 못한다 (ntfy 는 그때 중계 서버가 507 을 준다).
+     * 등록 방송을 보내면 이 표시가 지워지므로 보내기 전에 본다.
+     */
+    fun neverOpened(context: Context, pkg: String): Boolean = runCatching {
+        val pm = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getApplicationInfo(pkg, 0)
+        }
+        info.flags and ApplicationInfo.FLAG_STOPPED != 0
+    }.getOrDefault(false)
+
+    /** 배포자 앱을 연다 — 못 열면 false */
+    fun open(context: Context, pkg: String): Boolean {
+        val i = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
 
     fun label(context: Context, pkg: String): String = runCatching {
         val pm = context.packageManager

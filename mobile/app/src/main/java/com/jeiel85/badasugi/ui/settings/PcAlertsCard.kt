@@ -60,6 +60,8 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
     val promotedOff = remember(resumed) { promotedNotificationsOff(context) }
     var message by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
+    // 한 번도 열지 않은 배포자 — 열어야 알림을 받는다 ([UnifiedPush.neverOpened])
+    var openFirst by remember { mutableStateOf<String?>(null) }
 
     val enable = {
         val d = UnifiedPush.pick(context)
@@ -69,6 +71,7 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
             state.enabled = true
             state.lastError = null
             message = null
+            openFirst = d.takeIf { UnifiedPush.neverOpened(context, it) }
             UnifiedPush.register(context, d)
         }
     }
@@ -105,6 +108,16 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
                     if (registered < links.size) " — 꺼져 있는 PC 는 켜지면 등록해요 (PC 가 v0.8 이상이어야 해요)" else ""
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = if (snap.error != null) bd.rec else bd.muted)
+            openFirst?.let { pkg ->
+                Gap(4.dp)
+                Text(
+                    "${UnifiedPush.label(context, pkg)} 앱을 한 번 열어 주세요 — 막 설치한 채로는 알림을 기다리지 못해요",
+                    style = MaterialTheme.typography.bodySmall, color = bd.accent,
+                )
+                QuietButton("${UnifiedPush.label(context, pkg)} 열기", {
+                    if (UnifiedPush.open(context, pkg)) openFirst = null
+                })
+            }
             Gap(6.dp)
             Column {
                 if (snap.error != null || snap.endpoint == null) {

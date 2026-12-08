@@ -251,8 +251,19 @@ pub fn send(sub: &PushSub, notice: &Notice, ttl: Duration) -> Sent {
     match r {
         Ok(resp) if resp.status().is_success() => Sent::Ok,
         Ok(resp) if matches!(resp.status().as_u16(), 404 | 410) => Sent::Gone,
-        Ok(resp) => Sent::Failed(format!("중계 서버가 {} 을 돌려줬어요", resp.status().as_u16())),
+        Ok(resp) => Sent::Failed(refused(resp.status().as_u16())),
         Err(e) => Sent::Failed(if e.is_timeout() { "중계 서버가 답하지 않아요".into() } else { e.to_string() }),
+    }
+}
+
+/// 중계 서버가 받지 않은 까닭 — 시험 알림의 결과로 휴대폰에 그대로 보인다
+fn refused(status: u16) -> String {
+    match status {
+        // ntfy 는 듣고 있는 구독자가 없는 UnifiedPush 주소로는 받지 않는다 (50701). 막 설치하고 한 번도 열지 않은 ntfy 는
+        // Android 가 뒤에서 듣기 서비스를 띄우지 못하게 해 이렇게 된다 — 한 번 열면 그 뒤로는 스스로 듣는다
+        507 => "휴대폰의 ntfy 가 알림을 기다리고 있지 않아요 — 휴대폰에서 ntfy 앱을 한 번 열어 주세요".into(),
+        429 => "중계 서버가 잠시 너무 많이 보냈다고 해요 — 조금 뒤에 다시 해 주세요".into(),
+        s => format!("중계 서버가 {s} 을 돌려줬어요"),
     }
 }
 
@@ -330,6 +341,13 @@ mod tests {
         assert_eq!(a.len(), 21 + 65 + 5 + 1 + 16);
         assert_ne!(a, b, "salt · 임시 키는 보낼 때마다 달라야 한다");
         assert!(seal(&s, &vec![b'x'; MAX_PLAINTEXT + 1]).is_err());
+    }
+
+    #[test]
+    fn a_relay_refusal_says_what_to_do() {
+        assert!(refused(507).contains("ntfy 앱을 한 번 열어"));
+        assert!(refused(429).contains("조금 뒤에"));
+        assert_eq!(refused(500), "중계 서버가 500 을 돌려줬어요");
     }
 
     /// 실제 ntfy.sh 로 보내고 구독으로 되받아, 중계 서버가 암호문을 바이트 그대로 전하는지 본다 (네트워크 — 손으로만:

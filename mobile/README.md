@@ -84,6 +84,7 @@ src/main/cpp/           whisper_jni.cpp(JNI 다리) · CMakeLists.txt(whisper.cp
 ## PC 알림 (v0.8.0 — docs/LINK.md › 알림)
 
 - **PC → 휴대폰**: 설정 › PC 알림 › **PC 알림 받기**를 켜면 ntfy 앱(UnifiedPush 배포자)에서 엔드포인트를 받아, 연결한 PC 마다 `POST /api/v1/push` 로 엔드포인트 · 공개키(p256dh) · 인증 비밀(auth)을 맡긴다. PC 가 RFC 8291 로 암호화해 보내므로 ntfy 는 내용을 못 본다. 키 쌍은 소프트웨어로 만들어 개인키 · 인증 비밀을 Keystore 키로 감싸 둔다(prefs `push`). 엔드포인트를 받을 때 · 앱을 켤 때 · PC 를 연결할 때 다시 맡긴다.
+  - **막 설치한 ntfy**: 한 번도 열지 않은 앱은 '중지됨' 상태라 등록 방송에 `FLAG_INCLUDE_STOPPED_PACKAGES` 를 단다(없으면 방송이 닿지 않는다). 그래도 Android 가 뒤에서 ntfy 의 듣기 서비스를 띄우지 못하게 해(`Background started FGS: Disallowed`) 사용자가 ntfy 를 한 번 열기 전에는 알림이 오지 않는다 — 이때 ntfy.sh 는 507 을 준다. 그래서 켤 때 배포자가 한 번도 열리지 않았으면 'ntfy 열기' 를 보여 주고, PC 도 시험 알림의 507 을 같은 안내로 돌려준다.
 - **PC 녹음 중**: `rec_started` 를 받으면 경과 시간이 도는 상시 알림, `rec_stopped` 로 같은 자리를 바꾼다. 끝 알림이 오지 않아도 8시간 뒤 사라진다.
 - **휴대폰 → PC**: 녹음을 시작 · 마치면 연결한 PC 마다 `POST /api/v1/events` (설정 › PC 알림 › **휴대폰 녹음을 PC 에 알리기**, 기본 켬). 닿지 않는 PC 는 건너뛴다.
 - **녹음 중 알림(Live Update)**: Android 16 이면 휴대폰 녹음 · PC 녹음 알림에 승격 요청(`EXTRA_REQUEST_PROMOTED_ONGOING`)을 달아 상태 표시줄 칩 · Now Bar(갤럭시)에 녹음 시간이 보인다(`POST_PROMOTED_NOTIFICATIONS`). 사용자가 실시간 알림을 꺼 두었으면 설정에 켜는 단추가 보인다.
