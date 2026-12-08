@@ -1,5 +1,7 @@
 package com.jeiel85.badasugi
 
+import com.jeiel85.badasugi.data.Recording
+import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcJson
 import com.jeiel85.badasugi.link.PcSync
 import com.jeiel85.badasugi.link.PcTemplate
@@ -8,6 +10,7 @@ import com.jeiel85.badasugi.ui.aiTitle
 import com.jeiel85.badasugi.ui.parseSummary
 import com.jeiel85.badasugi.ui.send.initialKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -45,6 +48,28 @@ class FeedbackTest {
         // PC 제목은 보낸 파일 이름("∶")으로 시작한다 — 휴대폰 제목의 ":" 로 되돌린다
         assertEquals("12월 8일 오후 3:00 녹음 - 목장 모임", PcSync.titleFromPc("12월 8일 오후 3:00 녹음", "12월 8일 오후 3∶00 녹음 - 목장 모임"))
         assertEquals("목장 모임", aiTitle("12월 8일 오후 3∶00 녹음 - 목장 모임"))
+    }
+
+    /** PC 에서 기록을 지우면 'PC 로 보냈어요' 에 멈추지 않고, 실패로 바뀌어 다시 보낼 수 있다 */
+    @Test
+    fun aRecordingDeletedOnThePcCanBeSentAgain() {
+        val sent = Recording(
+            id = "r1", title = "12월 8일 오후 3:00 녹음", createdAt = 1L, durationMs = 60_000,
+            state = RecordingState.SENT_TO_PC, progress = 40, uploadId = "20261208-150000-abcdef", pcSessionId = "s1",
+            pcId = "pc1", template = "meeting", templateName = "일반 회의",
+        )
+        val g = PcSync.gone(sent, PcSync.GONE_SESSION)
+        assertEquals(RecordingState.FAILED, g.state)
+        assertFalse("실패한 녹음은 바쁘지 않아 보내기 버튼이 보인다", g.busy)
+        assertNull(g.uploadId)
+        assertNull(g.pcSessionId)
+        assertEquals(0, g.progress)
+        assertEquals(PcSync.GONE_SESSION, g.message)
+        // 다시 보낼 때 먼저 고를 PC · 녹음 종류는 그대로 둔다
+        assertEquals("pc1", g.pcId)
+        assertEquals("meeting", g.template)
+        // 저장했다 읽어도 같다
+        assertEquals(g, Recording.fromJson(g.toJson()))
     }
 
     @Test

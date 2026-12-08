@@ -58,7 +58,8 @@ class PcSync(private val c: AppContainer) {
         for (r in waiting) {
             val job = jobs[r.uploadId]
             if (job == null) {
-                pending++
+                // PC 는 받은 녹음을 응답하기 전에 목록에 올린다 — 목록에 없으면 PC 에서 치운 것이다
+                c.recordings.update(r.id) { gone(it, GONE_UPLOAD) }
                 continue
             }
             when (job.state) {
@@ -75,6 +76,15 @@ class PcSync(private val c: AppContainer) {
                         c.recordings.update(r.id) {
                             it.copy(state = RecordingState.DONE, progress = 100, pcSessionId = sid, message = null,
                                 title = titleFromPc(it.title, s.title))
+                        }
+                    } catch (e: PcException) {
+                        if (e.status == 404) {
+                            // 휴대폰이 가져가기 전에 PC 에서 기록을 지웠다 — 기다리지 않고 다시 보낼 수 있게
+                            Log.i(TAG, "PC 에서 지운 기록: $sid")
+                            c.recordings.update(r.id) { gone(it, GONE_SESSION) }
+                        } else {
+                            Log.w(TAG, "PC 기록을 가져오지 못함: $sid (${e.status})", e)
+                            pending++
                         }
                     } catch (e: IOException) {
                         Log.w(TAG, "PC 기록을 가져오지 못함: $sid", e)
@@ -103,6 +113,16 @@ class PcSync(private val c: AppContainer) {
 
     companion object {
         private const val TAG = "badasugi-sync"
+        const val GONE_SESSION = "PC 에서 이 기록을 지웠어요 — 다시 보내거나 휴대폰에서 받아 적을 수 있어요"
+        const val GONE_UPLOAD = "PC 에 이 녹음이 남아 있지 않아요 — 다시 보내거나 휴대폰에서 받아 적을 수 있어요"
+
+        /**
+         * PC 에서 지워 가져올 수 없는 녹음 — 기다리기를 그만두고(실패) 보낸 번호를 지운다.
+         * 실패한 녹음은 상세 화면에 '휴대폰에서 받아 적기' · 'PC로 보내기' 가 다시 보인다.
+         * 휴대폰의 녹음 파일과 이미 가져온 글은 그대로 둔다
+         */
+        fun gone(r: Recording, message: String): Recording =
+            r.copy(state = RecordingState.FAILED, progress = 0, uploadId = null, pcSessionId = null, message = message)
 
         /**
          * PC 기록의 제목을 휴대폰 녹음 제목으로 — 비었으면 지금 제목 그대로.
