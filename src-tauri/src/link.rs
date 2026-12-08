@@ -2,7 +2,9 @@
 //!
 //! - **켤 때만 듣는다**: 설정 › 일반 › 휴대폰 연결을 켜면 `link_port`(기본 47821)에서 HTTPS 로 듣는다. 끄면 닫는다.
 //! - **TLS + 지문 고정**: 처음 켤 때 이 PC 만의 자체 서명 인증서를 만들어 설정 폴더에 둔다. QR 에 인증서 SHA-256 을
-//!   넣어 휴대폰은 그 인증서만 믿는다 (같은 Wi-Fi 의 다른 기기가 가로채지 못하게).
+//!   넣어 휴대폰은 그 인증서만 믿는다 (같은 망의 다른 기기가 가로채지 못하게).
+//! - **Tailscale 로만 알린다**: QR · 설정 화면에는 이 PC 의 Tailscale 주소만 넣는다. 휴대폰은 집 안이든 밖이든 그 주소
+//!   하나로 붙는다. 듣기는 모든 IPv4 에서 하므로 같은 Wi-Fi 에서도 포트에는 닿지만, 등록 · 토큰 없이는 쓸 수 없다.
 //! - **QR 일회용 코드 → 기기 토큰**: QR 코드는 5분 · 한 번만 쓰고, 새 QR 을 만들면 이전 것은 무효. 5분에 10번 틀리면
 //!   새 QR 을 만들 때까지 잠근다. 등록하면 256bit 토큰을 주고 PC 는 그 SHA-256 만 `link.json` 에 둔다.
 //! - **받은 녹음**: `phone-inbox/<받은 번호>/<원래 이름>` 에 다 받은 뒤에야 옮겨 놓고, 녹음 폴더 지켜보기 워커(watch.rs)가
@@ -367,7 +369,7 @@ pub struct PairPayload {
     pub id: String,
     /// PC 이름
     pub n: String,
-    /// 주소들 (같은 Wi-Fi · Tailscale)
+    /// 주소들 (Tailscale)
     pub h: Vec<String>,
     pub p: u16,
     /// 인증서 SHA-256 (hex)
@@ -386,6 +388,10 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
     if i.running.is_none() {
         return Err(i.problem.clone().unwrap_or_else(|| "휴대폰 연결이 꺼져 있어요".into()));
     }
+    let h: Vec<String> = hosts().iter().map(|h| h.to_string()).collect();
+    if h.is_empty() {
+        return Err(NO_TAILSCALE.into());
+    }
     let code = random::<16>();
     i.pairing = Some(Pairing { code_sha256: sha256(&code), expires: Instant::now() + CODE_TTL });
     i.fails.clear();
@@ -393,7 +399,7 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
         v: PROTOCOL,
         id: i.book.pc_id.clone(),
         n: pc_name(),
-        h: hosts().iter().map(|h| h.to_string()).collect(),
+        h,
         p: port,
         fp: cert.fingerprint(),
         c: b64url(&code),
@@ -447,7 +453,11 @@ fn pc_name() -> String {
     std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "내 PC".into())
 }
 
-/// 휴대폰이 닿을 수 있는 이 PC 의 IPv4 주소 — 같은 Wi-Fi(사설 대역)를 먼저, 그다음 Tailscale(100.64/10)
+/// Tailscale 주소가 없을 때 — 설정 화면 · 새 QR 이 같은 말을 쓴다
+const NO_TAILSCALE: &str = "이 PC 의 Tailscale 주소를 찾지 못했어요 — Tailscale 을 켜고 로그인해 주세요";
+
+/// 휴대폰에 알릴 이 PC 의 주소 — Tailscale 어댑터의 IPv4(100.64.0.0/10)만.
+/// 같은 Wi-Fi · VMware · WSL 같은 다른 주소는 넣지 않는다 (밖에서 닿지 않는 주소를 차례로 기다리지 않게).
 pub fn hosts() -> Vec<Ipv4Addr> {
     let Ok(ifs) = if_addrs::get_if_addrs() else {
         return Vec::new();
@@ -455,24 +465,19 @@ pub fn hosts() -> Vec<Ipv4Addr> {
     let mut v: Vec<Ipv4Addr> = ifs
         .into_iter()
         .filter_map(|i| match i.ip() {
-            IpAddr::V4(a) if !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() => Some(a),
+            IpAddr::V4(a) if is_tailscale(&i.name, &a) => Some(a),
             _ => None,
         })
         .collect();
-    v.sort_by_key(|a| (host_rank(a), a.octets()));
+    v.sort_by_key(|a| a.octets());
     v.dedup();
     v
 }
 
-fn host_rank(a: &Ipv4Addr) -> u8 {
-    let o = a.octets();
-    match o {
-        [192, 168, ..] => 0,
-        [10, ..] => 1,
-        [172, b, ..] if (16..32).contains(&b) => 1,
-        [100, b, ..] if (64..128).contains(&b) => 2,
-        _ => 3,
-    }
+/// Tailscale 어댑터(이름에 "tailscale")의 100.64.0.0/10 주소인가 — 같은 대역을 쓰는 통신사 CGNAT 주소는 빼려고 이름도 본다
+fn is_tailscale(adapter: &str, a: &Ipv4Addr) -> bool {
+    let [first, second, ..] = a.octets();
+    first == 100 && (64..128).contains(&second) && adapter.to_lowercase().contains("tailscale")
 }
 
 // ───────────────────────── 요청 처리 ─────────────────────────
@@ -906,10 +911,19 @@ mod tests {
     }
 
     #[test]
-    fn lan_addresses_come_before_tailscale() {
-        let mut v = vec![Ipv4Addr::new(100, 101, 1, 2), Ipv4Addr::new(192, 168, 0, 10), Ipv4Addr::new(10, 0, 0, 5)];
-        v.sort_by_key(|a| (host_rank(a), a.octets()));
-        assert_eq!(v, vec![Ipv4Addr::new(192, 168, 0, 10), Ipv4Addr::new(10, 0, 0, 5), Ipv4Addr::new(100, 101, 1, 2)]);
+    fn only_tailscale_addresses_are_announced() {
+        assert!(is_tailscale("Tailscale", &Ipv4Addr::new(100, 123, 134, 41)));
+        assert!(is_tailscale("tailscale0", &Ipv4Addr::new(100, 64, 0, 1)));
+        assert!(is_tailscale("Tailscale", &Ipv4Addr::new(100, 127, 255, 254)));
+        // 같은 Wi-Fi · 가상 어댑터
+        assert!(!is_tailscale("Wi-Fi", &Ipv4Addr::new(192, 168, 45, 101)));
+        assert!(!is_tailscale("VMware Network Adapter VMnet8", &Ipv4Addr::new(192, 168, 79, 1)));
+        assert!(!is_tailscale("vEthernet (WSL (Hyper-V firewall))", &Ipv4Addr::new(172, 24, 240, 1)));
+        // 같은 대역이라도 Tailscale 어댑터가 아니면 (통신사 CGNAT)
+        assert!(!is_tailscale("Wi-Fi", &Ipv4Addr::new(100, 101, 1, 2)));
+        // Tailscale 어댑터라도 대역 밖이면
+        assert!(!is_tailscale("Tailscale", &Ipv4Addr::new(100, 128, 0, 1)));
+        assert!(!is_tailscale("Tailscale", &Ipv4Addr::new(100, 63, 255, 255)));
     }
 
     #[test]
@@ -918,7 +932,7 @@ mod tests {
             v: 1,
             id: "abc".into(),
             n: "내 PC".into(),
-            h: vec!["192.168.0.10".into()],
+            h: vec!["100.101.2.3".into()],
             p: 47821,
             fp: "00".into(),
             c: "code".into(),
