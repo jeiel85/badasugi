@@ -67,7 +67,6 @@ internal fun initialKind(list: List<PcTemplate>, last: String?, pcDefault: Strin
 fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
     val links by c.pc.links.collectAsState()
     val settings by c.settings.flow.collectAsState()
-    val routes by c.pc.routes.collectAsState()
     var pcId by rememberSaveable { mutableStateOf(c.pc.pcFor(settings.lastTemplate)?.pcId) }
     var pcTouched by rememberSaveable { mutableStateOf(false) }
     var summarize by rememberSaveable { mutableStateOf(settings.pcSummarize) }
@@ -152,8 +151,8 @@ fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
                                     selected = kind == t.id,
                                     onClick = {
                                         kind = t.id; kindTouched = true
-                                        // 이 종류에 정해 둔 PC 로 (PC 를 직접 골랐으면 그대로)
-                                        if (!pcTouched) routes[t.id]?.takeIf { r -> links.any { it.pcId == r } }?.let { pcId = it }
+                                        // 이 종류에 정해 둔 PC, 없으면 기본 PC 로 (PC 를 직접 골랐으면 그대로)
+                                        if (!pcTouched) c.pc.pcFor(t.id)?.let { pcId = it.pcId }
                                     },
                                     label = { Text(t.name) },
                                     colors = FilterChipDefaults.filterChipColors(
