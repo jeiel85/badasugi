@@ -4,8 +4,11 @@
 
 1. **휴대폰에서 받아 적기** — 휴대폰 안의 whisper.cpp(인터넷 없이) 또는 Groq · OpenAI API.
 2. **PC 로 보내기** — 같은 Wi-Fi(또는 Tailscale)의 PC 받아쓰기로 녹음을 보내고, PC 가 받아 적은 글 · 요약 · 요약이 붙인 제목을 휴대폰에서 본다.
-   - PC 를 여러 대 연결할 수 있다(`link/PcStore` — 목록 + 먼저 보낼 PC). 녹음마다 보낸 PC 를 적어 두고(`Recording.pcId`) 그 PC 에 결과를 묻는다.
-   - 보낼 때 고르는 **녹음 종류**는 그 PC 의 요약 틀이다(`GET /api/v1/templates`, 예전 PC 는 고르기를 숨긴다). 마지막에 고른 PC · 종류를 다음에 먼저 고른다.
+   - PC 를 여러 대 연결할 수 있다(`link/PcStore` — 목록 · 기본 PC · 종류별로 보낼 PC). 녹음마다 보낸 PC 를 적어 두고(`Recording.pcId`) 그 PC 에 결과를 묻는다.
+   - 보낼 때 고르는 **녹음 종류**는 그 PC 의 요약 틀이다(`GET /api/v1/templates`, 예전 PC 는 고르기를 숨긴다). 마지막에 고른 종류를 다음에 먼저 고른다.
+   - **종류별로 보낼 PC** (PC 탭, PC 가 두 대 이상일 때): 종류 id → PC 번호(`PcStore.routes`, 계산은 `link/KindRoutes`). 정하지 않은 종류는 기본 PC 로. 종류 목록은 연결한 PC 들의 요약 틀을 합친 것이고, PC 에 닿지 않아도 보이도록 PC 마다 받아 온 목록을 적어 둔다. 내 틀은 그 틀이 있는 PC 로만 고를 수 있다.
+   - "녹음이 끝나면 PC 로 보내요"이면 녹음 화면에서 종류를 고르고, 끝나면 그 종류에 정해 둔 PC 로 보낸다. 보내기 창에서도 종류를 고르면 그 PC 로 바뀐다(PC 를 직접 고르면 그대로).
+   - **PC 별명**은 휴대폰에만 둔다(`PcLink.alias`, PC 로 보내지 않음). 비우면 PC 이름으로 돌아가고, 다시 연결해도 남는다.
 
 디자인은 저장소 루트의 [`DESIGN.md`](../DESIGN.md)(차분한 미니멀)를 따른다.
 
@@ -15,10 +18,10 @@ JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필�
 
 ```powershell
 .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
-.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.6.0
+.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.7.0
 ```
 
-- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.6.0`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
+- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.7.0`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
 - whisper.cpp 소스는 빌드할 때 `downloadWhisper` 작업이 고정 태그(v1.7.6)를 받아 **SHA-256 을 확인**한 뒤 `mobile/.cache/whisper/` 에 풀어 둔다 (한 번만 받는다).
 - 디버그 빌드도 whisper 네이티브 코드는 `-O3` 로 만든다 (`-O0` 이면 받아 적기가 수십 배 느리다).
 - ABI: `arm64-v8a`(휴대폰) · `x86_64`(에뮬레이터).

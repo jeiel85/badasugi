@@ -36,7 +36,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeiel85.badasugi.AppContainer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.clip
+import com.jeiel85.badasugi.data.AfterRecord
 import com.jeiel85.badasugi.data.Recording
+import com.jeiel85.badasugi.link.KindRoutes
+import com.jeiel85.badasugi.link.PcTemplate
 import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.record.RecorderState
 import com.jeiel85.badasugi.ui.BdCard
@@ -66,6 +76,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val recorderError = c.recorder.error
     val ask = c.askAfterRecord
     val pcLinks = c.pc.links
+    val settings = c.settings.flow
+    val kinds = c.pc.kinds
+    val routes = c.pc.routes
+    val defaultPc = c.pc.defaultId
+
+    fun chooseKind(id: String, name: String) = c.chooseKind(id, name)
+    fun refreshKinds() = viewModelScope.launch { c.refreshKinds() }
 
     fun start(context: Context) = c.recorder.start(context)
     fun stop(context: Context) = c.recorder.stop(context)
@@ -89,6 +106,22 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
     val links by vm.pcLinks.collectAsState()
     val error by vm.recorderError.collectAsState()
     var sendId by rememberSaveable { mutableStateOf<String?>(null) }
+    val settings by vm.settings.collectAsState()
+    val kinds by vm.kinds.collectAsState()
+    val routes by vm.routes.collectAsState()
+    val defaultPc by vm.defaultPc.collectAsState()
+    // PC 로 저절로 보내면 녹음 화면에서 종류를 고른다 — 그 종류에 정해 둔 PC 로 간다
+    val autoPc = settings.afterRecord == AfterRecord.PC && links.isNotEmpty()
+    LaunchedEffect(autoPc, links.map { it.pcId }) { if (autoPc) vm.refreshKinds() }
+    val autoSend = if (!autoPc) null else AutoSend(
+        kinds = kinds,
+        kindId = settings.lastTemplate,
+        kindName = settings.lastTemplateName,
+        pcLabel = KindRoutes.pcFor(
+            settings.lastTemplate, routes, links.map { it.pcId },
+            (links.firstOrNull { it.pcId == defaultPc } ?: links.first()).pcId,
+        ).let { id -> links.firstOrNull { it.pcId == id }?.label },
+    )
 
     val permissions = remember {
         buildList {
@@ -126,7 +159,7 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { RecorderCard(rec, ::onRecordClick) }
+            item { RecorderCard(rec, ::onRecordClick, autoSend, vm::chooseKind) }
             if (list.isEmpty()) {
                 item {
                     Gap(6.dp)
@@ -183,8 +216,14 @@ fun HomeScreen(c: AppContainer, onOpen: (String) -> Unit) {
     }
 }
 
+/** PC 로 저절로 보낼 때 녹음 화면에 보이는 것: 고를 종류들 · 고른 종류 · 보낼 PC */
+internal data class AutoSend(val kinds: List<PcTemplate>, val kindId: String?, val kindName: String?, val pcLabel: String?)
+
 @Composable
-internal fun RecorderCard(rec: RecorderState, onClick: () -> Unit) {
+internal fun RecorderCard(
+    rec: RecorderState, onClick: () -> Unit,
+    auto: AutoSend? = null, onKind: (id: String, name: String) -> Unit = { _, _ -> },
+) {
     val recording = rec is RecorderState.Recording
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(recording) {
@@ -208,6 +247,10 @@ internal fun RecorderCard(rec: RecorderState, onClick: () -> Unit) {
                 if (recording) "녹음 중이에요 — 화면을 꺼도 이어서 녹음해요" else "눌러서 녹음해요",
                 style = MaterialTheme.typography.bodySmall, color = bd.muted,
             )
+            auto?.let { a ->
+                Gap(14.dp)
+                AutoSendLine(a, onKind)
+            }
         }
     }
 }
@@ -238,6 +281,36 @@ internal fun RecordingRow(r: Recording, onClick: () -> Unit) {
         r.message?.let {
             Gap(6.dp)
             Text(it, style = MaterialTheme.typography.bodySmall, color = if (r.state == RecordingState.FAILED) bd.rec else bd.text2)
+        }
+    }
+}
+
+/** 녹음 종류 고르기 + 끝나면 보낼 PC — 녹음 중에도 바꿀 수 있다(끝날 때 고른 종류로 보낸다) */
+@Composable
+private fun AutoSendLine(a: AutoSend, onKind: (String, String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = a.kinds.firstOrNull { it.id == a.kindId }?.name ?: a.kindName
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (a.kinds.isNotEmpty()) {
+            Box {
+                Text(
+                    "녹음 종류 · ${current ?: "PC 의 기본 종류"} ▾",
+                    style = MaterialTheme.typography.bodyMedium, color = bd.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(bd.elev)) {
+                    a.kinds.forEach { k ->
+                        DropdownMenuItem(
+                            text = { Text(k.name, color = if (k.id == a.kindId) bd.accent else bd.text) },
+                            onClick = { open = false; onKind(k.id, k.name) },
+                        )
+                    }
+                }
+            }
+        }
+        a.pcLabel?.let {
+            Text("끝나면 $it 로 보내요", style = MaterialTheme.typography.bodySmall, color = bd.muted)
         }
     }
 }

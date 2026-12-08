@@ -42,6 +42,7 @@ import com.jeiel85.badasugi.ui.PrimaryButton
 import com.jeiel85.badasugi.ui.ProgressLine
 import com.jeiel85.badasugi.ui.SectionLabel
 import com.jeiel85.badasugi.ui.theme.bd
+import org.json.JSONException
 import java.io.IOException
 
 /** 고른 PC 의 녹음 종류 목록을 불러온 결과 */
@@ -58,14 +59,16 @@ internal fun initialKind(list: List<PcTemplate>, last: String?, pcDefault: Strin
 
 /**
  * PC 로 보내기 — 어느 PC 로(여러 대면), 요약도 할지, 어떤 녹음인지(회의 · 대화 · 교회 소그룹 …).
- * 녹음 종류는 그 PC 의 요약 틀이다. 고른 것은 다음에 먼저 고른다
+ * 녹음 종류는 그 PC 의 요약 틀이다. 고른 종류는 다음에 먼저 고른다.
+ * PC 는 종류에 정해 둔 PC 를 먼저 고르고, 종류를 바꾸면 따라 바꾼다 (PC 를 직접 골랐으면 그대로)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
     val links by c.pc.links.collectAsState()
     val settings by c.settings.flow.collectAsState()
-    var pcId by rememberSaveable { mutableStateOf(c.pc.preferred()?.pcId) }
+    var pcId by rememberSaveable { mutableStateOf(c.pc.pcFor(settings.lastTemplate)?.pcId) }
+    var pcTouched by rememberSaveable { mutableStateOf(false) }
     var summarize by rememberSaveable { mutableStateOf(settings.pcSummarize) }
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var kindTouched by rememberSaveable { mutableStateOf(false) }
@@ -76,9 +79,11 @@ fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
         value = Kinds.Loading
         val l = link ?: return@produceState
         value = try {
-            Kinds.Loaded(c.clientFor(l).templates())
+            Kinds.Loaded(c.clientFor(l).templates().also { c.pc.rememberKinds(l.pcId, it?.list) })
         } catch (e: IOException) {
             Kinds.Failed(e.message ?: "PC 에 닿지 않아요")
+        } catch (e: JSONException) {
+            Kinds.Failed("PC 의 녹음 종류를 읽지 못했어요")
         }
     }
     val list = (kinds as? Kinds.Loaded)?.t?.list.orEmpty()
@@ -101,10 +106,10 @@ fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
                 SectionLabel("보낼 PC")
                 links.forEach { l ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { pcId = l.pcId }.padding(vertical = 2.dp),
+                        Modifier.fillMaxWidth().clickable { pcId = l.pcId; pcTouched = true }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = l.pcId == link?.pcId, onClick = { pcId = l.pcId },
+                        RadioButton(selected = l.pcId == link?.pcId, onClick = { pcId = l.pcId; pcTouched = true },
                             colors = RadioButtonDefaults.colors(selectedColor = bd.accent, unselectedColor = bd.muted))
                         Text(l.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     }
@@ -144,7 +149,11 @@ fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
                             k.t.list.forEach { t ->
                                 FilterChip(
                                     selected = kind == t.id,
-                                    onClick = { kind = t.id; kindTouched = true },
+                                    onClick = {
+                                        kind = t.id; kindTouched = true
+                                        // 이 종류에 정해 둔 PC, 없으면 기본 PC 로 (PC 를 직접 골랐으면 그대로)
+                                        if (!pcTouched) c.pc.pcFor(t.id)?.let { pcId = it.pcId }
+                                    },
                                     label = { Text(t.name) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = bd.surface, labelColor = bd.text2,
