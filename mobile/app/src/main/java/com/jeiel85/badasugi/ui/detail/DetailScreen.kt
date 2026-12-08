@@ -79,8 +79,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import com.jeiel85.badasugi.ui.BdIcon
 import androidx.compose.foundation.background
@@ -328,9 +339,8 @@ internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean, active: Boolean = 
         }
         Row {
             Text(fmtClock(l.startMs), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = if (active) bd.accent else bd.muted, modifier = Modifier.width(52.dp).padding(top = 4.dp))
-            // 줄을 누르면 그 시각부터 듣는다 — 글을 고르려면 길게 눌러요
-            if (onClick != null) Text(l.text, style = MaterialTheme.typography.bodyLarge, color = bd.text, modifier = Modifier.weight(1f))
-            else SelectionContainer(Modifier.weight(1f)) { Text(l.text, style = MaterialTheme.typography.bodyLarge, color = bd.text) }
+            // 줄을 누르면 그 시각부터 듣는다 — 글은 길게 눌러 골라 복사할 수 있다
+            SelectionContainer(Modifier.weight(1f)) { Text(l.text, style = MaterialTheme.typography.bodyLarge, color = bd.text) }
         }
     }
     HorizontalDivider(color = bd.line)
@@ -423,6 +433,8 @@ internal fun PlayerBar(p: PlayerState, marks: List<Long>, fallbackDur: Long) {
                 marks = if (dur > 0) marks.map { it.toFloat() / dur } else emptyList(),
                 enabled = p.available,
                 onSeek = { f -> p.seek((f * dur).toLong()) },
+                step = if (dur > 0) (10_000f / dur).coerceAtMost(1f) else 0.1f,
+                position = "${fmtClock(p.pos)} / ${fmtClock(dur)}",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -470,15 +482,36 @@ private fun TextAction(text: String, label: String, enabled: Boolean, onClick: (
     }
 }
 
-/** 눌러 옮기고 끌어 찾는 막대 — 중요 표시 자리에 눈금 */
+/**
+ * 눌러 옮기고 끌어 찾는 막대 — 중요 표시 자리에 눈금.
+ * TalkBack 은 진행 정도와 '위치 옮기기'(setProgress)로, 키보드는 ← → 로 [step] 만큼 옮긴다
+ */
 @Composable
-private fun SeekBar(fraction: Float, marks: List<Float>, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+private fun SeekBar(
+    fraction: Float, marks: List<Float>, enabled: Boolean, onSeek: (Float) -> Unit,
+    step: Float, position: String, modifier: Modifier = Modifier,
+) {
     val track = bd.lineStrong
     val fill = bd.accent
     val mark = bd.warn
+    val now = fraction.coerceIn(0f, 1f)
     Canvas(
         modifier.height(28.dp)
-            .semantics { contentDescription = "재생 위치" }
+            .semantics {
+                contentDescription = "재생 위치"
+                stateDescription = position
+                progressBarRangeInfo = ProgressBarRangeInfo(now, 0f..1f)
+                if (enabled) setProgress { v -> onSeek(v.coerceIn(0f, 1f)); true } else disabled()
+            }
+            .onKeyEvent { e ->
+                if (!enabled || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (e.key) {
+                    Key.DirectionLeft -> { onSeek((now - step).coerceIn(0f, 1f)); true }
+                    Key.DirectionRight -> { onSeek((now + step).coerceIn(0f, 1f)); true }
+                    else -> false
+                }
+            }
+            .focusable(enabled)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { o -> onSeek((o.x / size.width).coerceIn(0f, 1f)) }
