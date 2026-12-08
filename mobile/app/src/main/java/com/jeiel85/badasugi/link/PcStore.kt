@@ -19,15 +19,25 @@ data class PcLink(
     val deviceId: String,
     val version: String,
     val lastHost: String?,
+    /** 이 휴대폰에서 붙인 별명 (PC 에는 보내지 않는다). null = PC 이름 그대로 */
+    val alias: String? = null,
 ) {
-    val label: String get() = pcName.ifEmpty { "내 PC" }
+    val label: String get() = alias ?: pcName.ifEmpty { "내 PC" }
 }
 
+/** 별명은 이 글자까지 */
+const val MAX_ALIAS = 30
+
+/** 입력한 별명 다듬기 — 비우거나 PC 이름과 같으면 별명 없음 */
+fun cleanAlias(raw: String, pcName: String): String? =
+    raw.trim().replace(Regex("\\s+"), " ").take(MAX_ALIAS).takeIf { it.isNotEmpty() && it != pcName }
+
 /**
- * 연결한 PC 들 (여러 대 — 집 PC · 회사 PC). 녹음을 보낼 때 어느 PC 로 보낼지 고르고,
- * 마지막으로 보낸 PC 를 [defaultId] 로 기억해 다음에 먼저 고른다.
+ * 연결한 PC 들 (여러 대 — 집 PC · 회사 PC)과, 녹음 종류마다 보낼 PC([routes]).
+ * 종류를 정해 두지 않은 녹음은 [defaultId](기본 PC)로 보낸다.
  *
- * 저장: prefs "pc" 의 `links` (JSON 배열, 토큰은 Keystore 로 감싼 값) · `default`.
+ * 저장: prefs "pc" 의 `links` (JSON 배열, 토큰은 Keystore 로 감싼 값) · `default` ·
+ * `routes` (JSON {종류 id: PC 번호}) · `kinds` (JSON {PC 번호: [{id,name,desc}]} — PC 에 닿지 않아도 종류를 보이려고).
  * v0.5 의 한 대짜리 저장(키마다 따로)은 처음 읽을 때 옮긴다.
  */
 class PcStore(context: Context) {
@@ -37,13 +47,81 @@ class PcStore(context: Context) {
     val links: StateFlow<List<PcLink>> = _links.asStateFlow()
     private val _defaultId = MutableStateFlow(prefs.getString(KEY_DEFAULT, null))
 
-    /** 보낼 때 먼저 고를 PC 번호 (없어졌으면 첫 PC) */
+    /** 종류를 정해 두지 않은 녹음을 보낼 PC 번호 (없어졌으면 첫 PC) */
     val defaultId: StateFlow<String?> = _defaultId.asStateFlow()
+
+    private val _routes = MutableStateFlow(readRoutes())
+    /** 녹음 종류 id → 보낼 PC 번호 */
+    val routes: StateFlow<Map<String, String>> = _routes.asStateFlow()
+
+    private val _kindsByPc = MutableStateFlow(readKinds())
+    /** PC 번호 → 그 PC 의 녹음 종류 (받아 온 적 없는 PC 는 없음) */
+    val kindsByPc: StateFlow<Map<String, List<PcTemplate>>> = _kindsByPc.asStateFlow()
+    private val _kinds = MutableStateFlow(mergedKinds())
+    /** 연결한 PC 들의 녹음 종류를 합친 것 (마지막으로 PC 에서 받아 온 것) */
+    val kinds: StateFlow<List<PcTemplate>> = _kinds.asStateFlow()
 
     fun get(pcId: String?): PcLink? = pcId?.let { id -> _links.value.firstOrNull { it.pcId == id } }
 
-    /** 먼저 고를 PC — 마지막으로 보낸 PC, 없으면 첫 PC */
+    /** 기본 PC — 정해 둔 PC, 없으면 첫 PC */
     fun preferred(): PcLink? = get(_defaultId.value) ?: _links.value.firstOrNull()
+
+    /** 그 녹음 종류를 보낼 PC — 종류에 정해 둔 PC, 없으면 [preferred] */
+    fun pcFor(kind: String?): PcLink? =
+        get(KindRoutes.pcFor(kind, _routes.value, _links.value.map { it.pcId }, preferred()?.pcId))
+
+    /** 종류를 보낼 PC 를 정한다. `pcId` 가 null 이면 기본 PC 로 보낸다 */
+    @Synchronized
+    fun setRoute(kind: String, pcId: String?) {
+        val next = if (pcId == null) _routes.value - kind else _routes.value + (kind to pcId)
+        if (next == _routes.value) return
+        prefs.edit().putString(KEY_ROUTES, JSONObject(next as Map<*, *>).toString()).apply()
+        _routes.value = next
+    }
+
+    /** PC 에서 받아 온 녹음 종류를 적어 둔다 (null = 종류를 고를 수 없는 예전 PC) */
+    @Synchronized
+    fun rememberKinds(pcId: String, list: List<PcTemplate>?) {
+        if (get(pcId) == null) return
+        val cur = _kindsByPc.value
+        val next = if (list.isNullOrEmpty()) cur - pcId else cur + (pcId to list)
+        if (next == cur) return
+        writeKinds(next)
+    }
+
+    private fun mergedKinds(): List<PcTemplate> {
+        val byPc = _kindsByPc.value
+        return KindRoutes.merge(_links.value.mapNotNull { byPc[it.pcId] })
+    }
+
+    private fun writeKinds(next: Map<String, List<PcTemplate>>) {
+        val o = JSONObject()
+        next.forEach { (pc, list) ->
+            o.put(pc, JSONArray().apply {
+                list.forEach { t -> put(JSONObject().put("id", t.id).put("name", t.name).put("desc", t.desc)) }
+            })
+        }
+        prefs.edit().putString(KEY_KINDS, o.toString()).apply()
+        _kindsByPc.value = next
+        _kinds.value = mergedKinds()
+    }
+
+    private fun readRoutes(): Map<String, String> = runCatching {
+        val o = JSONObject(prefs.getString(KEY_ROUTES, null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { o.getString(it) }.filter { it.key.isNotEmpty() && it.value.isNotEmpty() }
+    }.getOrDefault(emptyMap())
+
+    private fun readKinds(): Map<String, List<PcTemplate>> = runCatching {
+        val o = JSONObject(prefs.getString(KEY_KINDS, null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { pc ->
+            val a = o.getJSONArray(pc)
+            (0 until a.length()).mapNotNull { i ->
+                val t = a.optJSONObject(i) ?: return@mapNotNull null
+                val id = t.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                PcTemplate(id, t.optString("name").ifEmpty { id }, t.optString("desc"))
+            }
+        }
+    }.getOrDefault(emptyMap())
 
     private fun read(): List<PcLink> {
         prefs.getString(KEY_LINKS, null)?.let { raw ->
@@ -94,6 +172,7 @@ class PcStore(context: Context) {
             deviceId = o.optString("deviceId"),
             version = o.optString("version"),
             lastHost = o.optString("lastHost").takeIf { it.isNotEmpty() },
+            alias = o.optString("alias").takeIf { it.isNotEmpty() },
         ).takeIf(::usable)
     }
 
@@ -109,6 +188,7 @@ class PcStore(context: Context) {
                 put("deviceId", l.deviceId)
                 put("version", l.version)
                 put("lastHost", l.lastHost ?: "")
+                put("alias", l.alias ?: "")
             })
         }
     }.toString()
@@ -116,14 +196,15 @@ class PcStore(context: Context) {
     private fun write(list: List<PcLink>) {
         prefs.edit().putString(KEY_LINKS, toJson(list)).apply()
         _links.value = list
+        _kinds.value = mergedKinds()
     }
 
-    /** 연결을 더한다 — 같은 PC(번호 · 지문)를 다시 연결하면 그 자리를 바꾼다 */
+    /** 연결을 더한다 — 같은 PC(번호 · 지문)를 다시 연결하면 그 자리를 바꾼다 (붙여 둔 별명은 남긴다) */
     @Synchronized
     fun save(l: PcLink) {
         val cur = _links.value
         val i = cur.indexOfFirst { it.pcId == l.pcId || it.fingerprint == l.fingerprint }
-        write(if (i >= 0) cur.toMutableList().also { it[i] = l } else cur + l)
+        write(if (i >= 0) cur.toMutableList().also { it[i] = l.copy(alias = l.alias ?: cur[i].alias) } else cur + l)
         if (get(_defaultId.value) == null) setDefault(l.pcId)
     }
 
@@ -148,11 +229,26 @@ class PcStore(context: Context) {
         replace(cur.copy(version = version, pcName = pcName))
     }
 
+    /** 별명을 붙인다 — 비우면 PC 이름으로 돌아간다 */
+    @Synchronized
+    fun rename(pcId: String, raw: String) {
+        val cur = get(pcId) ?: return
+        val alias = cleanAlias(raw, cur.pcName)
+        if (cur.alias == alias) return
+        replace(cur.copy(alias = alias))
+    }
+
     private fun replace(l: PcLink) = write(_links.value.map { if (it.pcId == l.pcId) l else it })
 
     @Synchronized
     fun remove(pcId: String) {
         write(_links.value.filterNot { it.pcId == pcId })
+        writeKinds(_kindsByPc.value - pcId)
+        val routes = KindRoutes.withoutPc(_routes.value, pcId)
+        if (routes != _routes.value) {
+            prefs.edit().putString(KEY_ROUTES, JSONObject(routes as Map<*, *>).toString()).apply()
+            _routes.value = routes
+        }
         if (_defaultId.value == pcId) {
             val next = _links.value.firstOrNull()?.pcId
             prefs.edit().putString(KEY_DEFAULT, next).apply()
@@ -163,5 +259,7 @@ class PcStore(context: Context) {
     private companion object {
         const val KEY_LINKS = "links"
         const val KEY_DEFAULT = "default"
+        const val KEY_ROUTES = "routes"
+        const val KEY_KINDS = "kinds"
     }
 }

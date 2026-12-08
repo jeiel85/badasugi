@@ -22,6 +22,9 @@ import com.jeiel85.badasugi.ui.detail.Tabs
 import com.jeiel85.badasugi.ui.home.RecorderCard
 import com.jeiel85.badasugi.ui.home.RecordingRow
 import com.jeiel85.badasugi.ui.pc.PcRow
+import com.jeiel85.badasugi.ui.pc.KindRoutesCard
+import com.jeiel85.badasugi.ui.home.AutoSend
+import com.jeiel85.badasugi.link.PcTemplate
 import com.jeiel85.badasugi.ui.pc.PcStatus
 import com.jeiel85.badasugi.ui.theme.BadasugiTheme
 import com.jeiel85.badasugi.ui.theme.bd
@@ -37,7 +40,7 @@ private fun Screen(dark: Boolean, content: @Composable () -> Unit) = BadasugiThe
 
 @Composable
 private fun HomeSample() {
-    RecorderCard(RecorderState.Idle) {}
+    RecorderCard(RecorderState.Idle, {}, AutoSend(kinds, "small_group", "교회 소그룹", "집 PC"))
     SectionLabel("오늘")
     RecordingRow(Recording("a", "12월 8일 오후 3:00 녹음 - 목장 모임 · 로마서 8장 나눔과 기도 제목", now - 3_600_000, 3_120_000,
         state = RecordingState.DONE, templateName = "교회 소그룹")) {}
@@ -102,18 +105,25 @@ fun TranscriptLight() = Screen(false) {
     }
 }
 
-private fun link(id: String, name: String) = PcLink(id, name, listOf("192.168.0.2"), 47821, "ab".repeat(32), "t", "d", "0.6.0", null)
+private fun link(id: String, name: String, alias: String? = null) =
+    PcLink(id, name, listOf("192.168.0.2"), 47821, "ab".repeat(32), "t", "d", "0.6.0", null, alias)
 
-@Preview(name = "pcs-light", widthDp = 380, heightDp = 420)
+private val kinds = listOf(
+    PcTemplate("meeting", "일반 회의", ""), PcTemplate("conversation", "대화 · 통화", ""), PcTemplate("small_group", "교회 소그룹", ""),
+)
+
+@Preview(name = "pcs-light", widthDp = 380, heightDp = 760)
 @Composable
 fun PcsLight() = Screen(false) {
     SectionLabel("연결한 PC")
     BdCard(Modifier.fillMaxWidth()) {
-        PcRow(link("1", "집 PC"), PcStatus(info = PcInfo("1", "집 PC", "0.6.0", false, null)), isDefault = true, shown = true,
-            onClick = {}, onDefault = null, onUnpair = {})
+        PcRow(link("1", "DESKTOP-5BP128L", alias = "집 PC"), PcStatus(info = PcInfo("1", "DESKTOP-5BP128L", "0.6.0", false, null)), shown = true,
+            onClick = {}, onRename = {}, onUnpair = {})
         androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 10.dp), color = bd.line)
         PcRow(link("2", "회사 PC"), PcStatus(error = "PC 에 닿지 않아요 — PC 가 켜져 있고 같은 Wi-Fi(또는 Tailscale)에 있는지 봐 주세요"),
-            isDefault = false, shown = false, onClick = {}, onDefault = {}, onUnpair = {})
+            shown = false, onClick = {}, onRename = {}, onUnpair = {})
     }
     SecondaryButton("PC 하나 더 연결하기", {})
+    val pcs = listOf(link("1", "DESKTOP-5BP128L", alias = "집 PC"), link("2", "회사 PC"))
+    KindRoutesCard(pcs, kinds, emptyMap(), mapOf("small_group" to "1", "meeting" to "2"), pcs[1], onRoute = { _, _ -> }, onFallback = {})
 }

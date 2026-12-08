@@ -47,7 +47,6 @@ import com.jeiel85.badasugi.link.PcClient
 import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.ui.SummaryView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -82,6 +81,9 @@ data class PcStatus(val info: PcInfo? = null, val error: String? = null, val loa
 class PcViewModel(private val c: AppContainer) : ViewModel() {
     val links = c.pc.links
     val defaultId = c.pc.defaultId
+    val routes = c.pc.routes
+    val kinds = c.pc.kinds
+    val kindsByPc = c.pc.kindsByPc
     val pending = c.pendingPair
     val pairing = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
@@ -158,6 +160,7 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
                 status.update { it + (l.pcId to s) }
             }
         }
+        viewModelScope.launch { c.refreshKinds() }
         loadSessions()
     }
 
@@ -182,11 +185,15 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** 먼저 보낼 PC 를 바꿔도 보고 있는 PC(와 그 회의 기록)는 그대로 둔다 */
+    /** 기본 PC 를 바꿔도 보고 있는 PC(와 그 회의 기록)는 그대로 둔다 */
     fun makeDefault(pcId: String) {
         if (selected.value == null) selected.value = shownPc()?.pcId
         c.pc.setDefault(pcId)
     }
+
+    fun route(kind: String, pcId: String?) = c.pc.setRoute(kind, pcId)
+
+    fun rename(pcId: String, alias: String) = c.pc.rename(pcId, alias)
 
     /** 연결 끊기 — PC 에서도 이 휴대폰을 지운다. PC 에 닿지 않아도 휴대폰 쪽은 끊는다 */
     fun unpair(pcId: String) {
@@ -210,6 +217,9 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     val vm: PcViewModel = viewModel { PcViewModel(c) }
     val links by vm.links.collectAsState()
     val defaultId by vm.defaultId.collectAsState()
+    val routes by vm.routes.collectAsState()
+    val kinds by vm.kinds.collectAsState()
+    val kindsByPc by vm.kindsByPc.collectAsState()
     val pending by vm.pending.collectAsState()
     val pairing by vm.pairing.collectAsState()
     val message by vm.message.collectAsState()
@@ -221,6 +231,7 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     val adding by vm.adding.collectAsState()
     val context = LocalContext.current
     var confirmUnpair by remember { mutableStateOf<PcLink?>(null) }
+    var renaming by remember { mutableStateOf<PcLink?>(null) }
 
     val shown = links.firstOrNull { it.pcId == selectedId } ?: links.firstOrNull { it.pcId == defaultId } ?: links.firstOrNull()
     LaunchedEffect(links.map { it.pcId }) { if (links.isNotEmpty()) vm.refresh() }
@@ -248,10 +259,9 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
                             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = bd.line)
                             PcRow(
                                 l, status[l.pcId] ?: PcStatus(loading = true),
-                                isDefault = links.size > 1 && l.pcId == (defaultId ?: links.first().pcId),
                                 shown = links.size > 1 && l.pcId == shown?.pcId,
                                 onClick = { vm.select(l.pcId) },
-                                onDefault = if (links.size > 1 && l.pcId != defaultId) ({ vm.makeDefault(l.pcId) }) else null,
+                                onRename = { renaming = l },
                                 onUnpair = { confirmUnpair = l },
                             )
                         }
@@ -260,6 +270,14 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
                 if (pending == null) item {
                     if (adding) ConnectCard(onScan = onScan, onPaste = { vm.offer(it) }, onCancel = { vm.adding.value = false })
                     else SecondaryButton("PC 하나 더 연결하기", { vm.adding.value = true })
+                }
+                if (links.size > 1) item {
+                    Gap(6.dp)
+                    KindRoutesCard(
+                        links, kinds, kindsByPc, routes,
+                        fallback = links.firstOrNull { it.pcId == defaultId } ?: links.first(),
+                        onRoute = vm::route, onFallback = vm::makeDefault,
+                    )
                 }
                 item {
                     Gap(6.dp)
@@ -295,6 +313,9 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
             containerColor = bd.elev,
         )
     }
+    renaming?.let { l ->
+        RenameDialog(l, onSave = { vm.rename(l.pcId, it); renaming = null }, onDismiss = { renaming = null })
+    }
     confirmUnpair?.let { l ->
         AlertDialog(
             onDismissRequest = { confirmUnpair = null },
@@ -307,11 +328,11 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     }
 }
 
-/** 연결한 PC 한 줄: 이름 · 상태 · (여러 대면) 먼저 보내는 PC 표시와 회의 기록 고르기 */
+/** 연결한 PC 한 줄: 이름(별명이면 PC 이름도) · 상태 · (여러 대면) 회의 기록 고르기 */
 @Composable
 internal fun PcRow(
-    l: PcLink, s: PcStatus, isDefault: Boolean, shown: Boolean,
-    onClick: () -> Unit, onDefault: (() -> Unit)?, onUnpair: () -> Unit,
+    l: PcLink, s: PcStatus, shown: Boolean,
+    onClick: () -> Unit, onRename: () -> Unit, onUnpair: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
@@ -321,11 +342,9 @@ internal fun PcRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(l.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (isDefault) {
-                HGap(8.dp)
-                Text("먼저 보내는 PC", style = MaterialTheme.typography.labelSmall, color = bd.accent,
-                    modifier = Modifier.border(1.dp, bd.accent, RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
-            }
+        }
+        if (l.alias != null && l.pcName.isNotEmpty()) {
+            Text(l.pcName, style = MaterialTheme.typography.bodySmall, color = bd.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Gap(2.dp)
         val text = when {
@@ -343,7 +362,7 @@ internal fun PcRow(
             Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn)
         }
         Row {
-            onDefault?.let { QuietButton("먼저 보내기로", it) }
+            QuietButton("별명", onRename)
             QuietButton("연결 끊기", onUnpair, danger = true)
         }
     }
