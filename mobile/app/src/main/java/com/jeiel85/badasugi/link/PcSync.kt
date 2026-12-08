@@ -58,8 +58,10 @@ class PcSync(private val c: AppContainer) {
         for (r in waiting) {
             val job = jobs[r.uploadId]
             if (job == null) {
-                // PC 는 받은 녹음을 응답하기 전에 목록에 올린다 — 목록에 없으면 PC 에서 치운 것이다
-                c.recordings.update(r.id) { gone(it, GONE_UPLOAD) }
+                // 목록에 없다고 지운 것은 아니다 — PC 가 받은 녹음 폴더를 잠깐 읽지 못해도(OneDrive · 백신) 목록이 빈다.
+                // 여기서 보낸 번호를 지우면 PC 가 다시 읽을 수 있게 되어도 결과를 못 가져오니 기다린다.
+                // 사람이 PC 에서 지우는 것은 기록이고, 그것은 아래 404 로 안다
+                pending++
                 continue
             }
             when (job.state) {
@@ -114,7 +116,6 @@ class PcSync(private val c: AppContainer) {
     companion object {
         private const val TAG = "badasugi-sync"
         const val GONE_SESSION = "PC 에서 이 기록을 지웠어요 — 다시 보내거나 휴대폰에서 받아 적을 수 있어요"
-        const val GONE_UPLOAD = "PC 에 이 녹음이 남아 있지 않아요 — 다시 보내거나 휴대폰에서 받아 적을 수 있어요"
 
         /**
          * PC 에서 지워 가져올 수 없는 녹음 — 기다리기를 그만두고(실패) 보낸 번호를 지운다.
