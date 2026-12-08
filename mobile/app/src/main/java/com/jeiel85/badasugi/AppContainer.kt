@@ -6,9 +6,14 @@ import com.jeiel85.badasugi.data.AfterRecord
 import com.jeiel85.badasugi.data.RecordingStore
 import com.jeiel85.badasugi.data.SecretStore
 import com.jeiel85.badasugi.data.SettingsStore
+import android.util.Log
+import com.jeiel85.badasugi.link.MAX_ALIAS
+import com.jeiel85.badasugi.link.NameSync
 import com.jeiel85.badasugi.link.PairPayload
 import com.jeiel85.badasugi.link.PcClient
+import com.jeiel85.badasugi.link.PcException
 import com.jeiel85.badasugi.link.PcLink
+import com.jeiel85.badasugi.link.PcNames
 import com.jeiel85.badasugi.link.PcStore
 import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcSync
@@ -101,6 +106,80 @@ class AppContainer(private val context: Context) {
         }.awaitAll()
     }
 
+    /**
+     * PC 가 알려 준 이름들과 맞춘다 ([NameSync]) — PC 정보를 받을 때마다 부른다. `names` 가 null 이면 예전 PC.
+     * 보낼 것을 PC 에 닿지 못해 못 보냈으면 적어 두지 않는다 (다음에 다시 맞춘다)
+     */
+    suspend fun syncNames(l: PcLink, names: PcNames?) {
+        if (names == null) return
+        val before = pc.myName.value
+        val plan = NameSync.plan(l, names, before, PcClient.deviceName())
+        pc.setMyName(plan.myName)
+        val got = if (plan.sendPc == null && plan.sendDevice == null) names else {
+            try {
+                clientFor(l).names(plan.sendPc, plan.sendDevice)
+            } catch (e: IOException) {
+                Log.i(TAG, "${l.label} 와 이름을 맞추지 못함: ${e.message}")
+                null
+            } catch (e: JSONException) {
+                Log.i(TAG, "${l.label} 의 이름 응답을 읽지 못함: ${e.message}")
+                null
+            } ?: return
+        }
+        pc.rememberNames(l.pcId, got, dropAlias = plan.dropAlias || plan.sendPc != null)
+        // 이 PC 에서 바꾼 휴대폰 이름을 다른 PC 들에도
+        if (plan.myName != before) shareMyName(except = l.pcId)
+    }
+
+    /** 이 휴대폰 이름을 이름을 함께 쓰는 PC 들에 보낸다 — 닿지 않는 PC 는 다음에 맞출 때 보낸다 */
+    suspend fun shareMyName(except: String? = null) = coroutineScope {
+        val mine = pc.myName.value ?: return@coroutineScope
+        pc.links.value.filter { it.sharesNames && it.pcId != except }.map { l ->
+            async {
+                try {
+                    clientFor(l).names(null, mine)?.let { pc.rememberNames(l.pcId, it, dropAlias = false) }
+                } catch (e: IOException) {
+                    Log.i(TAG, "${l.label} 에 휴대폰 이름을 보내지 못함: ${e.message}")
+                } catch (e: JSONException) {
+                    Log.i(TAG, "${l.label} 의 이름 응답을 읽지 못함: ${e.message}")
+                }
+            }
+        }.awaitAll()
+    }
+
+    /**
+     * PC 이름을 바꾼다. 이름을 함께 쓰는 PC 면 PC 에서 바꾸고(그 PC 와 연결한 모든 휴대폰 · PC 화면에 보인다),
+     * 닿지 않으면 적어 두었다가 다음에 보낸다. 예전 PC 면 이 휴대폰에서만 쓰는 별명.
+     * 돌려주는 값은 사람에게 알릴 말 (없으면 null)
+     */
+    suspend fun renamePc(pcId: String, raw: String): String? {
+        val l = pc.get(pcId) ?: return null
+        if (!l.sharesNames) {
+            pc.rename(pcId, raw)
+            return null
+        }
+        val name = raw.trim().replace(Regex("\\s+"), " ").take(MAX_ALIAS)
+        return try {
+            val n = clientFor(l).names(name, null)
+            if (n != null) pc.rememberNames(pcId, n, dropAlias = true) else pc.rename(pcId, raw)
+            null
+        } catch (e: PcException) {
+            e.message
+        } catch (e: IOException) {
+            if (name.isEmpty()) return "PC 에 닿지 않아 이름을 되돌리지 못했어요 — PC 에 닿을 때 다시 해 주세요"
+            pc.rename(pcId, name)
+            "PC 에 닿지 않아 이 휴대폰에만 바꿔 두었어요 — 다음에 PC 에 닿으면 PC 에도 바꿔요"
+        } catch (e: JSONException) {
+            "PC 의 답을 읽지 못했어요 — 다시 해 주세요"
+        }
+    }
+
+    /** 이 휴대폰 이름을 바꾼다 — 비우면 기종 이름으로 */
+    suspend fun renameSelf(raw: String) {
+        pc.setMyName(raw.trim().replace(Regex("\\s+"), " ").take(MAX_ALIAS).takeIf { it != PcClient.deviceName() } ?: "")
+        shareMyName()
+    }
+
     /** 알림을 켰으면 이 PC 에 알림 구독을 맡긴다 (연결한 직후) */
     fun syncPush(l: PcLink) {
         PushRegistrar.scope.launch { PushRegistrar.ensure(context, l, force = true) }
@@ -118,6 +197,8 @@ class AppContainer(private val context: Context) {
         }
     }
 }
+
+private const val TAG = "badasugi-names"
 
 class BadasugiApp : Application() {
     lateinit var container: AppContainer

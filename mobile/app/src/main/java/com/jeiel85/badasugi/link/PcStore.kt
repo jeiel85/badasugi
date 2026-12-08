@@ -19,9 +19,19 @@ data class PcLink(
     val deviceId: String,
     val version: String,
     val lastHost: String?,
-    /** 이 휴대폰에서 붙인 별명 (PC 에는 보내지 않는다). null = PC 이름 그대로 */
+    /**
+     * 이 휴대폰에서 붙인 PC 이름. 이름을 맞추는 PC 면 PC 에 닿지 않을 때 바꾼 이름(다음에 PC 로 보낸다),
+     * 예전 PC 면 이 휴대폰에서만 쓰는 별명. null = PC 이름 그대로
+     */
     val alias: String? = null,
+    /** PC 의 컴퓨터 이름 (이름을 맞추는 PC 만) — PC 이름을 지우면 돌아갈 이름 */
+    val hostName: String = "",
+    /** 이 PC 가 이 휴대폰을 부르던 이름 ([NameSync]). null = 아직 이름을 맞춘 적 없음(예전 PC 포함) */
+    val selfName: String? = null,
 ) {
+    /** 이름을 함께 쓰는 PC (한 번이라도 이름을 맞췄음) */
+    val sharesNames: Boolean get() = selfName != null
+
     val label: String get() = alias ?: pcName.ifEmpty { "내 PC" }
 }
 
@@ -60,6 +70,18 @@ class PcStore(context: Context) {
     private val _kinds = MutableStateFlow(mergedKinds())
     /** 연결한 PC 들의 녹음 종류를 합친 것 (마지막으로 PC 에서 받아 온 것) */
     val kinds: StateFlow<List<PcTemplate>> = _kinds.asStateFlow()
+
+    private val _myName = MutableStateFlow(if (prefs.contains(KEY_MY_NAME)) prefs.getString(KEY_MY_NAME, "") else null)
+
+    /** 이 휴대폰 이름 (PC 들이 부르는 이름, [NameSync]). null = 정한 적 없음, "" = 기종 이름 */
+    val myName: StateFlow<String?> = _myName.asStateFlow()
+
+    @Synchronized
+    fun setMyName(name: String?) {
+        if (_myName.value == name) return
+        prefs.edit().apply { if (name == null) remove(KEY_MY_NAME) else putString(KEY_MY_NAME, name) }.apply()
+        _myName.value = name
+    }
 
     fun get(pcId: String?): PcLink? = pcId?.let { id -> _links.value.firstOrNull { it.pcId == id } }
 
@@ -173,6 +195,8 @@ class PcStore(context: Context) {
             version = o.optString("version"),
             lastHost = o.optString("lastHost").takeIf { it.isNotEmpty() },
             alias = o.optString("alias").takeIf { it.isNotEmpty() },
+            hostName = o.optString("hostName"),
+            selfName = if (o.has("selfName")) o.optString("selfName") else null,
         ).takeIf(::usable)
     }
 
@@ -189,6 +213,8 @@ class PcStore(context: Context) {
                 put("version", l.version)
                 put("lastHost", l.lastHost ?: "")
                 put("alias", l.alias ?: "")
+                put("hostName", l.hostName)
+                l.selfName?.let { put("selfName", it) }
             })
         }
     }.toString()
@@ -229,6 +255,15 @@ class PcStore(context: Context) {
         replace(cur.copy(version = version, pcName = pcName))
     }
 
+    /** PC 가 알려 준 두 이름을 적는다 — `dropAlias` 면 이 휴대폰에 붙여 둔 PC 이름을 지운다 (PC 가 받았음) */
+    @Synchronized
+    fun rememberNames(pcId: String, n: PcNames, dropAlias: Boolean) {
+        val cur = get(pcId) ?: return
+        val next = cur.copy(pcName = n.pcName, hostName = n.pcHostName, selfName = n.deviceName,
+            alias = if (dropAlias) null else cur.alias)
+        if (next != cur) replace(next)
+    }
+
     /** 별명을 붙인다 — 비우면 PC 이름으로 돌아간다 */
     @Synchronized
     fun rename(pcId: String, raw: String) {
@@ -261,5 +296,6 @@ class PcStore(context: Context) {
         const val KEY_DEFAULT = "default"
         const val KEY_ROUTES = "routes"
         const val KEY_KINDS = "kinds"
+        const val KEY_MY_NAME = "myName"
     }
 }

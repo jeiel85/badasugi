@@ -32,8 +32,9 @@
 | 요청 | 인증 | 응답 |
 |---|---|---|
 | `GET /api/v1/hello` | 없음 | `{app:"badasugi", v}` |
-| `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
-| `GET /api/v1/info` | Bearer | `{pcId, pcName, version, v, recording, engineProblem}` |
+| `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, pcHostName, deviceName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
+| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem}` — pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
+| `POST /api/v1/names` `{pc?, device?}` | Bearer | 이름 바꾸기 — pc = 이 PC 이름, device = 이 휴대폰 이름(빈 문자열 = 처음 이름으로). `{pcName, pcHostName, deviceName}` 을 돌려준다. v0.8.0 부터 — 그 전 PC 는 404 |
 | `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
 | `GET /api/v1/templates` | Bearer | `{templates:[{id, name, desc}], default}` — 보낼 때 고를 녹음 종류(기본 틀 + PC 의 내 틀). v0.6.0 부터 — 그 전 PC 는 404, 휴대폰은 종류 고르기를 숨긴다 |
 | `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
@@ -61,8 +62,16 @@
 
 401 이면 PC 에서 등록이 지워진 것 — 휴대폰은 다시 QR 로 등록하라고 안내한다.
 
+## 이름 함께 쓰기 (v0.8.0)
+
+PC 와 휴대폰은 기기마다 이름이 하나다 — PC 이름 · 휴대폰 이름 모두 어느 쪽에서 바꿔도 양쪽 화면과 알림에 보인다. 이름은 PC 가 갖고(`link.json`), 휴대폰은 PC 정보를 받을 때(`/api/v1/info` · 연결 직후) 맞춘다(`mobile/.../link/NameSync.kt`).
+
+- **PC 이름**: PC 설정 › 휴대폰 연결 › '이 PC 이름', 또는 휴대폰 PC 탭의 '이름 바꾸기'(`POST /api/v1/names {pc}`). 비우면 컴퓨터 이름. 휴대폰에서 바꿀 때 PC 에 닿지 않으면 적어 두었다가 다음에 닿을 때 보낸다.
+- **휴대폰 이름**: 휴대폰은 이름 하나(`myName`)를 연결한 모든 PC 에 보낸다(`{device}`). PC 마다 그 PC 가 이 휴대폰을 부르던 이름을 적어 두고, 지금 부르는 이름과 다르면 PC 에서 바꾼 것으로 보고 받아서 다른 PC 들에도 보낸다.
+- **예전 판**: v0.8.0 전 PC 는 `deviceName` 이 없고 `/api/v1/names` 가 404 — 휴대폰은 v0.7 처럼 이 휴대폰에서만 쓰는 PC 별명을 둔다. v0.7 휴대폰에서 붙인 별명은 PC 에 이름이 없을 때만 PC 로 올리고, 있으면 PC 의 이름을 따른다.
+
 ## PC 저장 위치 (설정 폴더 `%APPDATA%\com.badasugi.desktop\`)
 
-- `link.json` — PC 연결 번호, 등록한 휴대폰(휴대폰이 알려 준 이름 · PC 에서 붙인 별명 · 토큰 SHA-256 · 등록/마지막 연결 시각 · 알림 구독 `push`). 별명은 PC 에만 두고 같은 휴대폰을 다시 등록해도 남는다. 설정 화면에는 구독 내용 대신 알림을 받는지만 보인다
+- `link.json` — PC 연결 번호, 등록한 휴대폰(휴대폰이 알려 준 이름 · PC 에서 붙인 별명 · 토큰 SHA-256 · 등록/마지막 연결 시각 · 알림 구독 `push`). 휴대폰 별명은 같은 휴대폰을 다시 등록해도 남는다. PC 이름(`pcAlias`, 비우면 컴퓨터 이름)도 여기 둔다 — 두 이름 모두 PC · 휴대폰 어느 쪽에서 바꿔도 양쪽에 보인다(아래 '이름 함께 쓰기'). 설정 화면에는 구독 내용 대신 알림을 받는지만 보인다
 - `link-cert.der` · `link-key.der` — 인증서와 키 (지우면 지문이 바뀌어 모든 휴대폰을 다시 등록해야 한다)
 - `phone-inbox/<받은 번호>/<원래 이름>` + `meta.json`(보낸 휴대폰 이름 · 연결 번호 · 요약 여부 · 녹음 종류) — 받은 녹음. 받는 중에는 `.part-<번호>` 폴더

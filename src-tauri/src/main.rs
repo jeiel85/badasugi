@@ -2850,6 +2850,7 @@ fn main() {
             link::link_pair_qr,
             link::link_revoke,
             link::link_rename,
+            link::link_rename_pc,
             calendar::calendar_status,
             dictate::dictate_state,
             dictate::dictate_ready,

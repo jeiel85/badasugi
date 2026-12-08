@@ -77,10 +77,58 @@ fn clean_alias(raw: &str) -> String {
 struct Book {
     /// 이 PC 의 연결 번호 (휴대폰이 같은 PC 인지 알아보는 데)
     pc_id: String,
+    /// 이 PC 의 별명 — 비어 있으면 컴퓨터 이름. PC 설정에서도, 연결한 휴대폰에서도 바꾼다 (모든 휴대폰 · 알림이 같은 이름)
+    pc_alias: String,
     devices: Vec<Device>,
 }
 
+/// 이름을 바꾸는 요청 (휴대폰 → PC, `POST /api/v1/names`) — 없는 칸은 그대로, 빈 값은 별명을 지운다
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct NamesReq {
+    /// 이 PC 의 이름
+    pc: Option<String>,
+    /// 요청한 휴대폰의 이름
+    device: Option<String>,
+}
+
 impl Book {
+    /// 휴대폰 · 알림에 보일 이 PC 의 이름
+    fn pc_label(&self) -> String {
+        if self.pc_alias.is_empty() { host_name() } else { self.pc_alias.clone() }
+    }
+
+    /// 이 PC 의 별명을 바꾼다 — 컴퓨터 이름과 같으면 별명을 두지 않는다. 바뀌었으면 true
+    fn rename_pc(&mut self, raw: &str) -> bool {
+        let alias = clean_alias(raw);
+        let alias = if alias == host_name() { String::new() } else { alias };
+        let changed = self.pc_alias != alias;
+        self.pc_alias = alias;
+        changed
+    }
+
+    /// 휴대폰의 별명을 바꾼다 — 휴대폰이 알려 준 이름과 같으면 별명을 두지 않는다. 바뀌었으면 Some(true), 없는 휴대폰이면 None
+    fn rename_device(&mut self, id: &str, raw: &str) -> Option<bool> {
+        let d = self.devices.iter_mut().find(|d| d.id == id)?;
+        let alias = clean_alias(raw);
+        let alias = if alias == d.name { String::new() } else { alias };
+        let changed = d.alias != alias;
+        d.alias = alias;
+        Some(changed)
+    }
+
+    /// 휴대폰이 보낸 이름 바꾸기 — 무엇이든 바뀌었으면 true
+    fn apply_names(&mut self, device_id: &str, req: &NamesReq) -> bool {
+        let mut changed = false;
+        if let Some(pc) = &req.pc {
+            changed |= self.rename_pc(pc);
+        }
+        if let Some(dev) = &req.device {
+            changed |= self.rename_device(device_id, dev).unwrap_or(false);
+        }
+        changed
+    }
+
     fn save(&self, path: &Path) {
         let r = (|| -> anyhow::Result<()> {
             if let Some(dir) = path.parent() {
@@ -333,6 +381,10 @@ pub struct LinkStatus {
     problem: Option<String>,
     addresses: Vec<String>,
     devices: Vec<DeviceView>,
+    /// 휴대폰에 보일 이 PC 의 이름 (별명이 없으면 컴퓨터 이름)
+    pc_name: String,
+    /// 컴퓨터 이름 — 별명을 지우면 돌아갈 이름
+    pc_host_name: String,
 }
 
 /// 설정 화면에 보일 휴대폰 — 푸시 구독 내용(엔드포인트 · 키) 대신 알림을 받는지만
@@ -365,6 +417,8 @@ pub fn link_status(app: AppHandle) -> LinkStatus {
             .iter()
             .map(|d| DeviceView { alerts: d.push.is_some(), device: Device { push: None, ..d.clone() } })
             .collect(),
+        pc_name: i.book.pc_label(),
+        pc_host_name: host_name(),
     }
 }
 
@@ -415,7 +469,7 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
     let payload = PairPayload {
         v: PROTOCOL,
         id: i.book.pc_id.clone(),
-        n: pc_name(),
+        n: i.book.pc_label(),
         h,
         p: port,
         fp: cert.fingerprint(),
@@ -450,23 +504,34 @@ pub fn link_revoke(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 /// 등록한 휴대폰에 별명을 붙인다 (빈 값이면 별명을 지우고 휴대폰이 알려 준 이름으로)
+/// 휴대폰은 다음에 PC 에 닿을 때(`/api/v1/info`) 이 이름을 받아 자기 이름으로 삼고, 연결한 다른 PC 에도 알린다
 #[tauri::command]
 pub fn link_rename(app: AppHandle, id: String, alias: String) -> Result<(), String> {
     let link = app.state::<Link>();
     let mut i = link.inner.lock();
-    let Some(d) = i.book.devices.iter_mut().find(|d| d.id == id) else {
+    if i.book.rename_device(&id, &alias).is_none() {
         return Err("이미 지운 휴대폰이에요".into());
-    };
-    let alias = clean_alias(&alias);
-    // 휴대폰이 알려 준 이름과 같으면 별명을 따로 두지 않는다
-    d.alias = if alias == d.name { String::new() } else { alias };
+    }
     i.book.save(&link.book_path);
     drop(i);
     let _ = app.emit("bd://link", serde_json::json!({ "kind": "renamed" }));
     Ok(())
 }
 
-fn pc_name() -> String {
+/// 이 PC 의 이름 (빈 값이면 컴퓨터 이름으로) — 연결한 휴대폰들이 다음에 PC 에 닿을 때 이 이름을 받는다
+#[tauri::command]
+pub fn link_rename_pc(app: AppHandle, alias: String) {
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    if i.book.rename_pc(&alias) {
+        i.book.save(&link.book_path);
+    }
+    drop(i);
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "renamed" }));
+}
+
+/// 이 PC 의 컴퓨터 이름 (Windows 의 COMPUTERNAME)
+fn host_name() -> String {
     std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "내 PC".into())
 }
 
@@ -535,7 +600,8 @@ async fn handle(app: AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Res
 
 async fn route(app: &AppHandle, req: Request<Incoming>, device: &Device, method: Method, path: &str) -> Resp {
     match (method, path) {
-        (Method::GET, "/api/v1/info") => info(app),
+        (Method::GET, "/api/v1/info") => info(app, device),
+        (Method::POST, "/api/v1/names") => rename_from_phone(app, req, device).await,
         (Method::POST, "/api/v1/uploads") => upload(app, req, device).await,
         (Method::GET, "/api/v1/uploads") => json(StatusCode::OK, &crate::watch::phone_jobs(app)),
         (Method::GET, "/api/v1/templates") => templates(app),
@@ -652,6 +718,7 @@ async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp
     });
     i.book.save(&link.book_path);
     let pc_id = i.book.pc_id.clone();
+    let pc_name = i.book.pc_label();
     drop(i);
     log::info!("휴대폰 등록: {label}");
     let _ = app.emit("bd://link", serde_json::json!({ "kind": "paired", "name": label }));
@@ -661,29 +728,59 @@ async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp
             "token": token,
             "deviceId": id,
             "pcId": pc_id,
-            "pcName": pc_name(),
+            "pcName": pc_name,
+            "pcHostName": host_name(),
+            "deviceName": label,
             "version": app.package_info().version.to_string(),
             "v": PROTOCOL,
         }),
     )
 }
 
-fn info(app: &AppHandle) -> Resp {
+fn info(app: &AppHandle, device: &Device) -> Resp {
     let st = app.state::<AppState>();
     let recording = *st.rec.lock() != crate::RecState::Idle && !crate::watch::job_running(app);
+    let (pc_id, mut names) = {
+        let link = app.state::<Link>();
+        let i = link.inner.lock();
+        (i.book.pc_id.clone(), names_json(&i.book, &device.id))
+    };
+    names["pcId"] = pc_id.into();
+    names["version"] = app.package_info().version.to_string().into();
+    names["v"] = PROTOCOL.into();
+    names["recording"] = recording.into();
+    names["engineProblem"] = serde_json::to_value(crate::engine_problem(app)).unwrap_or_default();
+    json(StatusCode::OK, &names)
+}
+
+/// 두 이름 — 이 PC 의 이름 · 컴퓨터 이름 · 이 PC 가 그 휴대폰을 부르는 이름 (`deviceName` 이 있으면 이름을 맞추는 PC)
+fn names_json(book: &Book, device_id: &str) -> serde_json::Value {
+    let device = book.devices.iter().find(|d| d.id == device_id).map(|d| d.label().to_string()).unwrap_or_default();
+    serde_json::json!({ "pcName": book.pc_label(), "pcHostName": host_name(), "deviceName": device })
+}
+
+/// 휴대폰이 이름을 바꾼다 — 이 PC 의 이름 · 그 휴대폰의 이름 (`NamesReq`)
+async fn rename_from_phone(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Resp {
+    let body = match read_small(req, 4 * 1024).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let Ok(names) = serde_json::from_slice::<NamesReq>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "이름을 읽지 못했어요");
+    };
     let link = app.state::<Link>();
-    let pc_id = link.inner.lock().book.pc_id.clone();
-    json(
-        StatusCode::OK,
-        &serde_json::json!({
-            "pcId": pc_id,
-            "pcName": pc_name(),
-            "version": app.package_info().version.to_string(),
-            "v": PROTOCOL,
-            "recording": recording,
-            "engineProblem": crate::engine_problem(app),
-        }),
-    )
+    let mut i = link.inner.lock();
+    let changed = i.book.apply_names(&device.id, &names);
+    if changed {
+        i.book.save(&link.book_path);
+    }
+    let out = names_json(&i.book, &device.id);
+    drop(i);
+    if changed {
+        log::info!("휴대폰({})이 이름을 바꿈: PC {} · 휴대폰 {}", device.label(), out["pcName"], out["deviceName"]);
+        let _ = app.emit("bd://link", serde_json::json!({ "kind": "renamed" }));
+    }
+    json(StatusCode::OK, &out)
 }
 
 /// 휴대폰이 보낸 녹음 이름을 안전하게 — 경로 · 제어 문자를 빼고, 받아 적을 수 있는 확장자만
@@ -881,8 +978,8 @@ fn session(app: &AppHandle, id: &str) -> Resp {
 
 // ───────────────────────── 알림 (push.rs · Windows 알림) ─────────────────────────
 
-/// 알림을 받을 휴대폰 (기기 id · 구독)
-fn subscribers(app: &AppHandle, only: Option<&str>) -> (String, Vec<(String, crate::push::PushSub)>) {
+/// 알림을 받을 휴대폰 (기기 id · 구독)과 알림에 넣을 이 PC 의 번호 · 이름
+fn subscribers(app: &AppHandle, only: Option<&str>) -> (String, String, Vec<(String, crate::push::PushSub)>) {
     let link = app.state::<Link>();
     let i = link.inner.lock();
     let subs = i
@@ -892,7 +989,7 @@ fn subscribers(app: &AppHandle, only: Option<&str>) -> (String, Vec<(String, cra
         .filter(|d| only.is_none_or(|id| d.id == id))
         .filter_map(|d| d.push.clone().map(|p| (d.id.clone(), p)))
         .collect();
-    (i.book.pc_id.clone(), subs)
+    (i.book.pc_id.clone(), i.book.pc_label(), subs)
 }
 
 fn set_push(app: &AppHandle, device_id: &str, sub: Option<crate::push::PushSub>) {
@@ -916,11 +1013,11 @@ pub fn tell_phones(app: &AppHandle, only: Option<&str>, kind: &str, title: &str,
     if !app.state::<AppState>().settings.lock().link_enabled {
         return;
     }
-    let (pc_id, subs) = subscribers(app, only);
+    let (pc_id, pc_name, subs) = subscribers(app, only);
     if subs.is_empty() {
         return;
     }
-    let notice = crate::push::Notice::new(&pc_id, &pc_name(), kind, title, body);
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body);
     let app = app.clone();
     let _ = std::thread::Builder::new().name("bd-push".into()).spawn(move || {
         for (device_id, sub) in subs {
@@ -1005,11 +1102,11 @@ async fn push_subscribe(app: &AppHandle, req: Request<Incoming>, device: &Device
 
 /// 시험 알림 — 이 휴대폰에만, 보내지는지 기다려 결과를 돌려준다
 async fn push_test(app: &AppHandle, device: &Device) -> Resp {
-    let (pc_id, subs) = subscribers(app, Some(&device.id));
+    let (pc_id, pc_name, subs) = subscribers(app, Some(&device.id));
     let Some((_, sub)) = subs.into_iter().next() else {
         return error(StatusCode::CONFLICT, "이 휴대폰은 PC 에 알림을 등록하지 않았어요");
     };
-    let notice = crate::push::Notice::new(&pc_id, &pc_name(), "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요");
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요");
     let sent = tokio::task::spawn_blocking(move || crate::push::send(&sub, &notice, Duration::from_secs(600))).await;
     match sent {
         Ok(crate::push::Sent::Ok) => json(StatusCode::OK, &serde_json::json!({ "ok": true })),
@@ -1074,6 +1171,37 @@ mod tests {
         // 예전 link.json (alias 없음)도 그대로 읽힌다
         let old: Device = serde_json::from_str(r#"{"id":"a","name":"Pixel 9"}"#).unwrap();
         assert_eq!(old.label(), "Pixel 9");
+    }
+
+    #[test]
+    fn names_are_shared_from_either_side() {
+        let host = host_name();
+        let mut b = Book { pc_id: "pc1".into(), ..Default::default() };
+        b.devices.push(Device { id: "ph1".into(), name: "samsung SM-S921N".into(), ..Default::default() });
+        assert_eq!(b.pc_label(), host, "별명이 없으면 컴퓨터 이름");
+
+        // 휴대폰이 두 이름을 함께 바꾼다
+        let req = NamesReq { pc: Some(" 서재 PC ".into()), device: Some("S24".into()) };
+        assert!(b.apply_names("ph1", &req));
+        assert_eq!(b.pc_label(), "서재 PC");
+        assert_eq!(names_json(&b, "ph1")["deviceName"], "S24");
+        assert!(!b.apply_names("ph1", &req), "같은 이름이면 바뀐 것이 없다");
+
+        // 없는 칸은 그대로, 빈 값 · 원래 이름은 별명을 지운다
+        assert!(b.apply_names("ph1", &NamesReq { pc: Some(String::new()), device: None }));
+        assert_eq!(b.pc_label(), host);
+        assert_eq!(names_json(&b, "ph1")["deviceName"], "S24");
+        assert!(b.apply_names("ph1", &NamesReq { pc: None, device: Some("samsung SM-S921N".into()) }));
+        assert_eq!(b.devices[0].alias, "");
+        assert!(b.rename_pc(&host) == false && b.pc_alias.is_empty(), "컴퓨터 이름과 같으면 별명을 두지 않는다");
+
+        // 다른 휴대폰의 이름은 바꾸지 못한다 (요청한 휴대폰 것만)
+        assert!(!b.apply_names("ph2", &NamesReq { pc: None, device: Some("남의 폰".into()) }));
+        assert_eq!(b.rename_device("ph2", "x"), None);
+
+        // 예전 link.json (pcAlias 없음)도 읽힌다
+        let old: Book = serde_json::from_str(r#"{"pcId":"a","devices":[]}"#).unwrap();
+        assert_eq!(old.pc_label(), host);
     }
 
     #[test]

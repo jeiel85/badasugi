@@ -112,6 +112,19 @@ class PcClient(
         call(quick, { authed("$it/api/v1/events").post(o.toString().toRequestBody(JSON_TYPE)).build() }) { }
     }
 
+    /**
+     * 이름을 바꾼다 — `pc` 는 PC 이름, `device` 는 이 휴대폰 이름 (null = 그대로, "" = 처음 이름으로).
+     * 바뀐 뒤의 이름들을 돌려준다. 이름을 맞추지 않는 예전 PC 는 이 길이 없어(404) null
+     */
+    suspend fun names(pc: String?, device: String?): PcNames? = try {
+        val o = JSONObject()
+        pc?.let { o.put("pc", it) }
+        device?.let { o.put("device", it) }
+        call(quick, { authed("$it/api/v1/names").post(o.toString().toRequestBody(JSON_TYPE)).build() }, PcJson::names)
+    } catch (e: PcException) {
+        if (e.status == 404) null else throw e
+    }
+
     /** 새 판 PC 에만 있는 길 — 없으면(404) false */
     private suspend fun optional(block: suspend () -> Unit): Boolean = try {
         block()
@@ -137,8 +150,8 @@ class PcClient(
     }
 
     companion object {
-        /** QR 로 처음 연결한다 — 코드는 한 번만 쓸 수 있다 */
-        suspend fun pair(base: OkHttpClient, p: PairPayload, deviceId: String): PcLink = withContext(Dispatchers.IO) {
+        /** QR 로 처음 연결한다 — 코드는 한 번만 쓸 수 있다. 이름을 맞추는 PC 면 두 이름도 함께 */
+        suspend fun pair(base: OkHttpClient, p: PairPayload, deviceId: String): Pair<PcLink, PcNames?> = withContext(Dispatchers.IO) {
             val client = PinnedTls.client(
                 base.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build(),
                 p.fingerprint, p.hosts,
@@ -178,7 +191,7 @@ class PcClient(
                         deviceId = res.deviceId.ifEmpty { deviceId },
                         version = res.version,
                         lastHost = host,
-                    )
+                    ) to res.names
                 }
             }
             if (pinMismatch) throw PcUnreachableException("QR 의 PC 가 아닌 다른 기기가 답했어요 — PC 에서 QR 을 새로 만들어 주세요", lastError)

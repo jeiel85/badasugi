@@ -44,6 +44,18 @@ data class PcInfo(
     val version: String,
     val recording: Boolean,
     val engineProblem: String?,
+    /** 이름을 맞추는 PC(v0.8~)만 — 이 PC 의 컴퓨터 이름 · 이 PC 가 이 휴대폰을 부르는 이름 */
+    val names: PcNames? = null,
+)
+
+/** 이름을 맞추는 PC 가 알려 주는 두 이름 (src-tauri/src/link.rs `names_json`) */
+data class PcNames(
+    /** 휴대폰 · 알림에 보일 PC 이름 (별명이 없으면 컴퓨터 이름) */
+    val pcName: String,
+    /** 컴퓨터 이름 — PC 별명을 지우면 돌아갈 이름 */
+    val pcHostName: String,
+    /** 이 PC 가 이 휴대폰을 부르는 이름 (별명이 없으면 기종 이름) */
+    val deviceName: String,
 )
 
 data class PcSessionSummary(
@@ -79,6 +91,7 @@ data class PairResult(
     val pcId: String,
     val pcName: String,
     val version: String,
+    val names: PcNames? = null,
 )
 
 /** PC 응답 JSON 읽기 — 화면 · 작업과 떨어뜨려 JVM 테스트로 확인한다 */
@@ -110,6 +123,19 @@ object PcJson {
             version = o.optString("version"),
             recording = o.optBoolean("recording"),
             engineProblem = o.optStringOrNull("engineProblem"),
+            names = namesOf(o),
+        )
+    }
+
+    fun names(body: String): PcNames? = namesOf(JSONObject(body))
+
+    /** `deviceName` 이 있으면 이름을 맞추는 PC — 없으면(예전 PC) null */
+    private fun namesOf(o: JSONObject): PcNames? {
+        if (!o.has("deviceName") || o.isNull("deviceName")) return null
+        return PcNames(
+            pcName = o.optString("pcName"),
+            pcHostName = o.optString("pcHostName"),
+            deviceName = o.optString("deviceName"),
         )
     }
 
@@ -123,6 +149,7 @@ object PcJson {
             pcId = o.optString("pcId"),
             pcName = o.optString("pcName"),
             version = o.optString("version"),
+            names = namesOf(o),
         )
     }
 
