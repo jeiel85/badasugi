@@ -8,7 +8,7 @@
    - 보낼 때 고르는 **녹음 종류**는 그 PC 의 요약 틀이다(`GET /api/v1/templates`, 예전 PC 는 고르기를 숨긴다). 마지막에 고른 종류를 다음에 먼저 고른다.
    - **종류별로 보낼 PC** (PC 탭, PC 가 두 대 이상일 때): 종류 id → PC 번호(`PcStore.routes`, 계산은 `link/KindRoutes`). 정하지 않은 종류는 기본 PC 로. 종류 목록은 연결한 PC 들의 요약 틀을 합친 것이고, PC 에 닿지 않아도 보이도록 PC 마다 받아 온 목록을 적어 둔다. 내 틀은 그 틀이 있는 PC 로만 고를 수 있다.
    - "녹음이 끝나면 PC 로 보내요"이면 녹음 화면에서 종류를 고르고, 끝나면 그 종류에 정해 둔 PC 로 보낸다. 보내기 창에서도 종류를 고르면 그 PC 로 바뀐다(PC 를 직접 고르면 그대로).
-   - **PC 별명**은 휴대폰에만 둔다(`PcLink.alias`, PC 로 보내지 않음). 비우면 PC 이름으로 돌아가고, 다시 연결해도 남는다.
+   - **이름 함께 쓰기**(v0.8 PC): PC 이름 · 이 휴대폰 이름은 PC 와 함께 쓴다 — 어느 쪽에서 바꿔도 양쪽에 보인다(`link/NameSync.kt`, [LINK.md](../docs/LINK.md) '이름 함께 쓰기'). 이 휴대폰 이름은 prefs `pc` 의 `myName`("" = 기종 이름), PC 마다 그 PC 가 부르던 이름은 `PcLink.selfName`. PC 이름을 바꿀 때 PC 에 닿지 않으면 `PcLink.alias` 에 적어 두었다가 다음에 보낸다. v0.8 전 PC 에는 예전처럼 이 휴대폰에서만 쓰는 별명(`PcLink.alias`)을 둔다.
 
 디자인은 저장소 루트의 [`DESIGN.md`](../DESIGN.md)(차분한 미니멀)를 따른다.
 
@@ -18,10 +18,10 @@ JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필�
 
 ```powershell
 .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
-.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.7.1
+.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.8.0
 ```
 
-- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.7.1`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
+- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.8.0`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
 - whisper.cpp 소스는 빌드할 때 `downloadWhisper` 작업이 고정 태그(v1.7.6)를 받아 **SHA-256 을 확인**한 뒤 `mobile/.cache/whisper/` 에 풀어 둔다 (한 번만 받는다).
 - 디버그 빌드도 whisper 네이티브 코드는 `-O3` 로 만든다 (`-O0` 이면 받아 적기가 수십 배 느리다).
 - ABI: `arm64-v8a`(휴대폰) · `x86_64`(에뮬레이터).
@@ -59,6 +59,7 @@ com.jeiel85.badasugi
 ├─ engine/              오디오 → 16 kHz PCM(AudioDecoder · Resampler) · 조각 나누기(PcmChunks)
 │                       whisper.cpp JNI(WhisperNative) · 엔진(LocalWhisperEngine · ApiSpeechEngine) · 모델 목록
 ├─ link/                PC 연결: QR 내용(PairPayload) · 지문 고정 TLS(PinnedTls) · API(PcClient) · 진행 가져오기(PcSync)
+├─ push/                PC 알림: UnifiedPush 연결(UnifiedPush · PushReceiver) · RFC 8291 풀기(WebPush) · 키 · 등록 상태(PushState) · PC 마다 구독 맡기기(PushRegistrar) · 알림 보이기(PcAlerts) · 휴대폰 → PC 알리기(PcEvents)
 ├─ work/                WorkManager 작업(받아 적기 · 보내기 · PC 진행 · 모델 받기)과 알림
 ├─ ui/                  theme(DESIGN.md 토큰) · 공용 컴포넌트 · home · detail · pc · settings 화면과 ViewModel
 └─ update/ (채널별)      github: GithubUpdater(릴리스 확인 · 받기 · SHA-256 · 설치) / play: 스토어 안내만
@@ -79,6 +80,14 @@ src/main/cpp/           whisper_jni.cpp(JNI 다리) · CMakeLists.txt(whisper.cp
 - `POST /api/v1/pair` 로 토큰을 받아 Keystore 로 감싸 둔다. 이후 `Authorization: Bearer`.
 - 보내기: `POST /api/v1/uploads?name=…&summarize=1|0` (본문 = 파일, `x-content-sha256`). 진행은 `GET /api/v1/uploads`, 끝나면 `GET /api/v1/sessions/{id}` 로 글 · 요약을 가져와 휴대폰에 저장한다.
 - 연결 끊기: `DELETE /api/v1/devices/self` (PC 에 닿지 않아도 휴대폰 쪽은 끊는다).
+
+## PC 알림 (v0.8.0 — docs/LINK.md › 알림)
+
+- **PC → 휴대폰**: 설정 › PC 알림 › **PC 알림 받기**를 켜면 ntfy 앱(UnifiedPush 배포자)에서 엔드포인트를 받아, 연결한 PC 마다 `POST /api/v1/push` 로 엔드포인트 · 공개키(p256dh) · 인증 비밀(auth)을 맡긴다. PC 가 RFC 8291 로 암호화해 보내므로 ntfy 는 내용을 못 본다. 키 쌍은 소프트웨어로 만들어 개인키 · 인증 비밀을 Keystore 키로 감싸 둔다(prefs `push`). 엔드포인트를 받을 때 · PC 를 연결할 때 · 앱이 앞으로 올 때 · PC 탭에서 PC 에 닿을 때 다시 맡긴다(이미 받아 준 PC 는 건너뛴다). PC 의 녹음 시작 · 끝 알림은 따로 보내져 순서가 바뀔 수 있어, PC 가 알림을 만든 때(`ts`)가 이미 보인 것보다 오래되면 버린다.
+  - **막 설치한 ntfy**: 한 번도 열지 않은 앱은 '중지됨' 상태라 등록 방송에 `FLAG_INCLUDE_STOPPED_PACKAGES` 를 단다(없으면 방송이 닿지 않는다). 그래도 Android 가 뒤에서 ntfy 의 듣기 서비스를 띄우지 못하게 해(`Background started FGS: Disallowed`) 사용자가 ntfy 를 한 번 열기 전에는 알림이 오지 않는다 — 이때 ntfy.sh 는 507 을 준다. 그래서 켤 때 배포자가 한 번도 열리지 않았으면 'ntfy 열기' 를 보여 주고, PC 도 시험 알림의 507 을 같은 안내로 돌려준다.
+- **PC 녹음 중**: `rec_started` 를 받으면 경과 시간이 도는 상시 알림, `rec_stopped` 로 같은 자리를 바꾼다. 끝 알림이 오지 않아도 8시간 뒤 사라진다.
+- **휴대폰 → PC**: 녹음을 시작 · 마치면 연결한 PC 마다 `POST /api/v1/events` (설정 › PC 알림 › **휴대폰 녹음을 PC 에 알리기**, 기본 켬). 닿지 않는 PC 는 건너뛴다.
+- **녹음 중 알림(Live Update)**: Android 16 이면 휴대폰 녹음 · PC 녹음 알림에 승격 요청(`EXTRA_REQUEST_PROMOTED_ONGOING`)을 달아 상태 표시줄 칩 · Now Bar(갤럭시)에 녹음 시간이 보인다(`POST_PROMOTED_NOTIFICATIONS`). 사용자가 실시간 알림을 꺼 두었으면 설정에 켜는 단추가 보인다.
 
 ## 휴대폰에서 받아 적기
 

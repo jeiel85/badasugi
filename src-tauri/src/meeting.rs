@@ -403,8 +403,11 @@ pub fn spawn(app: AppHandle) {
         };
         if let Some(p) = change {
             // 받아쓸지 묻는 알림에는 지금 일정의 제목을 함께 (Outlook 을 기다리는 동안은 알림을 미룬다 — 몇 초 안)
-            if matches!(p, Some(Prompt::Start { .. })) {
-                *meet.event.lock() = crate::calendar::current(&app).map(|e| e.subject).filter(|s| !s.is_empty());
+            if let Some(Prompt::Start { app: name }) = &p {
+                let event = crate::calendar::current(&app).map(|e| e.subject).filter(|s| !s.is_empty());
+                // 휴대폰에도 — PC 앞에 없어도 회의가 녹음되지 않고 있는 것을 알게
+                crate::link::tell_meeting(&app, name, event.as_deref());
+                *meet.event.lock() = event;
             }
             show(&app, p.as_ref());
         }

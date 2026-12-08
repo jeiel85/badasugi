@@ -18,6 +18,8 @@ tauri-plugin-single-instance = "2.5"
 tauri-plugin-autostart = "2.7"
 tauri-plugin-dialog = "2.8"
 tauri-plugin-opener = "2.7"
+# 휴대폰에서 일어난 일(녹음 시작 · 끝 · 녹음 보내기)을 Windows 알림으로
+tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
@@ -48,6 +50,9 @@ hex = "0.4"
 getrandom = "0.2"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 if-addrs = "0.13"
+# 휴대폰 알림 (push.rs): RFC 8291 암호화 (rustls 가 이미 쓰는 판) · 엔드포인트 검사
+ring = "0.17"
+url = "2"
 
 [features]
 vulkan = ["badasugi-core/vulkan"]

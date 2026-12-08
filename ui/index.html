@@ -619,7 +619,10 @@
                   <button type="button" class="btn ghost sm" id="btn-link-copy">링크 복사</button>
                 </div>
               </div>
-              <div class="field" id="link-devices-field" hidden><span>연결한 휴대폰</span><div class="link-devices" id="link-devices"></div></div>
+              <div class="field" id="link-pcname-field" hidden><span>이 PC 이름<small>휴대폰 앱 · 알림에 이 이름으로 보여요 · 휴대폰에서 바꿔도 함께 바뀌어요</small></span>
+                <div class="link-devices"><div class="link-dev" id="link-pcname-row"><div><b id="link-pcname"></b><small id="link-pcname-sub"></small></div><button type="button" class="btn ghost sm" id="btn-link-pcname">이름 바꾸기</button></div></div>
+              </div>
+              <div class="field" id="link-devices-field" hidden><span>연결한 휴대폰<small>여기서 바꾼 이름은 그 휴대폰에도 보여요</small></span><div class="link-devices" id="link-devices"></div></div>
               <label class="row" id="link-sum-row" hidden><span>요약까지<small>휴대폰이 보낸 녹음을 받아 적은 뒤 설정 › 요약의 AI 로 요약해요</small></span><input type="checkbox" class="switch" id="opt-link-sum" /></label>
               <label class="row" id="link-port-row" hidden><span>포트<small>다른 프로그램과 겹칠 때만 바꿔요 · 바꾸면 휴대폰을 다시 등록해요</small></span><input type="number" class="compact-num" id="opt-link-port" min="1024" max="65535" /></label>
             </div>

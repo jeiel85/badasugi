@@ -121,17 +121,24 @@ private fun RouteRow(
     }
 }
 
-/** 이 휴대폰에서만 쓰는 PC 별명 — 비우면 PC 이름으로 돌아간다 */
+/**
+ * PC 이름 바꾸기 — 이름을 함께 쓰는 PC 면 PC 의 이름을 바꾸고(비우면 컴퓨터 이름으로),
+ * 예전 PC 면 이 휴대폰에서만 쓰는 별명(비우면 PC 가 알려 준 이름으로)
+ */
 @Composable
 internal fun RenameDialog(l: PcLink, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(l.alias ?: "") }
+    val shared = l.sharesNames
+    var text by remember {
+        mutableStateOf(l.alias ?: if (shared && l.pcName != l.hostName) l.pcName else "")
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("PC 별명") },
+        title = { Text(if (shared) "PC 이름" else "PC 별명") },
         text = {
             Column {
                 Text(
-                    "이 휴대폰에서만 이 이름으로 보여요. 비우면 PC 이름(${l.pcName.ifEmpty { "내 PC" }})으로 돌아가요.",
+                    if (shared) "PC 와 그 PC 에 연결한 휴대폰 모두에 이 이름으로 보여요. 비우면 컴퓨터 이름(${l.hostName.ifEmpty { "내 PC" }})으로 돌아가요."
+                    else "이 휴대폰에서만 이 이름으로 보여요 (PC 받아쓰기를 업데이트하면 PC 와 함께 써요). 비우면 PC 이름(${l.pcName.ifEmpty { "내 PC" }})으로 돌아가요.",
                     style = MaterialTheme.typography.bodySmall, color = bd.text2,
                 )
                 Gap(10.dp)

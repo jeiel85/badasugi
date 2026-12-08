@@ -120,8 +120,11 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
         pairing.value = true
         viewModelScope.launch {
             try {
-                val l = PcClient.pair(c.http, p, c.settings.deviceId)
+                val (l, names) = PcClient.pair(c.http, p, c.settings.deviceId)
                 c.pc.save(l)
+                c.pc.get(l.pcId)?.let { c.syncNames(it, names) }
+                // 새로 연결한 PC 에도 알림 구독을 (다시 연결하면 PC 가 예전 구독을 지운다)
+                c.syncPush(l)
                 c.pendingPair.value = null
                 adding.value = false
                 selected.value = l.pcId
@@ -153,6 +156,11 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
                 val s = try {
                     val i = c.clientFor(l).info()
                     c.pc.rememberVersion(l.pcId, i.version, i.pcName)
+                    c.pc.get(l.pcId)?.let {
+                        c.syncNames(it, i.names)
+                        // 닿지 않던 PC 가 닿게 되면 알림 구독도 따라잡는다
+                        c.ensurePush(it)
+                    }
                     PcStatus(info = i)
                 } catch (e: IOException) {
                     PcStatus(error = e.message ?: "PC 에 닿지 않아요")
@@ -193,7 +201,15 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
 
     fun route(kind: String, pcId: String?) = c.pc.setRoute(kind, pcId)
 
-    fun rename(pcId: String, alias: String) = c.pc.rename(pcId, alias)
+    val myName = c.pc.myName
+
+    fun rename(pcId: String, name: String) {
+        viewModelScope.launch { c.renamePc(pcId, name)?.let { message.value = it } }
+    }
+
+    fun renameSelf(name: String) {
+        viewModelScope.launch { c.renameSelf(name) }
+    }
 
     /** 연결 끊기 — PC 에서도 이 휴대폰을 지운다. PC 에 닿지 않아도 휴대폰 쪽은 끊는다 */
     fun unpair(pcId: String) {
@@ -232,6 +248,8 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     val context = LocalContext.current
     var confirmUnpair by remember { mutableStateOf<PcLink?>(null) }
     var renaming by remember { mutableStateOf<PcLink?>(null) }
+    var renamingSelf by remember { mutableStateOf(false) }
+    val myName by vm.myName.collectAsState()
 
     val shown = links.firstOrNull { it.pcId == selectedId } ?: links.firstOrNull { it.pcId == defaultId } ?: links.firstOrNull()
     LaunchedEffect(links.map { it.pcId }) { if (links.isNotEmpty()) vm.refresh() }
@@ -266,6 +284,9 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
                             )
                         }
                     }
+                }
+                if (links.any { it.sharesNames }) item {
+                    SelfNameRow(myName, onRename = { renamingSelf = true })
                 }
                 if (pending == null) item {
                     if (adding) ConnectCard(onScan = onScan, onPaste = { vm.offer(it) }, onCancel = { vm.adding.value = false })
@@ -316,6 +337,9 @@ fun PcScreen(c: AppContainer, onOpenSession: (pcId: String, sessionId: String) -
     renaming?.let { l ->
         RenameDialog(l, onSave = { vm.rename(l.pcId, it); renaming = null }, onDismiss = { renaming = null })
     }
+    if (renamingSelf) {
+        SelfNameDialog(myName, onSave = { vm.renameSelf(it); renamingSelf = false }, onDismiss = { renamingSelf = false })
+    }
     confirmUnpair?.let { l ->
         AlertDialog(
             onDismissRequest = { confirmUnpair = null },
@@ -343,8 +367,10 @@ internal fun PcRow(
             Text(l.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (l.alias != null && l.pcName.isNotEmpty()) {
-            Text(l.pcName, style = MaterialTheme.typography.bodySmall, color = bd.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // 붙인 이름이면 원래 이름도 (이름을 함께 쓰는 PC 는 컴퓨터 이름, 예전 PC 는 PC 가 알려 준 이름)
+        val original = if (l.sharesNames) l.hostName else if (l.alias != null) l.pcName else ""
+        if (original.isNotEmpty() && original != l.label) {
+            Text(original, style = MaterialTheme.typography.bodySmall, color = bd.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Gap(2.dp)
         val text = when {
@@ -362,7 +388,7 @@ internal fun PcRow(
             Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn)
         }
         Row {
-            QuietButton("별명", onRename)
+            QuietButton(if (l.sharesNames) "이름 바꾸기" else "별명", onRename)
             QuietButton("연결 끊기", onUnpair, danger = true)
         }
     }
