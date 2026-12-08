@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.work.ForegroundInfo
 import com.jeiel85.badasugi.MainActivity
 import com.jeiel85.badasugi.R
+import com.jeiel85.badasugi.push.PcAlerts
 
 object Notifications {
     const val CH_RECORD = "record"
@@ -32,8 +33,18 @@ object Notifications {
                 NotificationChannel(CH_DONE, "다 됐어요", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "받아 적기가 끝나면 알려 줘요"
                 },
-            ),
+            ) + PcAlerts.channels(),
         )
+    }
+
+    /**
+     * 녹음 중 알림을 Android 16 의 Live Update 로 올려 달라고 한다 — 상태 표시줄 칩 · 잠금 화면 · Now Bar(갤럭시)에
+     * 경과 시간이 보인다 (칩에는 `setUsesChronometer` 의 시간이 — 짧은 글(`setShortCriticalText`)을 넣으면 시간 대신 글이
+     * 보이므로 넣지 않는다). 사용자가 설정에서 이 앱의 실시간 알림을 끄면 보통 알림으로 남는다.
+     * 조건: 진행 중(ongoing) · 제목 있음 · 기본 스타일 · 색 입히지 않음 · 채널 중요도가 최소가 아님
+     */
+    fun promote(b: Notification.Builder) {
+        if (Build.VERSION.SDK_INT >= 36) b.setFlag(Notification.FLAG_PROMOTED_ONGOING, true)
     }
 
     fun openApp(context: Context, recordingId: String? = null): PendingIntent {

@@ -122,6 +122,8 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
             try {
                 val l = PcClient.pair(c.http, p, c.settings.deviceId)
                 c.pc.save(l)
+                // 새로 연결한 PC 에도 알림 구독을 (다시 연결하면 PC 가 예전 구독을 지운다)
+                c.syncPush(l)
                 c.pendingPair.value = null
                 adding.value = false
                 selected.value = l.pcId

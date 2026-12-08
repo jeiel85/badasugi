@@ -28,6 +28,7 @@ mod translate;
 mod update;
 mod pricing;
 mod privacy;
+mod push;
 mod redo;
 mod usage_book;
 mod voices;
@@ -594,6 +595,7 @@ fn set_rec(app: &AppHandle, state: RecState) {
         let _ = item.set_text("일시정지");
     }
     let _ = app.emit("bd://rec", state);
+    link::on_rec_state(app, state);
 }
 
 fn set_paused_inner(app: &AppHandle, paused: bool) -> CmdResult<()> {
@@ -2620,6 +2622,7 @@ fn main() {
             Some(vec!["--minimized"]),
         ))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // 창이 앱 화면 밖(외부 페이지)으로 이동하지 못하게 — 녹취록·기록 파일에 심은 HTML 이 창을 가로채는 것 방지

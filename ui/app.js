@@ -4679,7 +4679,10 @@ async function renderLink(freshQr = false) {
     ? st.devices.map((d) => {
       const when = d.lastSeen ? `마지막 연결 ${String(d.lastSeen).slice(5)}` : `등록 ${String(d.pairedAt).slice(5)}`;
       // 별명을 붙였으면 휴대폰이 알려 준 이름(기종)을 작게 함께 보인다
-      const sub = d.alias ? `${d.name} · ${when}` : when;
+      const parts = d.alias ? [d.name, when] : [when];
+      // 휴대폰이 'PC 알림 받기'를 켜 이 PC 에 알림 구독을 맡겼는지 (push.rs)
+      if (d.alerts) parts.push('알림 받음');
+      const sub = parts.join(' · ');
       return `<div class="link-dev" data-id="${esc(d.id)}"><div><b>${esc(d.alias || d.name)}</b><small>${esc(sub)}</small></div>`
         + `<button type="button" class="btn ghost sm" data-rename="${esc(d.id)}">이름 바꾸기</button>`
         + `<button type="button" class="btn danger sm" data-revoke="${esc(d.id)}">연결 끊기</button></div>`;
@@ -5552,7 +5555,7 @@ function createMock() {
       if (cmd === 'list_voices') return mockVoices;
       if (cmd === 'calendar_status') return { kind: 'ready', trusted: true, now: { subject: '주간 개발 회의', start: '2026-11-20 14:00', end: '2026-11-20 15:00', attendees: ['김 팀장', '이 개발', '박 디자인'] }, next: { subject: '고객사 미팅', start: '2026-11-20 16:00', end: '2026-11-20 17:00', attendees: [] } };
       if (cmd === 'watch_status') return { on: st.settings.watchFolder, problem: null, working: null, waiting: 1, done: 3, skipped: 12, stopped: 0, failed: 0, last: { state: 'done', name: '음성 메모 2026-11-20 0930.m4a', at: '2026-11-20 10:02', doc: 's4' } };
-      if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', alias: st.linkAlias || '', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02' }] };
+      if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', alias: st.linkAlias || '', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02', alerts: true }] };
       if (cmd === 'link_rename') { const a = String(args.alias || '').trim().slice(0, 60); st.linkAlias = a === 'Galaxy S24' ? '' : a; return; }
       if (cmd === 'link_pair_qr') return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1zM10 10h2v2h-2z" fill="#1c1917"/></svg>', url: 'https://jeiel85.github.io/badasugi/pair.html#demo', expiresIn: 300 };
       if (cmd === 'forget_voice') { mockVoices = mockVoices.filter((v) => v.name !== args.name); return; }

@@ -89,6 +89,37 @@ class PcClient(
         if (e.status == 404) null else throw e
     }
 
+    /** 이 휴대폰의 알림 구독을 PC 에 맡긴다 (ntfy 엔드포인트 · 공개키). v0.8 전 PC 는 이 길이 없어(404) false */
+    suspend fun registerPush(endpoint: String, p256dh: String, auth: String): Boolean = optional {
+        val body = JSONObject().put("endpoint", endpoint).put("p256dh", p256dh).put("auth", auth).toString()
+            .toRequestBody(JSON_TYPE)
+        call(quick, { authed("$it/api/v1/push").post(body).build() }) { }
+    }
+
+    suspend fun unregisterPush(): Boolean = optional {
+        call(quick, { authed("$it/api/v1/push").delete().build() }) { }
+    }
+
+    /** PC 가 이 휴대폰에 시험 알림을 보내게 한다 — 안 되면 PC 가 알려 준 까닭으로 [PcException] */
+    suspend fun testPush() {
+        call(quick, { authed("$it/api/v1/push/test").post(ByteArray(0).toRequestBody(null)).build() }) { }
+    }
+
+    /** 휴대폰에서 일어난 일(녹음 시작 · 끝)을 PC 에 알린다. v0.8 전 PC 는 false */
+    suspend fun event(kind: String, durationMs: Long? = null): Boolean = optional {
+        val o = JSONObject().put("kind", kind)
+        durationMs?.let { o.put("durationMs", it) }
+        call(quick, { authed("$it/api/v1/events").post(o.toString().toRequestBody(JSON_TYPE)).build() }) { }
+    }
+
+    /** 새 판 PC 에만 있는 길 — 없으면(404) false */
+    private suspend fun optional(block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: PcException) {
+        if (e.status == 404) false else throw e
+    }
+
     suspend fun unpair() {
         call(quick, { authed("$it/api/v1/devices/self").delete().build() }) { }
     }
@@ -163,6 +194,8 @@ class PcClient(
                 else -> m.take(60)
             }
         }
+
+        private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 
         private fun hostPart(host: String) = if (host.contains(':')) "[$host]" else host
 

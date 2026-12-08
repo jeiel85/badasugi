@@ -1,0 +1,45 @@
+package com.jeiel85.badasugi.push
+
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * PC 가 보낸 알림 하나 (src-tauri/src/push.rs `Notice` 를 푼 것).
+ * [kind]: rec_started · rec_stopped · meeting · phone_done · phone_failed · test — 모르는 종류는 보통 알림으로 보인다.
+ */
+data class PcNotice(
+    val id: String,
+    val pcId: String,
+    val pcName: String,
+    val kind: String,
+    val title: String,
+    val body: String,
+    /** 일이 일어난 때 (유닉스 밀리초) */
+    val ts: Long,
+) {
+    companion object {
+        const val REC_STARTED = "rec_started"
+        const val REC_STOPPED = "rec_stopped"
+        const val MEETING = "meeting"
+        const val PHONE_DONE = "phone_done"
+        const val PHONE_FAILED = "phone_failed"
+
+        /** 읽지 못하면 [JSONException] — 판(v)이 1 이 아니거나, PC 번호 · 제목이 없으면 */
+        fun parse(json: String): PcNotice {
+            val o = JSONObject(json)
+            if (o.optInt("v", 0) != 1) throw JSONException("unknown version")
+            val pcId = o.optString("pcId")
+            val title = o.optString("title")
+            if (pcId.isEmpty() || title.isEmpty()) throw JSONException("missing pcId or title")
+            return PcNotice(
+                id = o.optString("id"),
+                pcId = pcId,
+                pcName = o.optString("pcName"),
+                kind = o.optString("kind"),
+                title = title.take(80),
+                body = o.optString("body").take(700),
+                ts = o.optLong("ts", 0L),
+            )
+        }
+    }
+}

@@ -12,6 +12,8 @@ import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.link.PcStore
 import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcSync
+import com.jeiel85.badasugi.push.PushRegistrar
+import com.jeiel85.badasugi.push.PushState
 import com.jeiel85.badasugi.record.RecorderController
 import com.jeiel85.badasugi.work.Jobs
 import com.jeiel85.badasugi.work.Notifications
@@ -19,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONException
 import java.io.IOException
 import okhttp3.OkHttpClient
@@ -98,6 +101,11 @@ class AppContainer(private val context: Context) {
         }.awaitAll()
     }
 
+    /** 알림을 켰으면 이 PC 에 알림 구독을 맡긴다 (연결한 직후) */
+    fun syncPush(l: PcLink) {
+        PushRegistrar.scope.launch { PushRegistrar.ensure(context, l, force = true) }
+    }
+
     /** 녹음 서비스가 녹음을 저장한 뒤 부른다 — 설정대로 받아 적기 · 보내기를 건다 */
     fun onRecordingSaved(id: String) {
         val s = settings.current
@@ -119,6 +127,8 @@ class BadasugiApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         Notifications.ensureChannels(this)
+        // 알림을 켰으면 연결한 PC 마다 구독을 맡겨 둔다 (꺼져 있던 PC · 다시 설치한 PC 가 따라잡게)
+        if (PushState(this).enabled) PushRegistrar.ensureAllAsync(this)
     }
 }
 

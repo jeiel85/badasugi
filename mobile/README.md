@@ -18,10 +18,10 @@ JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필�
 
 ```powershell
 .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
-.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.7.1
+.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.8.0
 ```
 
-- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.7.1`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
+- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.8.0`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
 - whisper.cpp 소스는 빌드할 때 `downloadWhisper` 작업이 고정 태그(v1.7.6)를 받아 **SHA-256 을 확인**한 뒤 `mobile/.cache/whisper/` 에 풀어 둔다 (한 번만 받는다).
 - 디버그 빌드도 whisper 네이티브 코드는 `-O3` 로 만든다 (`-O0` 이면 받아 적기가 수십 배 느리다).
 - ABI: `arm64-v8a`(휴대폰) · `x86_64`(에뮬레이터).
@@ -59,6 +59,7 @@ com.jeiel85.badasugi
 ├─ engine/              오디오 → 16 kHz PCM(AudioDecoder · Resampler) · 조각 나누기(PcmChunks)
 │                       whisper.cpp JNI(WhisperNative) · 엔진(LocalWhisperEngine · ApiSpeechEngine) · 모델 목록
 ├─ link/                PC 연결: QR 내용(PairPayload) · 지문 고정 TLS(PinnedTls) · API(PcClient) · 진행 가져오기(PcSync)
+├─ push/                PC 알림: UnifiedPush 연결(UnifiedPush · PushReceiver) · RFC 8291 풀기(WebPush) · 키 · 등록 상태(PushState) · PC 마다 구독 맡기기(PushRegistrar) · 알림 보이기(PcAlerts) · 휴대폰 → PC 알리기(PcEvents)
 ├─ work/                WorkManager 작업(받아 적기 · 보내기 · PC 진행 · 모델 받기)과 알림
 ├─ ui/                  theme(DESIGN.md 토큰) · 공용 컴포넌트 · home · detail · pc · settings 화면과 ViewModel
 └─ update/ (채널별)      github: GithubUpdater(릴리스 확인 · 받기 · SHA-256 · 설치) / play: 스토어 안내만
@@ -79,6 +80,13 @@ src/main/cpp/           whisper_jni.cpp(JNI 다리) · CMakeLists.txt(whisper.cp
 - `POST /api/v1/pair` 로 토큰을 받아 Keystore 로 감싸 둔다. 이후 `Authorization: Bearer`.
 - 보내기: `POST /api/v1/uploads?name=…&summarize=1|0` (본문 = 파일, `x-content-sha256`). 진행은 `GET /api/v1/uploads`, 끝나면 `GET /api/v1/sessions/{id}` 로 글 · 요약을 가져와 휴대폰에 저장한다.
 - 연결 끊기: `DELETE /api/v1/devices/self` (PC 에 닿지 않아도 휴대폰 쪽은 끊는다).
+
+## PC 알림 (v0.8.0 — docs/LINK.md › 알림)
+
+- **PC → 휴대폰**: 설정 › PC 알림 › **PC 알림 받기**를 켜면 ntfy 앱(UnifiedPush 배포자)에서 엔드포인트를 받아, 연결한 PC 마다 `POST /api/v1/push` 로 엔드포인트 · 공개키(p256dh) · 인증 비밀(auth)을 맡긴다. PC 가 RFC 8291 로 암호화해 보내므로 ntfy 는 내용을 못 본다. 키 쌍은 소프트웨어로 만들어 개인키 · 인증 비밀을 Keystore 키로 감싸 둔다(prefs `push`). 엔드포인트를 받을 때 · 앱을 켤 때 · PC 를 연결할 때 다시 맡긴다.
+- **PC 녹음 중**: `rec_started` 를 받으면 경과 시간이 도는 상시 알림, `rec_stopped` 로 같은 자리를 바꾼다. 끝 알림이 오지 않아도 8시간 뒤 사라진다.
+- **휴대폰 → PC**: 녹음을 시작 · 마치면 연결한 PC 마다 `POST /api/v1/events` (설정 › PC 알림 › **휴대폰 녹음을 PC 에 알리기**, 기본 켬). 닿지 않는 PC 는 건너뛴다.
+- **녹음 중 알림(Live Update)**: Android 16 이면 휴대폰 녹음 · PC 녹음 알림에 `FLAG_PROMOTED_ONGOING` 을 달아 상태 표시줄 칩 · Now Bar(갤럭시)에 녹음 시간이 보인다(`POST_PROMOTED_NOTIFICATIONS`). 사용자가 실시간 알림을 꺼 두었으면 설정에 켜는 단추가 보인다.
 
 ## 휴대폰에서 받아 적기
 

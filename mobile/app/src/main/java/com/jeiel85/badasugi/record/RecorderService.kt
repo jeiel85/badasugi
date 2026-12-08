@@ -14,6 +14,7 @@ import android.util.Log
 import com.jeiel85.badasugi.R
 import com.jeiel85.badasugi.container
 import com.jeiel85.badasugi.data.Recording
+import com.jeiel85.badasugi.push.PcEvents
 import com.jeiel85.badasugi.work.Notifications
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +114,7 @@ class RecorderService : Service() {
         val started = SystemClock.elapsedRealtime()
         current = id to started
         c.recorder.set(RecorderState.Recording(id, started))
+        PcEvents.tell(this, PcEvents.REC_STARTED)
     }
 
     private fun stopAndSave() {
@@ -127,6 +129,7 @@ class RecorderService : Service() {
         file = null
         c.recorder.set(RecorderState.Idle)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        PcEvents.tell(this, PcEvents.REC_STOPPED, duration)
         if (!ok || f == null || !f.isFile || f.length() == 0L) {
             // 너무 짧아 소리가 담기지 않음
             c.recordings.dir(id).deleteRecursively()
@@ -149,16 +152,20 @@ class RecorderService : Service() {
             this, 1, Intent(this, RecorderService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, Notifications.CH_RECORD)
+        val b = Notification.Builder(this, Notifications.CH_RECORD)
             .setSmallIcon(R.drawable.ic_stat_rec)
             .setContentTitle("녹음 중이에요")
             .setContentText("멈추면 설정대로 받아 적어요")
             .setUsesChronometer(true)
             .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
             .setOngoing(true)
+            .setCategory(Notification.CATEGORY_STATUS)
             .setContentIntent(Notifications.openApp(this))
             .addAction(Notification.Action.Builder(null, "멈추기", stop).build())
-            .build()
+        // 삼성 녹음 앱처럼 상태 표시줄 칩 · Now Bar 에 녹음 시간이 보이게 (Android 16)
+        Notifications.promote(b)
+        return b.build()
     }
 
     companion object {

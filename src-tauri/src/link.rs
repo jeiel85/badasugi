@@ -55,6 +55,9 @@ pub struct Device {
     pub token_sha256: String,
     pub paired_at: String,
     pub last_seen: String,
+    /// 휴대폰이 등록한 푸시 구독 (ntfy 엔드포인트 · 공개키) — 없으면 알림을 보내지 않는다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub push: Option<crate::push::PushSub>,
 }
 
 impl Device {
@@ -329,7 +332,16 @@ pub struct LinkStatus {
     port: u16,
     problem: Option<String>,
     addresses: Vec<String>,
-    devices: Vec<Device>,
+    devices: Vec<DeviceView>,
+}
+
+/// 설정 화면에 보일 휴대폰 — 푸시 구독 내용(엔드포인트 · 키) 대신 알림을 받는지만
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceView {
+    #[serde(flatten)]
+    device: Device,
+    alerts: bool,
 }
 
 #[tauri::command]
@@ -347,7 +359,12 @@ pub fn link_status(app: AppHandle) -> LinkStatus {
         port,
         problem: i.problem.clone(),
         addresses: hosts().iter().map(|h| h.to_string()).collect(),
-        devices: i.book.devices.clone(),
+        devices: i
+            .book
+            .devices
+            .iter()
+            .map(|d| DeviceView { alerts: d.push.is_some(), device: Device { push: None, ..d.clone() } })
+            .collect(),
     }
 }
 
@@ -524,6 +541,13 @@ async fn route(app: &AppHandle, req: Request<Incoming>, device: &Device, method:
         (Method::GET, "/api/v1/templates") => templates(app),
         (Method::GET, "/api/v1/sessions") => sessions(app, req.uri().query()),
         (Method::GET, p) if p.starts_with("/api/v1/sessions/") => session(app, &p["/api/v1/sessions/".len()..]),
+        (Method::POST, "/api/v1/push") => push_subscribe(app, req, device).await,
+        (Method::DELETE, "/api/v1/push") => {
+            set_push(app, &device.id, None);
+            json(StatusCode::OK, &serde_json::json!({ "ok": true }))
+        }
+        (Method::POST, "/api/v1/push/test") => push_test(app, device).await,
+        (Method::POST, "/api/v1/events") => phone_event(app, req, device).await,
         (Method::DELETE, "/api/v1/devices/self") => {
             let link = app.state::<Link>();
             let mut i = link.inner.lock();
@@ -623,6 +647,8 @@ async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp
         token_sha256: hex::encode(sha256(token.as_bytes())),
         paired_at: now_str(),
         last_seen: now_str(),
+        // 다시 등록하면 알림도 휴대폰이 새로 등록한다 (새 토큰과 함께)
+        push: None,
     });
     i.book.save(&link.book_path);
     let pc_id = i.book.pc_id.clone();
@@ -727,6 +753,7 @@ async fn upload(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Res
     if len.is_some_and(|l| l > MAX_UPLOAD) {
         return error(StatusCode::PAYLOAD_TOO_LARGE, "녹음이 너무 커요 (2GB 까지)");
     }
+    toast(app, "휴대폰에서 녹음을 받는 중이에요", &format!("{} · {name}", device.label()));
     let inbox = app.state::<Link>().inbox.clone();
     let id = format!("{}-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"), hex::encode(random::<3>()));
     let tmp_dir = inbox.join(format!(".part-{id}"));
@@ -850,6 +877,184 @@ fn session(app: &AppHandle, id: &str) -> Resp {
             "lines": lines,
         }),
     )
+}
+
+// ───────────────────────── 알림 (push.rs · Windows 알림) ─────────────────────────
+
+/// 알림을 받을 휴대폰 (기기 id · 구독)
+fn subscribers(app: &AppHandle, only: Option<&str>) -> (String, Vec<(String, crate::push::PushSub)>) {
+    let link = app.state::<Link>();
+    let i = link.inner.lock();
+    let subs = i
+        .book
+        .devices
+        .iter()
+        .filter(|d| only.is_none_or(|id| d.id == id))
+        .filter_map(|d| d.push.clone().map(|p| (d.id.clone(), p)))
+        .collect();
+    (i.book.pc_id.clone(), subs)
+}
+
+fn set_push(app: &AppHandle, device_id: &str, sub: Option<crate::push::PushSub>) {
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let Some(d) = i.book.devices.iter_mut().find(|d| d.id == device_id) else {
+        return;
+    };
+    if d.push == sub {
+        return;
+    }
+    d.push = sub;
+    i.book.save(&link.book_path);
+    drop(i);
+    let _ = app.emit("bd://link", serde_json::json!({ "kind": "alerts" }));
+}
+
+/// 휴대폰에 알린다 — 연결을 켰고 구독한 휴대폰이 있을 때만. 보내기는 따로 돌린다 (중계 서버를 기다리지 않게)
+/// `ttl` 이 지나도록 휴대폰에 닿지 못하면 중계 서버가 버린다 (지난 '녹음 중' 알림이 뒤늦게 뜨지 않게)
+pub fn tell_phones(app: &AppHandle, only: Option<&str>, kind: &str, title: &str, body: &str, ttl: Duration) {
+    if !app.state::<AppState>().settings.lock().link_enabled {
+        return;
+    }
+    let (pc_id, subs) = subscribers(app, only);
+    if subs.is_empty() {
+        return;
+    }
+    let notice = crate::push::Notice::new(&pc_id, &pc_name(), kind, title, body);
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("bd-push".into()).spawn(move || {
+        for (device_id, sub) in subs {
+            match crate::push::send(&sub, &notice, ttl) {
+                crate::push::Sent::Ok => {}
+                crate::push::Sent::Gone => {
+                    log::info!("중계 서버가 휴대폰 알림 주소를 모름 — 구독을 지움");
+                    set_push(&app, &device_id, None);
+                }
+                crate::push::Sent::Failed(e) => log::warn!("휴대폰 알림을 보내지 못함 ({}): {e}", notice.kind),
+            }
+        }
+    });
+}
+
+/// 휴대폰이 보낸 녹음을 받아 적었다 (`failure` 가 있으면 못 했다) — 그 휴대폰에만
+pub fn tell_phone_done(app: &AppHandle, device_id: &str, name: &str, failure: Option<&str>) {
+    let day = Duration::from_secs(24 * 3600);
+    match failure {
+        None => tell_phones(app, Some(device_id), "phone_done", "받아 적었어요", name, day),
+        Some(why) => tell_phones(app, Some(device_id), "phone_failed", "받아 적지 못했어요", &format!("{name} — {why}"), day),
+    }
+}
+
+/// 녹음 시작 · 끝을 휴대폰에 알렸는지 · 언제 시작했는지 (녹음 폴더 파일 받아쓰기는 알리지 않는다)
+static REC_TOLD: Mutex<Option<Instant>> = parking_lot::const_mutex(None);
+
+/// 녹음 상태가 바뀔 때 (main.rs set_rec) — 녹음 시작 · 끝을 휴대폰에 알린다
+pub fn on_rec_state(app: &AppHandle, state: crate::RecState) {
+    let mut told = REC_TOLD.lock();
+    match state {
+        crate::RecState::Recording if told.is_none() && !crate::watch::job_running(app) => {
+            *told = Some(Instant::now());
+            drop(told);
+            // 10분 안에 닿지 못하면 버린다 — 늦게 닿은 '녹음 중' 알림은 틀린 알림이다
+            tell_phones(app, None, "rec_started", "PC 에서 녹음 중이에요", "", Duration::from_secs(600));
+        }
+        crate::RecState::Idle => {
+            if let Some(started) = told.take() {
+                drop(told);
+                let mins = (started.elapsed().as_secs() + 30) / 60;
+                let body = if mins == 0 { "1분이 안 되는 녹음".to_string() } else { format!("{mins}분 녹음") };
+                tell_phones(app, None, "rec_stopped", "PC 녹음이 끝났어요", &body, Duration::from_secs(3600));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 회의 앱이 마이크를 쓰기 시작했는데 녹음하지 않고 있다 (meeting.rs)
+pub fn tell_meeting(app: &AppHandle, meeting_app: &str, event: Option<&str>) {
+    let body = match event {
+        Some(e) => format!("{meeting_app} · {e} — PC 에서 받아쓸지 물어보고 있어요"),
+        None => format!("{meeting_app} — PC 에서 받아쓸지 물어보고 있어요"),
+    };
+    tell_phones(app, None, "meeting", "회의가 시작된 것 같아요", &body, Duration::from_secs(300));
+}
+
+/// Windows 알림 (휴대폰에서 일어난 일)
+fn toast(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        log::warn!("Windows 알림을 띄우지 못함: {e}");
+    }
+}
+
+async fn push_subscribe(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Resp {
+    let body = match read_small(req, 4096).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let Ok(sub) = serde_json::from_slice::<crate::push::PushSub>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "알림 등록 내용을 읽지 못했어요");
+    };
+    if let Err(msg) = crate::push::validate(&sub) {
+        return error(StatusCode::BAD_REQUEST, msg);
+    }
+    set_push(app, &device.id, Some(sub));
+    log::info!("휴대폰({})이 알림을 등록함", device.label());
+    json(StatusCode::OK, &serde_json::json!({ "ok": true }))
+}
+
+/// 시험 알림 — 이 휴대폰에만, 보내지는지 기다려 결과를 돌려준다
+async fn push_test(app: &AppHandle, device: &Device) -> Resp {
+    let (pc_id, subs) = subscribers(app, Some(&device.id));
+    let Some((_, sub)) = subs.into_iter().next() else {
+        return error(StatusCode::CONFLICT, "이 휴대폰은 PC 에 알림을 등록하지 않았어요");
+    };
+    let notice = crate::push::Notice::new(&pc_id, &pc_name(), "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요");
+    let sent = tokio::task::spawn_blocking(move || crate::push::send(&sub, &notice, Duration::from_secs(600))).await;
+    match sent {
+        Ok(crate::push::Sent::Ok) => json(StatusCode::OK, &serde_json::json!({ "ok": true })),
+        Ok(crate::push::Sent::Gone) => {
+            set_push(app, &device.id, None);
+            error(StatusCode::GONE, "중계 서버가 이 휴대폰의 알림 주소를 몰라요 — 알림을 다시 켜 주세요")
+        }
+        Ok(crate::push::Sent::Failed(e)) => error(StatusCode::BAD_GATEWAY, &format!("알림을 보내지 못했어요 ({e})")),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "알림을 보내지 못했어요"),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PhoneEvent {
+    kind: String,
+    /// 녹음한 시간 (끝났을 때)
+    #[serde(default)]
+    duration_ms: Option<u64>,
+}
+
+/// 휴대폰에서 일어난 일 — Windows 알림으로 보인다
+async fn phone_event(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Resp {
+    let body = match read_small(req, 1024).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let Ok(ev) = serde_json::from_slice::<PhoneEvent>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "알림 내용을 읽지 못했어요");
+    };
+    match ev.kind.as_str() {
+        "rec_started" => toast(app, "휴대폰에서 녹음을 시작했어요", device.label()),
+        "rec_stopped" => {
+            let mins = ev.duration_ms.map(|ms| (ms / 1000 + 30) / 60);
+            let body = match mins {
+                Some(0) => format!("{} · 1분이 안 되는 녹음", device.label()),
+                Some(m) => format!("{} · {m}분 녹음", device.label()),
+                None => device.label().to_string(),
+            };
+            toast(app, "휴대폰 녹음이 끝났어요", &body);
+        }
+        _ => return error(StatusCode::BAD_REQUEST, "모르는 알림이에요"),
+    }
+    log::info!("휴대폰({})에서 알림: {}", device.label(), ev.kind);
+    json(StatusCode::OK, &serde_json::json!({ "ok": true }))
 }
 
 #[cfg(test)]
