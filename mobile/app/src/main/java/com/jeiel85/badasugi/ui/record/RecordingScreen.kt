@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -143,27 +145,31 @@ internal fun RecordingContent(
             }
             Gap(20.dp)
             Waveform(levels, paused = rec.paused, modifier = Modifier.fillMaxWidth().height(140.dp))
-            if (rec.marks.isNotEmpty()) {
-                Gap(12.dp)
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rec.marks.forEach { m ->
-                        Row(
-                            Modifier.clip(RoundedCornerShape(999.dp)).background(bd.warn.copy(alpha = 0.12f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            BdIcon(R.drawable.ic_star_filled, null, tint = bd.warn, size = 13.dp)
-                            HGap(6.dp)
-                            Text(fmtClock(m), style = MaterialTheme.typography.labelMedium.merge(Tabular), color = bd.warn)
+            // 중요 표시가 많아져도 아래 '끝나면' 카드와 버튼이 밀려나지 않게 남는 칸 안에서만 넘겨 본다
+            val marksScroll = rememberScrollState()
+            LaunchedEffect(rec.marks.size) { marksScroll.animateScrollTo(marksScroll.maxValue) }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(marksScroll)) {
+                if (rec.marks.isNotEmpty()) {
+                    Gap(12.dp)
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rec.marks.forEach { m ->
+                            Row(
+                                Modifier.clip(RoundedCornerShape(999.dp)).background(bd.warn.copy(alpha = 0.12f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BdIcon(R.drawable.ic_star_filled, null, tint = bd.warn, size = 13.dp)
+                                HGap(6.dp)
+                                Text(fmtClock(m), style = MaterialTheme.typography.labelMedium.merge(Tabular), color = bd.warn)
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
             BdCard(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text("끝나면", style = MaterialTheme.typography.labelMedium, color = bd.muted)
                 Gap(2.dp)

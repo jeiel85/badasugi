@@ -158,7 +158,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val routes = c.pc.routes
     val defaultPc = c.pc.defaultId
 
-    /** 녹음 id → 받아 적은 글(미리보기 · 찾기용). 다 된 녹음만, 상태가 바뀌면 다시 읽는다 */
+    /** 녹음 id → 받아 적은 글(미리보기 · 찾기용). 다 된 녹음만, 받아 적은 글 파일이 바뀌면 다시 읽는다 */
     internal val texts = MutableStateFlow<Map<String, RowText>>(emptyMap())
     private val textKeys = HashMap<String, String>()
 
@@ -177,8 +177,10 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         texts.update { m -> m.filterKeys { it in ids } }
         textKeys.keys.retainAll(ids)
         for (r in list) {
-            if (r.state != RecordingState.DONE) continue
-            val key = "${r.state}|${r.message}|${r.uploadId}"
+            if (r.state != RecordingState.DONE) { textKeys.remove(r.id); continue }
+            // 다시 받아 적어도 상태 · 메시지 · 보낸 번호는 같을 수 있어 파일을 고친 시각까지 본다
+            val stamp = withContext(Dispatchers.IO) { c.recordings.transcriptStamp(r.id) }
+            val key = "${r.message}|${r.uploadId}|$stamp"
             if (textKeys[r.id] == key) continue
             textKeys[r.id] = key
             val t = withContext(Dispatchers.IO) { c.recordings.transcript(r.id) } ?: continue

@@ -363,7 +363,8 @@ internal class PlayerState(private val file: java.io.File) {
 
     private fun start(p: MediaPlayer) {
         p.start()
-        if (speed != 1f) runCatching { p.playbackParams = p.playbackParams.setSpeed(speed) }
+        // 멈춘 동안 속도를 바꿨을 수 있으니 1.0× 이어도 매번 맞춘다
+        runCatching { p.playbackParams = p.playbackParams.setSpeed(speed) }
         playing = true
         started = true
     }

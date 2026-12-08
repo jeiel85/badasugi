@@ -128,6 +128,9 @@ class RecordingStore(context: Context) {
             .getOrNull()
     }
 
+    /** 받아 적은 글이 바뀌었는지 알아보는 표 (파일을 고친 시각, 없으면 0) — 다시 받아 적으면 바뀐다 */
+    fun transcriptStamp(id: String): Long = transcriptFile(id).lastModified()
+
     fun saveTranscript(id: String, t: Transcript) {
         atomicWrite(transcriptFile(id), t.toJson().toString())
     }
