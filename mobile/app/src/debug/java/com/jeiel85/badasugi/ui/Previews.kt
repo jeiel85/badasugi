@@ -19,7 +19,7 @@ import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.record.RecorderState
 import com.jeiel85.badasugi.ui.detail.LineRow
 import com.jeiel85.badasugi.ui.detail.Tabs
-import com.jeiel85.badasugi.ui.home.RecorderCard
+import com.jeiel85.badasugi.ui.home.RecordDock
 import com.jeiel85.badasugi.ui.home.RecordingRow
 import com.jeiel85.badasugi.ui.pc.PcRow
 import com.jeiel85.badasugi.ui.pc.KindRoutesCard
@@ -40,15 +40,17 @@ private fun Screen(dark: Boolean, content: @Composable () -> Unit) = BadasugiThe
 
 @Composable
 private fun HomeSample() {
-    RecorderCard(RecorderState.Idle, {}, AutoSend(kinds, "small_group", "교회 소그룹", "집 PC"))
     SectionLabel("오늘")
     RecordingRow(Recording("a", "12월 8일 오후 3:00 녹음 - 목장 모임 · 로마서 8장 나눔과 기도 제목", now - 3_600_000, 3_120_000,
-        state = RecordingState.DONE, templateName = "교회 소그룹")) {}
+        state = RecordingState.DONE, templateName = "교회 소그룹", uploadId = "u", marks = listOf(600_000, 1_200_000)),
+        preview = "로마서 8장 말씀 나눔 · 기도 제목 · 다음 모임 장소", pcLabel = "집 PC") {}
     RecordingRow(Recording("b", "12월 8일 오전 10:12 녹음", now - 7_200_000, 754_000, state = RecordingState.SENT_TO_PC, progress = 42,
         templateName = "일반 회의")) {}
     SectionLabel("어제")
     RecordingRow(Recording("c", "12월 7일 오후 8:40 녹음", now - 90_000_000, 61_000, state = RecordingState.FAILED,
-        message = "PC 에 닿지 않아요 — PC 가 켜져 있고 PC · 휴대폰 모두 Tailscale 이 켜져 있는지 봐 주세요")) {}
+        message = "PC 에 닿지 않아요 — PC 가 켜져 있고 PC · 휴대폰 모두 Tailscale 이 켜져 있는지 봐 주세요"), onRetry = {}) {}
+    RecordDock(RecorderState.Idle, {}, AutoSend(kinds, "small_group", "교회 소그룹", "집 PC"))
+    RecordDock(RecorderState.Recording("r", 0L, marks = listOf(60_000)), {})
 }
 
 @Preview(name = "home-light", widthDp = 380, heightDp = 760)
@@ -117,13 +119,39 @@ private val kinds = listOf(
 fun PcsLight() = Screen(false) {
     SectionLabel("연결한 PC")
     BdCard(Modifier.fillMaxWidth()) {
-        PcRow(link("1", "DESKTOP-5BP128L", alias = "집 PC"), PcStatus(info = PcInfo("1", "DESKTOP-5BP128L", "0.6.0", false, null)), shown = true,
-            onClick = {}, onRename = {}, onUnpair = {})
+        PcRow(link("1", "DESKTOP-5BP128L", alias = "집 PC"), PcStatus(info = PcInfo("1", "DESKTOP-5BP128L", "0.6.0", false, null)), isDefault = true,
+            onRename = {}, onUnpair = {})
         androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 10.dp), color = bd.line)
         PcRow(link("2", "회사 PC"), PcStatus(error = "PC 에 닿지 않아요 — PC 가 켜져 있고 PC · 휴대폰 모두 Tailscale 이 켜져 있는지 봐 주세요"),
-            shown = false, onClick = {}, onRename = {}, onUnpair = {})
+            isDefault = false, onRename = {}, onUnpair = {})
     }
     SecondaryButton("PC 하나 더 연결하기", {})
     val pcs = listOf(link("1", "DESKTOP-5BP128L", alias = "집 PC"), link("2", "회사 PC"))
     KindRoutesCard(pcs, kinds, emptyMap(), mapOf("small_group" to "1", "meeting" to "2"), pcs[1], onRoute = { _, _ -> }, onFallback = {})
+}
+
+private val sampleLevels = List(36) { i -> (0.15f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.55f) * kotlin.math.cos(i * 0.21f))) }
+
+@Composable
+private fun RecordingSample(paused: Boolean) = com.jeiel85.badasugi.ui.record.RecordingContent(
+    RecorderState.Recording("r", 0L, pausedAt = if (paused) 1L else null, marks = listOf(724_000, 1_307_000)),
+    startedWall = now - 1_458_000, elapsed = 1_458_000, levels = sampleLevels,
+    after = "집 PC 로 보내 받아 적어요", auto = AutoSend(kinds, "small_group", "교회 소그룹", "집 PC"),
+    onKind = { _, _ -> }, onMark = {}, onStop = {}, onTogglePause = {}, onCollapse = {},
+)
+
+@Preview(name = "recording-light", widthDp = 380, heightDp = 800)
+@Composable
+fun RecordingLight() = BadasugiTheme(dark = false) { RecordingSample(paused = false) }
+
+@Preview(name = "recording-paused-dark", widthDp = 380, heightDp = 800)
+@Composable
+fun RecordingPausedDark() = BadasugiTheme(dark = true) { RecordingSample(paused = true) }
+
+@Preview(name = "player-light", widthDp = 380, heightDp = 140)
+@Composable
+fun PlayerLight() = BadasugiTheme(dark = false) {
+    com.jeiel85.badasugi.ui.detail.PlayerBar(
+        com.jeiel85.badasugi.ui.detail.PlayerState(java.io.File("없음")), marks = listOf(724_000, 1_307_000), fallbackDur = 2_520_000,
+    )
 }

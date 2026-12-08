@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -48,6 +50,7 @@ import com.jeiel85.badasugi.ui.SectionLabel
 import com.jeiel85.badasugi.ui.Tabular
 import com.jeiel85.badasugi.ui.TopBar
 import com.jeiel85.badasugi.ui.fmtBytes
+import com.jeiel85.badasugi.ui.pc.PcConnectSection
 import com.jeiel85.badasugi.ui.theme.bd
 import com.jeiel85.badasugi.update.UpdateSection
 import com.jeiel85.badasugi.work.Jobs
@@ -63,24 +66,27 @@ class SettingsViewModel(val c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun SettingsScreen(c: AppContainer) {
+fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(c) }
     val s by vm.settings.collectAsState()
     val keys by vm.keys.collectAsState()
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar("설정")
+    // 처음 화면을 덮고 터치도 막는다
+    Surface(Modifier.fillMaxSize(), color = bd.bg) { Column(Modifier.fillMaxSize()) {
+        TopBar("설정", onBack = onBack)
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().navigationBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item { PcConnectSection(c) }
             item {
+                Gap(8.dp)
                 SectionLabel("녹음이 끝나면")
                 BdCard(Modifier.fillMaxWidth()) {
                     Choice("어떻게 할지 물어봐요", s.afterRecord == AfterRecord.ASK) { vm.update { it.copy(afterRecord = AfterRecord.ASK) } }
                     Choice("휴대폰에서 받아 적어요", s.afterRecord == AfterRecord.PHONE) { vm.update { it.copy(afterRecord = AfterRecord.PHONE) } }
-                    Choice("PC 로 보내요", s.afterRecord == AfterRecord.PC, "녹음 화면에서 고른 녹음 종류로, 그 종류에 정해 둔 PC 로 보내요(PC 탭). PC 가 연결돼 있지 않으면 물어봐요") { vm.update { it.copy(afterRecord = AfterRecord.PC) } }
+                    Choice("PC 로 보내요", s.afterRecord == AfterRecord.PC, "녹음 화면에서 고른 녹음 종류로, 그 종류에 정해 둔 PC 로 보내요(위 'PC 연결'). PC 가 연결돼 있지 않으면 물어봐요") { vm.update { it.copy(afterRecord = AfterRecord.PC) } }
                 }
             }
             item {
@@ -150,7 +156,7 @@ fun SettingsScreen(c: AppContainer) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

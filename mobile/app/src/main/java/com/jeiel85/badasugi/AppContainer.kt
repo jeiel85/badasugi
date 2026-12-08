@@ -72,7 +72,7 @@ class AppContainer(private val context: Context) {
 
     /**
      * 녹음을 PC 로 보낸다 — 고른 PC · 요약 여부 · 녹음 종류를 녹음에 적어 두고(다시 시도해도 같게) 보내기를 건다.
-     * 고른 종류는 다음에 먼저 고르도록 기억한다. 어느 PC 로 보낼지는 PC 탭의 '종류별로 보낼 PC'가 정하므로
+     * 고른 종류는 다음에 먼저 고르도록 기억한다. 어느 PC 로 보낼지는 설정 → PC 연결의 '종류별로 보낼 PC'가 정하므로
      * 한 번 다른 PC 로 보냈다고 그 설정을 바꾸지 않는다
      */
     fun sendToPc(id: String, pcId: String, summarize: Boolean, template: String?, templateName: String?) {

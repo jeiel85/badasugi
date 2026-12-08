@@ -23,8 +23,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +63,37 @@ import com.jeiel85.badasugi.ui.SummaryView
 import com.jeiel85.badasugi.ui.aiTitle
 import com.jeiel85.badasugi.ui.send.SendToPcSheet
 import com.jeiel85.badasugi.ui.fmtClock
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import com.jeiel85.badasugi.ui.BdIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -126,6 +155,8 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var sending by rememberSaveable { mutableStateOf(false) }
     var showText by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val player = rememberPlayer(vm.audioFile)
 
     val rec = r
     LaunchedEffect(rec?.state) {
@@ -135,21 +166,34 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
         }
     }
 
-    // 아래 탭을 덮고 터치도 막는다
+    // 처음 화면을 덮고 터치도 막는다
     Surface(Modifier.fillMaxSize(), color = bd.bg) { Column(Modifier.fillMaxSize()) {
+        val text = t?.let { tr -> textFor(rec, tr) }
         TopBar("", onBack = onBack) {
-            val text = t?.let { tr -> textFor(rec, tr) }
-            IconAction(R.drawable.ic_copy, "복사", { text?.let { copy(context, it) } }, enabled = text != null)
             IconAction(R.drawable.ic_share, "공유", { text?.let { share(context, rec?.title ?: "받아쓰기", it) } }, enabled = text != null)
-            IconAction(R.drawable.ic_trash, "지우기", { confirmDelete = true })
+            if (rec != null) Box {
+                IconAction(R.drawable.ic_more, "더 보기", { menu = true })
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(bd.elev)) {
+                    MenuItem("받아 적은 글 복사", enabled = text != null) { menu = false; text?.let { copy(context, it) } }
+                    if (!rec.busy) {
+                        if (links.isNotEmpty()) MenuItem(if (rec.uploadId != null) "PC 로 다시 보내기" else "PC 로 보내기") { menu = false; sending = true }
+                        MenuItem(if (rec.state == RecordingState.DONE) "휴대폰에서 다시 받아 적기" else "휴대폰에서 받아 적기") { menu = false; vm.transcribe() }
+                    }
+                    HorizontalDivider(color = bd.line)
+                    MenuItem("지우기", danger = true) { menu = false; confirmDelete = true }
+                }
+            }
         }
         if (rec == null) {
             Text("지운 녹음이에요", color = bd.muted, modifier = Modifier.padding(24.dp))
             return@Column
         }
+        val tr = t
+        // 재생 위치에 해당하는 줄 — 한 번이라도 재생했을 때만 칠한다
+        val current = if (tr != null && player.started) tr.lines.indexOfLast { it.startMs <= player.pos } else -1
         LazyColumn(
-            Modifier.fillMaxSize().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
             item {
                 // 제목은 머리줄이 아니라 여기서 — AI 가 붙인 긴 제목도 잘리지 않게
@@ -161,14 +205,11 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
                 ).joinToString(" · ")
                 Text(meta, style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted)
                 Gap(14.dp)
-                Player(vm.audioFile)
-                Gap(12.dp)
                 if (rec.state != RecordingState.DONE || rec.message != null) {
                     StatusCard(rec, linked = links.isNotEmpty(), onPhone = vm::transcribe, onPc = { sending = true }, onCancel = vm::cancel)
                     Gap(16.dp)
                 }
             }
-            val tr = t
             if (tr != null) {
                 val summary = tr.summary?.takeIf { it.isNotBlank() }
                 if (summary != null) {
@@ -185,26 +226,19 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
                         if (tr.lines.isEmpty()) Text("말소리를 찾지 못했어요", color = bd.muted, style = MaterialTheme.typography.bodyMedium)
                     }
                     itemsIndexed(tr.lines) { i, line ->
-                        LineRow(line, showSpeaker = line.speaker != null && line.speaker != tr.lines.getOrNull(i - 1)?.speaker)
+                        LineRow(
+                            line, showSpeaker = line.speaker != null && line.speaker != tr.lines.getOrNull(i - 1)?.speaker,
+                            active = i == current,
+                            onClick = if (player.available) ({ player.seek(line.startMs, play = true) }) else null,
+                        )
                     }
                     if (summary != null) tr.engine?.let { e ->
                         item { Gap(8.dp); Text(e, style = MaterialTheme.typography.bodySmall, color = bd.muted) }
                     }
                 }
             }
-            if (rec.state == RecordingState.DONE && rec.message == null) {
-                item {
-                    Gap(24.dp)
-                    HorizontalDivider(color = bd.line)
-                    Gap(8.dp)
-                    Text("다시 받아 적기", style = MaterialTheme.typography.bodySmall, color = bd.muted, modifier = Modifier.padding(start = 4.dp))
-                    Row {
-                        QuietButton("휴대폰에서", vm::transcribe)
-                        if (links.isNotEmpty()) QuietButton("PC로 보내기", { sending = true })
-                    }
-                }
-            }
         }
+        PlayerBar(player, rec.marks, rec.durationMs)
     } }
 
     if (sending) SendToPcSheet(c, id, onDismiss = { sending = false })
@@ -224,6 +258,14 @@ fun DetailScreen(c: AppContainer, id: String, onBack: () -> Unit) {
             containerColor = bd.elev,
         )
     }
+}
+
+@Composable
+private fun MenuItem(text: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, color = when { !enabled -> bd.muted; danger -> bd.rec; else -> bd.text }) },
+        onClick = onClick, enabled = enabled,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -252,7 +294,7 @@ private fun StatusCard(r: Recording, linked: Boolean, onPhone: () -> Unit, onPc:
         }
         if (!linked && !r.busy) {
             Gap(6.dp)
-            Text("PC 로 보내려면 PC 탭에서 먼저 연결해요", style = MaterialTheme.typography.bodySmall, color = bd.muted)
+            Text("PC 로 보내려면 설정 → PC 연결에서 먼저 연결해요", style = MaterialTheme.typography.bodySmall, color = bd.muted)
         }
     }
 }
@@ -279,8 +321,13 @@ internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) 
 }
 
 @Composable
-internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean, active: Boolean = false, onClick: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(if (active) bd.accentSoft else Color.Transparent)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "여기부터 듣기", onClick = onClick) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
         if (showSpeaker) {
             Gap(6.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,55 +338,199 @@ internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean) {
             Gap(2.dp)
         }
         Row {
-            Text(fmtClock(l.startMs), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted, modifier = Modifier.width(52.dp).padding(top = 4.dp))
+            Text(fmtClock(l.startMs), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = if (active) bd.accent else bd.muted, modifier = Modifier.width(52.dp).padding(top = 4.dp))
+            // 줄을 누르면 그 시각부터 듣는다 — 글은 길게 눌러 골라 복사할 수 있다
             SelectionContainer(Modifier.weight(1f)) { Text(l.text, style = MaterialTheme.typography.bodyLarge, color = bd.text) }
         }
     }
     HorizontalDivider(color = bd.line)
 }
 
-@Composable
-private fun Player(file: java.io.File) {
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var pos by remember { mutableStateOf(0) }
-    var dur by remember { mutableStateOf(0) }
-    DisposableEffect(file) {
-        onDispose {
-            player?.release()
-            player = null
-        }
-    }
-    LaunchedEffect(playing) {
-        while (playing) {
-            player?.let { pos = it.currentPosition }
-            delay(200)
-        }
-    }
-    fun ensure(): MediaPlayer? = player ?: runCatching {
+/** 녹음 재생 — 화면이 사라지면 놓는다. 속도는 재생할 때 맞춘다(멈춘 채 바꾸면 기기에 따라 재생이 시작돼서) */
+@Stable
+internal class PlayerState(private val file: java.io.File) {
+    private var player: MediaPlayer? = null
+    var playing by mutableStateOf(false); private set
+    var pos by mutableLongStateOf(0L); private set
+    var dur by mutableLongStateOf(0L); private set
+    var speed by mutableFloatStateOf(1f); private set
+    /** 한 번이라도 재생하거나 옮겼는지 — 그 전에는 지금 줄을 칠하지 않는다 */
+    var started by mutableStateOf(false); private set
+    val available: Boolean get() = file.isFile
+
+    private fun ensure(): MediaPlayer? = player ?: runCatching {
         MediaPlayer().apply {
             setDataSource(file.absolutePath)
             prepare()
-            setOnCompletionListener { playing = false; pos = 0; seekTo(0) }
+            setOnCompletionListener { this@PlayerState.playing = false; this@PlayerState.pos = 0; seekTo(0) }
         }
-    }.getOrNull()?.also { player = it; dur = it.duration }
+    }.getOrNull()?.also { player = it; dur = it.duration.toLong() }
 
-    BdCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "멈춤" else "재생", {
-                val p = ensure() ?: return@IconAction
-                if (playing) { p.pause(); playing = false } else { p.start(); playing = true }
-            }, enabled = file.isFile, tint = bd.text)
-            Slider(
-                value = if (dur > 0) pos.toFloat() / dur else 0f,
-                onValueChange = { f -> ensure()?.let { p -> pos = (f * p.duration).toInt(); p.seekTo(pos) } },
-                modifier = Modifier.weight(1f),
-                enabled = file.isFile,
-                colors = SliderDefaults.colors(thumbColor = bd.accent, activeTrackColor = bd.accent, inactiveTrackColor = bd.sunken),
-            )
-            HGap(8.dp)
-            Text(fmtClock(pos.toLong()), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted)
+    fun toggle() {
+        val p = ensure() ?: return
+        if (playing) { p.pause(); playing = false } else start(p)
+    }
+
+    private fun start(p: MediaPlayer) {
+        p.start()
+        // 멈춘 동안 속도를 바꿨을 수 있으니 1.0× 이어도 매번 맞춘다
+        runCatching { p.playbackParams = p.playbackParams.setSpeed(speed) }
+        playing = true
+        started = true
+    }
+
+    fun seek(ms: Long, play: Boolean = false) {
+        val p = ensure() ?: return
+        pos = ms.coerceIn(0, dur.coerceAtLeast(0))
+        p.seekTo(pos.toInt())
+        started = true
+        if (play && !playing) start(p)
+    }
+
+    fun skip(deltaMs: Long) = seek(pos + deltaMs)
+
+    fun nextSpeed() {
+        speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
+        val p = player ?: return
+        if (playing) runCatching { p.playbackParams = p.playbackParams.setSpeed(speed) }
+    }
+
+    fun tick() { player?.takeIf { playing }?.let { pos = it.currentPosition.toLong() } }
+
+    fun release() {
+        player?.release()
+        player = null
+        playing = false
+    }
+
+    companion object {
+        val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+    }
+}
+
+@Composable
+internal fun rememberPlayer(file: java.io.File): PlayerState {
+    val state = remember(file) { PlayerState(file) }
+    DisposableEffect(state) { onDispose { state.release() } }
+    LaunchedEffect(state.playing) {
+        while (state.playing) {
+            state.tick()
+            delay(200)
         }
+    }
+    return state
+}
+
+/** 아래에 붙은 재생 막대: 위치(중요 표시는 노란 눈금) · 10초 뒤로 · 재생 · 10초 앞으로 · 속도 */
+@Composable
+internal fun PlayerBar(p: PlayerState, marks: List<Long>, fallbackDur: Long) {
+    val dur = if (p.dur > 0) p.dur else fallbackDur
+    Surface(color = bd.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            HorizontalDivider(color = bd.lineStrong)
+            SeekBar(
+                fraction = if (dur > 0) p.pos.toFloat() / dur else 0f,
+                marks = if (dur > 0) marks.map { it.toFloat() / dur } else emptyList(),
+                enabled = p.available,
+                onSeek = { f -> p.seek((f * dur).toLong()) },
+                step = if (dur > 0) (10_000f / dur).coerceAtMost(1f) else 0.1f,
+                position = "${fmtClock(p.pos)} / ${fmtClock(dur)}",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${fmtClock(p.pos)} / ${fmtClock(dur)}",
+                    style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted,
+                    modifier = Modifier.weight(1f),
+                )
+                TextAction("−10", "10초 뒤로", enabled = p.available) { p.skip(-10_000) }
+                HGap(4.dp)
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(if (p.available) bd.text else bd.muted)
+                        .clickable(enabled = p.available) { p.toggle() }
+                        .semantics { contentDescription = if (p.playing) "멈춤" else "재생" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BdIcon(if (p.playing) R.drawable.ic_pause else R.drawable.ic_play, null, tint = bd.bg, size = 22.dp)
+                }
+                HGap(4.dp)
+                TextAction("+10", "10초 앞으로", enabled = p.available) { p.skip(10_000) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    Surface(
+                        onClick = { p.nextSpeed() }, enabled = p.available,
+                        shape = RoundedCornerShape(999.dp), color = bd.surface, border = BorderStroke(1.dp, bd.lineStrong),
+                        modifier = Modifier.semantics { contentDescription = "재생 속도 ${speedLabel(p.speed)}" },
+                    ) {
+                        Text(speedLabel(p.speed), style = MaterialTheme.typography.labelMedium.merge(Tabular), color = bd.text,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun speedLabel(s: Float): String = (if (s == s.toInt().toFloat()) "%.1f" else "%s").format(s) + "×"
+
+@Composable
+private fun TextAction(text: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge.merge(Tabular), color = if (enabled) bd.text2 else bd.muted)
+    }
+}
+
+/**
+ * 눌러 옮기고 끌어 찾는 막대 — 중요 표시 자리에 눈금.
+ * TalkBack 은 진행 정도와 '위치 옮기기'(setProgress)로, 키보드는 ← → 로 [step] 만큼 옮긴다
+ */
+@Composable
+private fun SeekBar(
+    fraction: Float, marks: List<Float>, enabled: Boolean, onSeek: (Float) -> Unit,
+    step: Float, position: String, modifier: Modifier = Modifier,
+) {
+    val track = bd.lineStrong
+    val fill = bd.accent
+    val mark = bd.warn
+    val now = fraction.coerceIn(0f, 1f)
+    Canvas(
+        modifier.height(28.dp)
+            .semantics {
+                contentDescription = "재생 위치"
+                stateDescription = position
+                progressBarRangeInfo = ProgressBarRangeInfo(now, 0f..1f)
+                if (enabled) setProgress { v -> onSeek(v.coerceIn(0f, 1f)); true } else disabled()
+            }
+            .onKeyEvent { e ->
+                if (!enabled || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (e.key) {
+                    Key.DirectionLeft -> { onSeek((now - step).coerceIn(0f, 1f)); true }
+                    Key.DirectionRight -> { onSeek((now + step).coerceIn(0f, 1f)); true }
+                    else -> false
+                }
+            }
+            .focusable(enabled)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { o -> onSeek((o.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures { change, _ -> onSeek((change.position.x / size.width).coerceIn(0f, 1f)) }
+            },
+    ) {
+        val cy = size.height / 2
+        val h = 4.dp.toPx()
+        val f = fraction.coerceIn(0f, 1f)
+        drawRoundRect(track, Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(fill, Offset(0f, cy - h / 2), Size(size.width * f, h), CornerRadius(h / 2))
+        marks.forEach { m ->
+            val x = size.width * m.coerceIn(0f, 1f)
+            drawRoundRect(mark, Offset(x - 1.5.dp.toPx(), cy - 5.dp.toPx()), Size(3.dp.toPx(), 10.dp.toPx()), CornerRadius(1.dp.toPx()))
+        }
+        drawCircle(fill, 7.dp.toPx(), Offset(size.width * f, cy))
     }
 }
 

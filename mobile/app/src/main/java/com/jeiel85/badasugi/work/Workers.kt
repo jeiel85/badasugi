@@ -125,7 +125,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val rec = c.recordings.get(id) ?: return Result.failure()
         val client = c.pcClient(rec.pcId) ?: run {
             val msg = if (rec.pcId != null && c.pc.links.value.isNotEmpty()) "보내려던 PC 와 연결을 끊었어요 — 다른 PC 를 골라 다시 보내 주세요"
-            else "연결한 PC 가 없어요 — PC 탭에서 먼저 연결해 주세요"
+            else "연결한 PC 가 없어요 — 설정 → PC 연결에서 먼저 연결해 주세요"
             c.recordings.update(id) { it.copy(state = RecordingState.FAILED, message = msg) }
             return Result.failure()
         }

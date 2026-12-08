@@ -42,6 +42,8 @@ data class Recording(
     val templateName: String? = null,
     /** PC 에 요약도 맡겼는지 */
     val summarize: Boolean = true,
+    /** 녹음하면서 중요 표시한 곳 — 녹음 안의 시각(ms) */
+    val marks: List<Long> = emptyList(),
 ) {
     val busy: Boolean get() = state == RecordingState.TRANSCRIBING || state == RecordingState.SENDING || state == RecordingState.SENT_TO_PC
 
@@ -55,6 +57,7 @@ data class Recording(
         put("template", template ?: JSONObject.NULL)
         put("templateName", templateName ?: JSONObject.NULL)
         put("summarize", summarize)
+        put("marks", org.json.JSONArray(marks))
     }
 
     companion object {
@@ -72,6 +75,7 @@ data class Recording(
             template = o.optStringOrNull("template"),
             templateName = o.optStringOrNull("templateName"),
             summarize = o.optBoolean("summarize", true),
+            marks = o.optJSONArray("marks")?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty(),
         )
     }
 }
@@ -123,6 +127,9 @@ class RecordingStore(context: Context) {
             .onFailure { Log.w(TAG, "받아 적은 글을 읽지 못함: $id", it) }
             .getOrNull()
     }
+
+    /** 받아 적은 글이 바뀌었는지 알아보는 표 (파일을 고친 시각, 없으면 0) — 다시 받아 적으면 바뀐다 */
+    fun transcriptStamp(id: String): Long = transcriptFile(id).lastModified()
 
     fun saveTranscript(id: String, t: Transcript) {
         atomicWrite(transcriptFile(id), t.toJson().toString())
