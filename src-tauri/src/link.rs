@@ -942,12 +942,18 @@ struct LineDto {
 }
 
 fn session(app: &AppHandle, id: &str) -> Resp {
-    if id.is_empty() || id.contains(['/', '\\', '.']) {
+    if id.is_empty() || id.contains(['/', '\\', ':', '.']) {
         return error(StatusCode::BAD_REQUEST, "잘못된 기록이에요");
     }
+    // 404 는 "PC 에서 지운 기록" 이라는 뜻으로만 쓴다 — 휴대폰은 404 를 보면 기다리기를 그만두고 다시 보낼 수 있게 한다.
+    // 파일이 잠깐 잡혀 있는 것(OneDrive · 백신) 같은 다른 실패는 500 이라 휴대폰이 나중에 다시 묻는다
     let doc = match app.state::<AppState>().store.lock().load(id) {
         Ok(d) => d,
-        Err(_) => return error(StatusCode::NOT_FOUND, "기록을 찾을 수 없어요"),
+        Err(e) if is_not_found(&e) => return error(StatusCode::NOT_FOUND, "PC 에서 지운 기록이에요"),
+        Err(e) => {
+            log::warn!("휴대폰이 찾는 기록을 읽지 못함: {id} ({e:#})");
+            return error(StatusCode::INTERNAL_SERVER_ERROR, "기록을 읽지 못했어요 — 잠시 뒤 다시 가져와요");
+        }
     };
     let lines: Vec<LineDto> = doc
         .utterances
@@ -1154,9 +1160,24 @@ async fn phone_event(app: &AppHandle, req: Request<Incoming>, device: &Device) -
     json(StatusCode::OK, &serde_json::json!({ "ok": true }))
 }
 
+/// 기록 파일이 없어서(지워서) 못 읽었는지
+fn is_not_found(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_file_counts_as_deleted() {
+        let gone = anyhow::Error::from(std::io::Error::new(std::io::ErrorKind::NotFound, "없음"));
+        assert!(is_not_found(&gone));
+        let locked = anyhow::Error::from(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "잡혀 있음"));
+        assert!(!is_not_found(&locked));
+        let broken = anyhow::Error::from(serde_json::from_str::<serde_json::Value>("{").unwrap_err());
+        assert!(!is_not_found(&broken));
+    }
 
     #[test]
     fn alias_is_cleaned_and_preferred() {
