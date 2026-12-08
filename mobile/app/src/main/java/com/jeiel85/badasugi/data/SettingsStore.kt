@@ -9,6 +9,18 @@ import java.util.UUID
 /** 녹음이 끝나면 */
 enum class AfterRecord { ASK, PHONE, PC }
 
+/** 화면 밝기 — 휴대폰 설정(다크 모드)을 따르거나 앱에서 정한다 */
+enum class ThemeMode {
+    SYSTEM, LIGHT, DARK;
+
+    /** [systemDark] = 지금 휴대폰이 다크 모드인지 */
+    fun dark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
 /** 휴대폰에서 받아 적을 때 쓰는 엔진 */
 enum class Engine { LOCAL, GROQ, OPENAI }
 
@@ -24,6 +36,7 @@ data class Settings(
     val lastTemplateName: String? = null,
     /** 이 휴대폰에서 녹음을 시작 · 마치면 연결한 PC 에 알린다 (PC 에 Windows 알림) */
     val tellPc: Boolean = true,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
 ) {
     val language: String get() = if (koreanOnly) "ko" else "auto"
 
@@ -61,6 +74,7 @@ class SettingsStore(context: Context) {
             lastTemplate = prefs.getString("lastTemplate", null),
             lastTemplateName = prefs.getString("lastTemplateName", null),
             tellPc = prefs.getBoolean("tellPc", d.tellPc),
+            theme = enumOr(prefs.getString("theme", null), d.theme),
         )
     }
 
@@ -77,6 +91,7 @@ class SettingsStore(context: Context) {
             .putString("lastTemplate", s.lastTemplate)
             .putString("lastTemplateName", s.lastTemplateName)
             .putBoolean("tellPc", s.tellPc)
+            .putString("theme", s.theme.name)
             .apply()
         _flow.value = s
     }
