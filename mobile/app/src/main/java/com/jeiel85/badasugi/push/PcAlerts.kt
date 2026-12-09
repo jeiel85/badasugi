@@ -72,7 +72,7 @@ object PcAlerts {
             .setCategory(Notification.CATEGORY_STATUS)
             .setTimeoutAfter(REC_TIMEOUT_MS)
             .setContentIntent(Notifications.openApp(context))
-        Notifications.promote(b)
+        Notifications.promote(context, b)
         return b.build()
     }
 
