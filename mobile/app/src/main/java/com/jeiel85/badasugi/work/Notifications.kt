@@ -42,16 +42,37 @@ object Notifications {
      * 녹음 중 알림을 Android 16 의 Live Update 로 올려 달라고 한다 — 상태 표시줄 칩 · 잠금 화면 · Now Bar(갤럭시)에
      * 경과 시간이 보인다 (칩에는 `setUsesChronometer` 의 시간이 — 짧은 글(`setShortCriticalText`)을 넣으면 시간 대신 글이
      * 보이므로 넣지 않는다). 사용자가 설정에서 이 앱의 실시간 알림을 끄면 보통 알림으로 남는다.
-     * 조건: 진행 중(ongoing) · 제목 있음 · 기본 스타일 · 색 입히지 않음 · 채널 중요도가 최소가 아님
+     * 조건: 진행 중(ongoing) · 제목 있음 · 기본 스타일 · 색 입히지 않음(setColorized) · 채널 중요도가 최소가 아님
+     *
+     * 갤럭시는 이 요청만으로는 Now Bar 에 올리지 않는다 — One UI 의 SystemUI 가 따로 보는 extra
+     * (`android.ongoingActivityNoti.automation`)가 있어야 일반 앱 알림을 Now Bar · 상태 표시줄 칩으로 옮긴다.
+     * 그 밖의 삼성 extra(`…style` 등)는 넣지 않는다 — One UI 8.5 에서 다른 경로로 빠져 오히려 안 뜬다.
+     * One UI 8.0(Android 16 첫 판)은 앱이 무엇을 해도 승격하지 않는다(canPostPromotedNotifications 가 false) — 8.5 부터.
      */
-    fun promote(b: Notification.Builder) {
+    fun promote(context: Context, b: Notification.Builder) {
         // FLAG_PROMOTED_ONGOING 은 시스템이 승격한 결과로 붙이는 플래그라 앱이 직접 달 수 없다 — 요청은 이 extra 로
         // (Notification.EXTRA_REQUEST_PROMOTED_ONGOING · NotificationCompat.setRequestPromotedOngoing 과 같은 값.
         //  상수는 SDK 36.1 부터라 compileSdk 36 에서는 값으로 쓴다)
-        if (Build.VERSION.SDK_INT >= 36) b.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+        if (Build.VERSION.SDK_INT < 36) return
+        b.addExtras(
+            Bundle().apply {
+                putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
+                if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+                    putBoolean(SAMSUNG_NOWBAR, true)
+                    putString(SAMSUNG_NOWBAR_PACKAGE, context.packageName)
+                }
+            },
+        )
     }
 
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+
+    // One UI 가 일반 앱의 Live Update 를 Now Bar 로 옮기게 하는 표시 (문서화되지 않은 값 — One UI 업데이트 때 다시 확인)
+    private const val SAMSUNG_NOWBAR = "android.ongoingActivityNoti.automation"
+    private const val SAMSUNG_NOWBAR_PACKAGE = "android.ongoingActivityNoti.automationPackage"
+
+    /** 녹음 알림의 강조색 — 화면의 녹음 빨강(rec)과 같다. 알림 아이콘 · 단추 글자에만 입힌다(배경을 칠하면 승격이 안 된다) */
+    const val REC_COLOR = 0xFFE5484D.toInt()
 
     fun openApp(context: Context, recordingId: String? = null): PendingIntent {
         val i = Intent(context, MainActivity::class.java)

@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
@@ -17,10 +18,18 @@ import com.jeiel85.badasugi.R
 import com.jeiel85.badasugi.container
 import com.jeiel85.badasugi.data.Recording
 import com.jeiel85.badasugi.push.PcEvents
+import com.jeiel85.badasugi.ui.fmtClock
 import com.jeiel85.badasugi.work.Notifications
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -97,6 +106,10 @@ class RecorderService : Service() {
     private var recorder: MediaRecorder? = null
     private var current: Pair<String, Long>? = null
     private var file: File? = null
+
+    /** 녹음을 시작한 벽시계 시각 — 알림의 녹음 이름용 */
+    private var startedWall = System.currentTimeMillis()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
 
     /** 0.1초마다 마이크 소리 크기를 화면에 알린다 */
@@ -118,6 +131,7 @@ class RecorderService : Service() {
             ACTION_STOP -> stopAndSave()
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
+            ACTION_MARK -> container.recorder.mark()
             else -> if (current == null) stopSelf()
         }
         return START_NOT_STICKY
@@ -128,6 +142,7 @@ class RecorderService : Service() {
         val c = container
         val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val f = c.recordings.prepare(id)
+        startedWall = System.currentTimeMillis()
         // 전경 알림부터 — 그다음 마이크를 연다
         val n = notification()
         try {
@@ -169,6 +184,7 @@ class RecorderService : Service() {
         current = id to started
         c.recorder.set(RecorderState.Recording(id, started))
         handler.post(meter)
+        watchState()
         PcEvents.tell(this, PcEvents.REC_STARTED)
     }
 
@@ -182,7 +198,6 @@ class RecorderService : Service() {
         }
         container.recorder.update { it.copy(pausedAt = SystemClock.elapsedRealtime()) }
         container.recorder.level.value = 0f
-        notify(notification(paused = true))
     }
 
     private fun resume() {
@@ -195,11 +210,23 @@ class RecorderService : Service() {
         }
         val now = SystemClock.elapsedRealtime()
         container.recorder.update { it.copy(pausedAt = null, pausedTotal = it.pausedTotal + (now - at)) }
-        notify(notification(paused = false, elapsed = st.elapsed(now)))
     }
 
     private fun notify(n: Notification) {
         getSystemService(android.app.NotificationManager::class.java).notify(NOTIF_ID, n)
+    }
+
+    /** 멈춤 · 이어서 · 중요 표시가 바뀌면 알림을 다시 그린다 — 화면에서 누른 것도 알림에 바로 보이게 */
+    private fun watchState() {
+        scope.launch {
+            container.recorder.state
+                .map { it as? RecorderState.Recording }
+                .distinctUntilChanged { a, b -> a?.paused == b?.paused && a?.marks?.size == b?.marks?.size }
+                .collect { st ->
+                    // 녹음이 끝난 뒤(current == null)에는 다시 띄우지 않는다
+                    if (st != null && current != null) notify(notification(st))
+                }
+        }
     }
 
     private fun stopAndSave() {
@@ -235,33 +262,59 @@ class RecorderService : Service() {
     override fun onDestroy() {
         // 시스템이 서비스를 내려도 그때까지 녹음한 것은 남긴다
         if (current != null) stopAndSave()
+        scope.cancel()
         super.onDestroy()
     }
 
-    /** 녹음 알림 — 잠시 멈추면 시계를 세우고 '이어서'를, 녹음 중이면 흐르는 시계와 '잠시 멈춤'을 보인다 */
-    private fun notification(paused: Boolean = false, elapsed: Long = 0): Notification {
+    /**
+     * 녹음 알림 — 요즘 녹음 앱처럼 짧게: 제목은 상태 한 단어, 시간은 머리글의 흐르는 시계(칩 · Now Bar 에도 이 시간),
+     * 본문은 녹음 이름과 중요 표시 수. 단추는 중요 표시 · 잠시 멈춤(이어서) · 끝내기.
+     * 잠시 멈추면 시계를 세우고 멈춘 시각을 본문에 적는다.
+     */
+    private fun notification(st: RecorderState.Recording? = null): Notification {
         fun action(code: Int, act: String) = PendingIntent.getService(
             this, code, Intent(this, RecorderService::class.java).setAction(act),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        fun button(icon: Int, label: String, code: Int, act: String) =
+            Notification.Action.Builder(Icon.createWithResource(this, icon), label, action(code, act)).build()
+
+        val now = SystemClock.elapsedRealtime()
+        val paused = st?.paused == true
+        val elapsed = st?.elapsed(now) ?: 0L
+        val marks = st?.marks?.size ?: 0
+        val name = titleFor(startedWall)
+        val detail = buildList {
+            if (paused) add("${fmtClock(elapsed)}에서 멈춤")
+            add(name)
+            if (marks > 0) add("중요 표시 ${marks}곳")
+        }.joinToString(" · ")
+
         val b = Notification.Builder(this, Notifications.CH_RECORD)
             .setSmallIcon(R.drawable.ic_stat_rec)
-            .setContentTitle(if (paused) "녹음을 잠시 멈췄어요" else "녹음 중이에요")
-            .setContentText("멈추면 설정대로 받아 적어요")
+            .setColor(Notifications.REC_COLOR)
+            .setContentTitle(if (paused) "일시정지됨" else "녹음 중")
+            .setContentText(detail)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(Notifications.openApp(this))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // 전경 알림을 몇 초 미루지 않고 바로 띄운다
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        b.addAction(button(R.drawable.ic_notif_mark, "중요 표시", 3, ACTION_MARK))
         if (paused) {
             b.setUsesChronometer(false).setShowWhen(false)
-            b.addAction(Notification.Action.Builder(null, "이어서 녹음", action(2, ACTION_RESUME)).build())
+            b.addAction(button(R.drawable.ic_notif_resume, "이어서", 2, ACTION_RESUME))
         } else {
             b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - elapsed).setShowWhen(true)
-            b.addAction(Notification.Action.Builder(null, "잠시 멈춤", action(2, ACTION_PAUSE)).build())
+            b.addAction(button(R.drawable.ic_notif_pause, "일시정지", 2, ACTION_PAUSE))
         }
-        b.addAction(Notification.Action.Builder(null, "끝내기", action(1, ACTION_STOP)).build())
+        b.addAction(button(R.drawable.ic_notif_stop, "끝내기", 1, ACTION_STOP))
         // 삼성 녹음 앱처럼 상태 표시줄 칩 · Now Bar 에 녹음 시간이 보이게 (Android 16)
-        Notifications.promote(b)
+        Notifications.promote(this, b)
         return b.build()
     }
 
@@ -270,6 +323,7 @@ class RecorderService : Service() {
         const val ACTION_STOP = "com.jeiel85.badasugi.record.STOP"
         const val ACTION_PAUSE = "com.jeiel85.badasugi.record.PAUSE"
         const val ACTION_RESUME = "com.jeiel85.badasugi.record.RESUME"
+        const val ACTION_MARK = "com.jeiel85.badasugi.record.MARK"
         private const val METER_MS = 100L
         private const val NOTIF_ID = 1001
         private const val TAG = "RecorderService"
