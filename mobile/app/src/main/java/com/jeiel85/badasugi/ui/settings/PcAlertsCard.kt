@@ -35,6 +35,7 @@ import com.jeiel85.badasugi.ui.Gap
 import com.jeiel85.badasugi.ui.QuietButton
 import com.jeiel85.badasugi.ui.SecondaryButton
 import com.jeiel85.badasugi.ui.theme.bd
+import com.jeiel85.badasugi.work.Notifications
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -58,6 +59,7 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
     val distributor = remember(tick, resumed) { UnifiedPush.pick(context) }
     val snap = remember(tick) { Snap(state.enabled, state.endpoint, state.lastError, state.registeredPcs) }
     val promotedOff = remember(resumed) { promotedNotificationsOff(context) }
+    val viaGemini = remember(resumed) { Notifications.nowBarViaGemini(context) }
     var message by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     // 한 번도 열지 않은 배포자 — 열어야 알림을 받는다 ([UnifiedPush.neverOpened])
@@ -146,6 +148,14 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
                 style = MaterialTheme.typography.bodySmall, color = bd.muted,
             )
             QuietButton("실시간 알림 켜기", { openPromotedSettings(context) })
+        } else if (viaGemini) {
+            Gap(4.dp)
+            Text(
+                "갤럭시 Now Bar 에는 녹음이 'Gemini Intelligence' 이름으로 보여요 — " +
+                    "개발자 옵션에서 '모든 앱의 실시간 알림'을 켜면 받아쓰기 이름으로 보여요",
+                style = MaterialTheme.typography.bodySmall, color = bd.muted,
+            )
+            QuietButton("개발자 옵션 열기", { openDeveloperSettings(context) })
         }
         message?.let {
             Gap(4.dp)
@@ -191,6 +201,15 @@ private fun openPromotedSettings(context: Context) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
+    }
+}
+
+/** 개발자 옵션 — 꺼져 있어 화면이 없으면 휴대폰 정보(빌드 번호를 일곱 번 눌러 켜는 곳)로 */
+private fun openDeveloperSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

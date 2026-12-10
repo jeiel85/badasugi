@@ -90,7 +90,7 @@ src/main/cpp/           whisper_jni.cpp(JNI 다리) · CMakeLists.txt(whisper.cp
   - **막 설치한 ntfy**: 한 번도 열지 않은 앱은 '중지됨' 상태라 등록 방송에 `FLAG_INCLUDE_STOPPED_PACKAGES` 를 단다(없으면 방송이 닿지 않는다). 그래도 Android 가 뒤에서 ntfy 의 듣기 서비스를 띄우지 못하게 해(`Background started FGS: Disallowed`) 사용자가 ntfy 를 한 번 열기 전에는 알림이 오지 않는다 — 이때 ntfy.sh 는 507 을 준다. 그래서 켤 때 배포자가 한 번도 열리지 않았으면 'ntfy 열기' 를 보여 주고, PC 도 시험 알림의 507 을 같은 안내로 돌려준다.
 - **PC 녹음 중**: `rec_started` 를 받으면 경과 시간이 도는 상시 알림, `rec_stopped` 로 같은 자리를 바꾼다. 끝 알림이 오지 않아도 8시간 뒤 사라진다.
 - **휴대폰 → PC**: 녹음을 시작 · 마치면 연결한 PC 마다 `POST /api/v1/events` (설정 › PC 알림 › **휴대폰 녹음을 PC 에 알리기**, 기본 켬). 닿지 않는 PC 는 건너뛴다.
-- **녹음 중 알림(Live Update)**: Android 16 이면 휴대폰 녹음 · PC 녹음 알림에 승격 요청(`EXTRA_REQUEST_PROMOTED_ONGOING`)을 달아 상태 표시줄 칩 · Now Bar(갤럭시)에 녹음 시간이 보인다(`POST_PROMOTED_NOTIFICATIONS`). 갤럭시는 One UI 가 따로 보는 `android.ongoingActivityNoti.automation` extra 를 같이 달아야 Now Bar 로 옮겨 주고, One UI 8.0 은 승격 자체를 하지 않아 8.5 부터 보인다. 녹음 알림은 상태(녹음 중 · 일시정지됨) · 녹음 이름 · 중요 표시 수와 중요 표시 · 일시정지(이어서) · 끝내기 단추만 둔다. 사용자가 실시간 알림을 꺼 두었으면 설정에 켜는 단추가 보인다.
+- **녹음 중 알림(Live Update)**: Android 16 이면 휴대폰 녹음 · PC 녹음 알림에 승격 요청(`EXTRA_REQUEST_PROMOTED_ONGOING`)을 달아 상태 표시줄 칩 · Now Bar(갤럭시)에 녹음 시간이 보인다(`POST_PROMOTED_NOTIFICATIONS`). 갤럭시는 개발자 옵션 '모든 앱의 실시간 알림'(`enable_notification_nowbar_test`)이 켜져 있어야 일반 앱 알림을 Now Bar 에 올린다. 꺼져 있으면 One UI 가 따로 보는 `android.ongoingActivityNoti.automation` extra 를 같이 달아 Now Bar 로 옮기는데, 이 자리는 Gemini 앱 자동화용이라 이름 · 아이콘이 'Gemini Intelligence' 로 보인다(설정에 개발자 옵션 안내가 보인다). 옵션이 켜져 있으면 extra 를 빼서 받아쓰기 이름으로 뜬다. One UI 8.0 은 승격 자체를 하지 않아 8.5 부터 보인다. 녹음 알림은 상태(녹음 중 · 일시정지됨) · 녹음 이름 · 중요 표시 수와 중요 표시 · 일시정지(이어서) · 끝내기 단추만 둔다. 사용자가 실시간 알림을 꺼 두었으면 설정에 켜는 단추가 보인다.
 
 ## 휴대폰에서 받아 적기
 
