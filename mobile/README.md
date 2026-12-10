@@ -21,10 +21,10 @@ JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필�
 
 ```powershell
 .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
-.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease -Pbadasugi.version=0.8.0
+.\gradlew.bat :app:assembleGithubRelease :app:bundlePlayRelease '-Pbadasugi.version=x.y.z'
 ```
 
-- 버전: `-Pbadasugi.version=x.y.z` (기본 `0.8.0`). `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
+- 버전: `'-Pbadasugi.version=x.y.z'` — PowerShell 에서는 따옴표로 감싼다(안 그러면 점에서 잘려 "Task '.version=…' not found"). 빼면 `app/build.gradle.kts` 의 기본값. 릴리스 때는 `scripts/release.ps1` 이 PC 와 같은 버전으로 빌드해 APK 를 함께 올린다. `versionCode = major*10000 + minor*100 + patch` (minor · patch 는 0~99).
 - whisper.cpp 소스는 빌드할 때 `downloadWhisper` 작업이 고정 태그(v1.7.6)를 받아 **SHA-256 을 확인**한 뒤 `mobile/.cache/whisper/` 에 풀어 둔다 (한 번만 받는다).
 - 디버그 빌드도 whisper 네이티브 코드는 `-O3` 로 만든다 (`-O0` 이면 받아 적기가 수십 배 느리다).
 - ABI: `arm64-v8a`(휴대폰) · `x86_64`(에뮬레이터).
