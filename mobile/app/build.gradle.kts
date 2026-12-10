@@ -10,9 +10,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// ───────────── 버전: -Pbadasugi.version=x.y.z (기본 0.9.3) ─────────────
+// ───────────── 버전: -Pbadasugi.version=x.y.z (기본 0.9.4) ─────────────
 // versionCode = major*10000 + minor*100 + patch — 앱 안 AppVersion.codeOf 와 같은 식
-val appVersionName: String = (findProperty("badasugi.version") as String?)?.trim()?.removePrefix("v") ?: "0.9.3"
+val appVersionName: String = (findProperty("badasugi.version") as String?)?.trim()?.removePrefix("v") ?: "0.9.4"
 val appVersionCode: Int = run {
     val parts = appVersionName.split('.', '-', '+').take(3).map { it.toIntOrNull() ?: error("버전 형식이 x.y.z 가 아니에요: $appVersionName") }
     require(parts.size == 3) { "버전 형식이 x.y.z 가 아니에요: $appVersionName" }
@@ -157,6 +157,10 @@ android {
         debug {
             // 디버그는 채널 서명 대신 기본 디버그 키
             signingConfig = signingConfigs.getByName("debug")
+            // 시험판을 깔린 정식판 옆에 나란히: -Pbadasugi.debugSuffix=.redesign (주지 않으면 그대로)
+            (findProperty("badasugi.debugSuffix") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                applicationIdSuffix = if (it.startsWith(".")) it else ".$it"
+            }
         }
         release {
             isMinifyEnabled = true

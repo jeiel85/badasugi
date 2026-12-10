@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.work.ForegroundInfo
 import com.jeiel85.badasugi.MainActivity
 import com.jeiel85.badasugi.R
@@ -56,12 +57,12 @@ object Notifications {
         // FLAG_PROMOTED_ONGOING 은 시스템이 승격한 결과로 붙이는 플래그라 앱이 직접 달 수 없다 — 요청은 이 extra 로
         // (Notification.EXTRA_REQUEST_PROMOTED_ONGOING · NotificationCompat.setRequestPromotedOngoing 과 같은 값.
         //  상수는 SDK 36.1 부터라 compileSdk 36 에서는 값으로 쓴다)
-        if (Build.VERSION.SDK_INT < 36) return
-        val viaGemini = nowBarViaGemini(context)
+        val route = route(context)
+        if (route == NowBarRoute.NONE) return
         b.addExtras(
             Bundle().apply {
                 putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
-                if (viaGemini) {
+                if (route == NowBarRoute.SAMSUNG_AUTOMATION) {
                     putBoolean(SAMSUNG_NOWBAR, true)
                     putString(SAMSUNG_NOWBAR_PACKAGE, context.packageName)
                 }
@@ -69,18 +70,53 @@ object Notifications {
         )
     }
 
-    /** 갤럭시 Now Bar 에 "Gemini Intelligence" 이름으로 올라가는 길을 쓰는지 — 개발자 옵션이 꺼진 Android 16 갤럭시 */
-    fun nowBarViaGemini(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= 36 &&
-            Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
-            !samsungNowBarAllApps(context)
+    /** 녹음 알림을 Now Bar · 칩에 올리는 길 */
+    enum class NowBarRoute {
+        /** Android 16 전 — 승격 요청 자체가 없다 */
+        NONE,
 
-    /** 개발자 옵션 '모든 앱의 실시간 알림' (One UI 의 Settings.Secure 값 — 문서화되지 않음) */
-    private fun samsungNowBarAllApps(context: Context): Boolean = try {
-        Settings.Secure.getString(context.contentResolver, SAMSUNG_NOWBAR_ALL_APPS) == "1"
-    } catch (_: Exception) {
-        false
+        /** Live Update 요청만 — 앱 이름 그대로 */
+        STANDARD,
+
+        /** 삼성 자동화 extra 까지 — 갤럭시에서 "Gemini Intelligence" 이름 · 아이콘으로 보인다 */
+        SAMSUNG_AUTOMATION,
     }
+
+    /**
+     * 어떤 길로 올릴지 — [allAppsOption] 은 갤럭시 개발자 옵션 '모든 앱의 실시간 알림'(못 읽었으면 null).
+     * 못 읽으면 꺼진 것으로 본다: 삼성 extra 가 없으면 Now Bar 에 아예 안 뜨기 때문.
+     */
+    fun nowBarRoute(sdk: Int, manufacturer: String?, allAppsOption: () -> Boolean?): NowBarRoute = when {
+        sdk < 36 -> NowBarRoute.NONE
+        !manufacturer.equals("samsung", ignoreCase = true) -> NowBarRoute.STANDARD
+        allAppsOption() == true -> NowBarRoute.STANDARD
+        else -> NowBarRoute.SAMSUNG_AUTOMATION
+    }
+
+    private fun route(context: Context): NowBarRoute =
+        nowBarRoute(Build.VERSION.SDK_INT, Build.MANUFACTURER) { samsungNowBarAllApps(context) }
+
+    /** 갤럭시 Now Bar 에 "Gemini Intelligence" 이름으로 올라가는 길을 쓰는지 — 개발자 옵션이 꺼진 Android 16 갤럭시 */
+    fun nowBarViaGemini(context: Context): Boolean = route(context) == NowBarRoute.SAMSUNG_AUTOMATION
+
+    @Volatile
+    private var allAppsReadFailureLogged = false
+
+    /**
+     * 개발자 옵션 '모든 앱의 실시간 알림' (One UI 의 Settings.Secure 값 — 문서화되지 않음). 못 읽으면 null.
+     * 숨은 설정 읽기를 막는 기기에서는 옵션을 켜도 Gemini 이름이 남으므로, 그 이유를 로그에 한 번 남긴다.
+     */
+    private fun samsungNowBarAllApps(context: Context): Boolean? = try {
+        Settings.Secure.getString(context.contentResolver, SAMSUNG_NOWBAR_ALL_APPS) == "1"
+    } catch (e: Exception) {
+        if (!allAppsReadFailureLogged) {
+            allAppsReadFailureLogged = true
+            Log.w(TAG, "개발자 옵션 '모든 앱의 실시간 알림'을 읽지 못함 — 꺼진 것으로 봄: ${e.javaClass.name}: ${e.message}")
+        }
+        null
+    }
+
+    private const val TAG = "Notifications"
 
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 

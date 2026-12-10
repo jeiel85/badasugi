@@ -482,9 +482,13 @@ private fun TextAction(text: String, label: String, enabled: Boolean, onClick: (
     }
 }
 
+/** Page Up · Down 한 번에 ← → 몇 번만큼 옮기는지 */
+private const val PAGE_STEPS = 6
+
 /**
  * 눌러 옮기고 끌어 찾는 막대 — 중요 표시 자리에 눈금.
- * TalkBack 은 진행 정도와 '위치 옮기기'(setProgress)로, 키보드는 ← → 로 [step] 만큼 옮긴다
+ * TalkBack 은 진행 정도와 '위치 옮기기'(setProgress)로, 키보드는 ← → 로 [step] 만큼,
+ * Page Up · Down 으로 [PAGE_STEPS] 배, Home · End 로 처음 · 끝으로 옮긴다
  */
 @Composable
 private fun SeekBar(
@@ -508,6 +512,11 @@ private fun SeekBar(
                 when (e.key) {
                     Key.DirectionLeft -> { onSeek((now - step).coerceIn(0f, 1f)); true }
                     Key.DirectionRight -> { onSeek((now + step).coerceIn(0f, 1f)); true }
+                    // Page Up · Down 은 ← → 의 여섯 배(10초씩이면 1분) — 긴 회의에서 빨리 넘기게
+                    Key.PageUp -> { onSeek((now - step * PAGE_STEPS).coerceIn(0f, 1f)); true }
+                    Key.PageDown -> { onSeek((now + step * PAGE_STEPS).coerceIn(0f, 1f)); true }
+                    Key.MoveHome -> { onSeek(0f); true }
+                    Key.MoveEnd -> { onSeek(1f); true }
                     else -> false
                 }
             }
