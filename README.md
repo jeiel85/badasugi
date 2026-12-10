@@ -309,7 +309,7 @@ cd src-tauri; cargo tauri build            # 설치 파일: target\release\bundl
 - GPU 빌드는 `vulkan-1.dll` 을 처음 쓸 때 불러오게(/DELAYLOAD) 링크합니다 — 그래픽 드라이버가 없어 Vulkan 이 없는 PC 에서도 앱이 뜨고, 못 찾으면 지연 로드 실패 훅이 "Vulkan 을 열 수 없음" 만 답하는 가짜 함수를 건네 CPU 로 갑니다 (`crates/badasugi-core/tests/no_vulkan.rs` 가 시스템의 vulkan-1.dll 을 가리고 시험)
 
 - 자동 점검: `pwsh scripts/smoke.ps1` — GPU 빌드면 두 번 돌립니다(두 번째는 Vulkan 로더에 그래픽 드라이버를 감춰 CPU 로 받아 적는지 · `음성 인식 장치` 점검). 실제 앱을 격리된 임시 폴더에서 띄워 화면 표시 · 녹음(테스트 음성) · 일시정지(절전 감지) · 정지 · 저장(JSON·MD·Opus) · 다시 듣기(녹음 중·후) · Word · PDF 내보내기 · 회의 후 화자 다시 정리 · 목소리 기억(이름 붙이기 → 다음 받아쓰기에서 자동 지정) · 파일 받아쓰기 · 말로 입력(누른 채 말하고 떼면 받아 적은 글 · 회의 녹음 중에는 쉬기) · 녹음 폴더 지켜보기(켤 때 있던 파일 건너뛰기 · 새 파일 받아 적기 · 받아 적는 중 녹음을 시작하면 녹음이 먼저 · 그 파일은 녹음 뒤 다시) · 진단 로그까지 검사합니다. 쓰고 있는 앱·설정·기록은 건드리지 않아요. 릴리스 스크립트가 배포 전에 자동으로 실행합니다.
-- 릴리스(서명된 업데이트 포함): `pwsh scripts/release.ps1 -Notes "변경 내용"` 한 번으로 빌드 → 서명 → `latest.json` → GitHub Release 업로드. 업데이트 서명 키(`%USERPROFILE%\.tauri\badasugi.key`)가 필요합니다.
+- 릴리스(서명된 업데이트 포함): `pwsh scripts/release.ps1 -NotesFile 노트.md` 한 번으로 사전 점검 → 태그(HEAD 에 고정) → 휴대폰 APK · Play AAB → 자동 점검 → PC 빌드 → 서명 → `latest.json` → GitHub Release 업로드(휴대폰 APK · `.sha256` 포함). 업데이트 서명 키(`%USERPROFILE%\.tauri\badasugi.key`)와 휴대폰 서명 설정(`mobile/*-signing.properties`)이 필요합니다. Play 업로드는 스크립트가 마지막에 알려 주는 명령으로 따로 합니다. 휴대폰을 빼려면 `-SkipPhone`.
 
 ### 프로젝트 구조
 
