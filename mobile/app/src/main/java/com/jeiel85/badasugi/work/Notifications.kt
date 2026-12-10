@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.work.ForegroundInfo
 import com.jeiel85.badasugi.MainActivity
 import com.jeiel85.badasugi.R
@@ -44,8 +45,10 @@ object Notifications {
      * 보이므로 넣지 않는다). 사용자가 설정에서 이 앱의 실시간 알림을 끄면 보통 알림으로 남는다.
      * 조건: 진행 중(ongoing) · 제목 있음 · 기본 스타일 · 색 입히지 않음(setColorized) · 채널 중요도가 최소가 아님
      *
-     * 갤럭시는 이 요청만으로는 Now Bar 에 올리지 않는다 — One UI 의 SystemUI 가 따로 보는 extra
-     * (`android.ongoingActivityNoti.automation`)가 있어야 일반 앱 알림을 Now Bar · 상태 표시줄 칩으로 옮긴다.
+     * 갤럭시는 일반 앱의 Live Update 를 개발자 옵션 '모든 앱의 실시간 알림'이 켜져 있을 때만 Now Bar 에 올린다.
+     * 그 옵션이 꺼져 있으면 One UI 의 SystemUI 가 따로 보는 extra(`android.ongoingActivityNoti.automation`)를 달아
+     * Now Bar · 상태 표시줄 칩으로 옮기게 한다 — 다만 이 자리는 Gemini 의 앱 자동화용이라 이름 · 아이콘이
+     * "Gemini Intelligence" 로 바뀌어 보인다. 옵션이 켜져 있으면 이 extra 를 빼서 받아쓰기 이름 그대로 뜨게 한다.
      * 그 밖의 삼성 extra(`…style` 등)는 넣지 않는다 — One UI 8.5 에서 다른 경로로 빠져 오히려 안 뜬다.
      * One UI 8.0(Android 16 첫 판)은 앱이 무엇을 해도 승격하지 않는다(canPostPromotedNotifications 가 false) — 8.5 부터.
      */
@@ -54,10 +57,11 @@ object Notifications {
         // (Notification.EXTRA_REQUEST_PROMOTED_ONGOING · NotificationCompat.setRequestPromotedOngoing 과 같은 값.
         //  상수는 SDK 36.1 부터라 compileSdk 36 에서는 값으로 쓴다)
         if (Build.VERSION.SDK_INT < 36) return
+        val viaGemini = nowBarViaGemini(context)
         b.addExtras(
             Bundle().apply {
                 putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
-                if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+                if (viaGemini) {
                     putBoolean(SAMSUNG_NOWBAR, true)
                     putString(SAMSUNG_NOWBAR_PACKAGE, context.packageName)
                 }
@@ -65,11 +69,25 @@ object Notifications {
         )
     }
 
+    /** 갤럭시 Now Bar 에 "Gemini Intelligence" 이름으로 올라가는 길을 쓰는지 — 개발자 옵션이 꺼진 Android 16 갤럭시 */
+    fun nowBarViaGemini(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 36 &&
+            Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+            !samsungNowBarAllApps(context)
+
+    /** 개발자 옵션 '모든 앱의 실시간 알림' (One UI 의 Settings.Secure 값 — 문서화되지 않음) */
+    private fun samsungNowBarAllApps(context: Context): Boolean = try {
+        Settings.Secure.getString(context.contentResolver, SAMSUNG_NOWBAR_ALL_APPS) == "1"
+    } catch (_: Exception) {
+        false
+    }
+
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
     // One UI 가 일반 앱의 Live Update 를 Now Bar 로 옮기게 하는 표시 (문서화되지 않은 값 — One UI 업데이트 때 다시 확인)
     private const val SAMSUNG_NOWBAR = "android.ongoingActivityNoti.automation"
     private const val SAMSUNG_NOWBAR_PACKAGE = "android.ongoingActivityNoti.automationPackage"
+    private const val SAMSUNG_NOWBAR_ALL_APPS = "enable_notification_nowbar_test"
 
     /** 녹음 알림의 강조색 — 화면의 녹음 빨강(rec)과 같다. 알림 아이콘 · 단추 글자에만 입힌다(배경을 칠하면 승격이 안 된다) */
     const val REC_COLOR = 0xFFE5484D.toInt()
