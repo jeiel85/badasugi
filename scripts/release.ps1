@@ -61,12 +61,40 @@ $mobile = Join-Path $root "mobile"
 $apkOut = Join-Path $mobile "app\build\outputs\apk\github\release\app-github-release.apk"
 $aabOut = Join-Path $mobile "app\build\outputs\bundle\playRelease\app-play-release.aab"
 $apkName = "badasugi-android-$version.apk"
+# Same rule as ChannelSigning.complete in mobile/app/build.gradle.kts: each value from the environment
+# (<prefix>_<KEY>) or else the properties file; the keystore path is relative to mobile/. Returns what is missing.
+function Get-MissingSigning([string]$Prefix, [string]$PropsFile) {
+    $props = @{}
+    if (Test-Path $PropsFile -PathType Leaf) {
+        foreach ($line in Get-Content $PropsFile -Encoding UTF8) {
+            if ($line -match '^\s*([^#!=:\s][^=:]*?)\s*[=:]\s*(.*?)\s*$') { $props[$Matches[1]] = $Matches[2] }
+        }
+    }
+    $value = {
+        param($key)
+        $v = [Environment]::GetEnvironmentVariable("${Prefix}_$key")
+        if ([string]::IsNullOrWhiteSpace($v)) { $v = $props["${Prefix}_$key"] }
+        if ([string]::IsNullOrWhiteSpace($v)) { $null } else { $v }
+    }
+    $missing = @()
+    foreach ($k in "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD") { if (-not (& $value $k)) { $missing += "${Prefix}_$k" } }
+    $store = & $value "STORE_FILE"
+    if (-not $store) {
+        $missing += "${Prefix}_STORE_FILE"
+    } else {
+        $storePath = if ([IO.Path]::IsPathRooted($store)) { $store } else { Join-Path (Split-Path -Parent $PropsFile) $store }
+        if (-not (Test-Path $storePath -PathType Leaf)) { $missing += "keystore not found: $storePath" }
+    }
+    return $missing
+}
+
 if (-not $SkipPhone) {
-    # Without a complete signing config Gradle writes *-unsigned.apk and no AAB signature - catch it here.
-    foreach ($s in @(@{ File = "release-signing.properties"; Env = "BADASUGI_RELEASE_STORE_FILE" },
-                     @{ File = "play-upload-signing.properties"; Env = "BADASUGI_PLAY_UPLOAD_STORE_FILE" })) {
-        if (-not (Test-Path (Join-Path $mobile $s.File)) -and -not [Environment]::GetEnvironmentVariable($s.Env)) {
-            throw "phone signing not configured: mobile/$($s.File) (or $($s.Env)) - or run with -SkipPhone"
+    # Without a complete signing config Gradle still succeeds but writes an unsigned APK/AAB - catch it here.
+    foreach ($s in @(@{ Prefix = "BADASUGI_RELEASE"; File = "release-signing.properties" },
+                     @{ Prefix = "BADASUGI_PLAY_UPLOAD"; File = "play-upload-signing.properties" })) {
+        $missing = Get-MissingSigning $s.Prefix (Join-Path $mobile $s.File)
+        if ($missing) {
+            throw "phone signing incomplete (mobile/$($s.File) or $($s.Prefix)_*): $($missing -join ', ') - or run with -SkipPhone"
         }
     }
 }
