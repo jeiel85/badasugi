@@ -10,9 +10,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// ───────────── 버전: -Pbadasugi.version=x.y.z (기본 0.9.2) ─────────────
+// ───────────── 버전: -Pbadasugi.version=x.y.z (기본 0.9.3) ─────────────
 // versionCode = major*10000 + minor*100 + patch — 앱 안 AppVersion.codeOf 와 같은 식
-val appVersionName: String = (findProperty("badasugi.version") as String?)?.trim()?.removePrefix("v") ?: "0.9.2"
+val appVersionName: String = (findProperty("badasugi.version") as String?)?.trim()?.removePrefix("v") ?: "0.9.3"
 val appVersionCode: Int = run {
     val parts = appVersionName.split('.', '-', '+').take(3).map { it.toIntOrNull() ?: error("버전 형식이 x.y.z 가 아니에요: $appVersionName") }
     require(parts.size == 3) { "버전 형식이 x.y.z 가 아니에요: $appVersionName" }
