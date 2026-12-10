@@ -132,8 +132,10 @@ class RecorderService : Service() {
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
             ACTION_MARK -> container.recorder.mark()
-            else -> if (current == null) stopSelf()
         }
+        // 녹음이 끝난 뒤 늦게 닿은 알림 단추(중요 표시 · 일시정지 · 이어서)는 할 일이 없다 — 그 단추가 띄운 서비스를
+        // 남겨 두지 않는다 (상태가 Idle 이라 mark · pause · resume 은 아무것도 바꾸지 않는다)
+        if (current == null) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -282,19 +284,13 @@ class RecorderService : Service() {
         val now = SystemClock.elapsedRealtime()
         val paused = st?.paused == true
         val elapsed = st?.elapsed(now) ?: 0L
-        val marks = st?.marks?.size ?: 0
-        val name = titleFor(startedWall)
-        val detail = buildList {
-            if (paused) add("${fmtClock(elapsed)}에서 멈춤")
-            add(name)
-            if (marks > 0) add("중요 표시 ${marks}곳")
-        }.joinToString(" · ")
+        val text = notificationText(paused, elapsed, titleFor(startedWall), st?.marks?.size ?: 0)
 
         val b = Notification.Builder(this, Notifications.CH_RECORD)
             .setSmallIcon(R.drawable.ic_stat_rec)
             .setColor(Notifications.REC_COLOR)
-            .setContentTitle(if (paused) "일시정지됨" else "녹음 중")
-            .setContentText(detail)
+            .setContentTitle(text.title)
+            .setContentText(text.detail)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -304,15 +300,20 @@ class RecorderService : Service() {
             // 전경 알림을 몇 초 미루지 않고 바로 띄운다
             b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
-        b.addAction(button(R.drawable.ic_notif_mark, "중요 표시", 3, ACTION_MARK))
         if (paused) {
             b.setUsesChronometer(false).setShowWhen(false)
-            b.addAction(button(R.drawable.ic_notif_resume, "이어서", 2, ACTION_RESUME))
         } else {
             b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - elapsed).setShowWhen(true)
-            b.addAction(button(R.drawable.ic_notif_pause, "일시정지", 2, ACTION_PAUSE))
         }
-        b.addAction(button(R.drawable.ic_notif_stop, "끝내기", 1, ACTION_STOP))
+        for (a in notificationButtons(paused)) {
+            val icon = when (a.action) {
+                ACTION_MARK -> R.drawable.ic_notif_mark
+                ACTION_RESUME -> R.drawable.ic_notif_resume
+                ACTION_PAUSE -> R.drawable.ic_notif_pause
+                else -> R.drawable.ic_notif_stop
+            }
+            b.addAction(button(icon, a.label, a.requestCode, a.action))
+        }
         // 삼성 녹음 앱처럼 상태 표시줄 칩 · Now Bar 에 녹음 시간이 보이게 (Android 16)
         Notifications.promote(this, b)
         return b.build()
@@ -335,6 +336,29 @@ class RecorderService : Service() {
             // -60 dB 아래는 0 — 조용한 방의 작은 소리도 막대로 보이게
             return ((db + 60) / 60).toFloat().coerceIn(0f, 1f)
         }
+
+        /** 녹음 알림의 제목 · 본문 */
+        data class NotificationText(val title: String, val detail: String)
+
+        /** 제목은 상태 한 단어, 본문은 (멈춘 시각 ·) 녹음 이름 (· 중요 표시 수) */
+        fun notificationText(paused: Boolean, elapsedMs: Long, name: String, marks: Int): NotificationText {
+            val detail = buildList {
+                if (paused) add("${fmtClock(elapsedMs)}에서 멈춤")
+                add(name)
+                if (marks > 0) add("중요 표시 ${marks}곳")
+            }.joinToString(" · ")
+            return NotificationText(if (paused) "일시정지됨" else "녹음 중", detail)
+        }
+
+        /** 알림 단추 하나 — requestCode 는 PendingIntent 를 나누는 값(일시정지 · 이어서는 같은 자리라 같은 값) */
+        data class NotificationButton(val label: String, val action: String, val requestCode: Int)
+
+        /** 알림 단추: 중요 표시 · 일시정지(멈췄으면 이어서) · 끝내기 */
+        fun notificationButtons(paused: Boolean): List<NotificationButton> = listOf(
+            NotificationButton("중요 표시", ACTION_MARK, 3),
+            if (paused) NotificationButton("이어서", ACTION_RESUME, 2) else NotificationButton("일시정지", ACTION_PAUSE, 2),
+            NotificationButton("끝내기", ACTION_STOP, 1),
+        )
 
         fun titleFor(at: Long): String = SimpleDateFormat("M월 d일 a h:mm 녹음", Locale.KOREAN).format(Date(at))
     }

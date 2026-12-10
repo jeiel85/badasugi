@@ -157,6 +157,10 @@ android {
         debug {
             // 디버그는 채널 서명 대신 기본 디버그 키
             signingConfig = signingConfigs.getByName("debug")
+            // 시험판을 깔린 정식판 옆에 나란히: -Pbadasugi.debugSuffix=.redesign (주지 않으면 그대로)
+            (findProperty("badasugi.debugSuffix") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                applicationIdSuffix = if (it.startsWith(".")) it else ".$it"
+            }
         }
         release {
             isMinifyEnabled = true

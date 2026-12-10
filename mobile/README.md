@@ -28,6 +28,7 @@ JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필�
 - whisper.cpp 소스는 빌드할 때 `downloadWhisper` 작업이 고정 태그(v1.7.6)를 받아 **SHA-256 을 확인**한 뒤 `mobile/.cache/whisper/` 에 풀어 둔다 (한 번만 받는다).
 - 디버그 빌드도 whisper 네이티브 코드는 `-O3` 로 만든다 (`-O0` 이면 받아 적기가 수십 배 느리다).
 - ABI: `arm64-v8a`(휴대폰) · `x86_64`(에뮬레이터).
+- 시험판을 깔린 정식판 옆에 나란히: `.\gradlew.bat :app:installGithubDebug '-Pbadasugi.debugSuffix=.redesign'` — debug 에만 `applicationIdSuffix` 가 붙는다(주지 않으면 그대로). 다 보면 `adb uninstall com.jeiel85.badasugi.redesign`.
 
 ### 채널 (product flavor `channel`)
 

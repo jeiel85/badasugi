@@ -139,7 +139,7 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
         if (distributor == null) {
             Gap(4.dp)
             Text("PC 알림은 ntfy 앱(무료 · 계정 없이)이 전해 줘요.", style = MaterialTheme.typography.bodySmall, color = bd.muted)
-            QuietButton("ntfy 설치하기", { openStore(context) })
+            QuietButton("ntfy 설치하기", { if (!openStore(context)) message = CANT_OPEN })
         }
         if (promotedOff) {
             Gap(4.dp)
@@ -147,7 +147,7 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
                 "실시간 알림이 꺼져 있어요 — 켜면 녹음하는 동안 상태 표시줄 · Now Bar 에 녹음 시간이 보여요",
                 style = MaterialTheme.typography.bodySmall, color = bd.muted,
             )
-            QuietButton("실시간 알림 켜기", { openPromotedSettings(context) })
+            QuietButton("실시간 알림 켜기", { if (!openPromotedSettings(context)) message = CANT_OPEN })
         } else if (viaGemini) {
             Gap(4.dp)
             Text(
@@ -155,7 +155,7 @@ fun PcAlertsCard(c: AppContainer, tellPc: Boolean, onTellPc: (Boolean) -> Unit) 
                     "개발자 옵션에서 '모든 앱의 실시간 알림'을 켜면 받아쓰기 이름으로 보여요",
                 style = MaterialTheme.typography.bodySmall, color = bd.muted,
             )
-            QuietButton("개발자 옵션 열기", { openDeveloperSettings(context) })
+            QuietButton("개발자 옵션 열기", { if (!openDeveloperSettings(context)) message = CANT_OPEN })
         }
         message?.let {
             Gap(4.dp)
@@ -189,36 +189,44 @@ private fun notificationsAllowed(context: Context) =
 private fun promotedNotificationsOff(context: Context): Boolean =
     Build.VERSION.SDK_INT >= 36 && !context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
 
-private fun openPromotedSettings(context: Context) {
-    if (Build.VERSION.SDK_INT < 36) return
-    val i = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(i)
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+/** 앞에서부터 열리는 화면 하나를 연다 — 제조사가 화면을 뺀 기기에서 앱이 죽지 않게, 다 없으면 false */
+private fun startFirst(context: Context, vararg intents: Intent): Boolean {
+    for (i in intents) {
+        try {
+            context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
     }
+    return false
+}
+
+private fun openPromotedSettings(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < 36) return false
+    return startFirst(
+        context,
+        Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+    )
 }
 
 /** 개발자 옵션 — 꺼져 있어 화면이 없으면 휴대폰 정보(빌드 번호를 일곱 번 눌러 켜는 곳)로 */
-private fun openDeveloperSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
+private fun openDeveloperSettings(context: Context): Boolean = startFirst(
+    context,
+    Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+    Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),
+    Intent(Settings.ACTION_SETTINGS),
+)
 
 /** Play 스토어(없으면 웹)의 ntfy */
-private fun openStore(context: Context) {
+private fun openStore(context: Context): Boolean {
     val pkg = UnifiedPush.NTFY_PACKAGE
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    return startFirst(
+        context,
+        Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")),
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")),
+    )
 }
+
+private const val CANT_OPEN = "그 화면을 열지 못했어요 — 휴대폰 설정에서 직접 찾아 주세요"
