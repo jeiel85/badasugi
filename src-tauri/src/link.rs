@@ -3,8 +3,9 @@
 //! - **켤 때만 듣는다**: 설정 › 일반 › 휴대폰 연결을 켜면 `link_port`(기본 47821)에서 HTTPS 로 듣는다. 끄면 닫는다.
 //! - **TLS + 지문 고정**: 처음 켤 때 이 PC 만의 자체 서명 인증서를 만들어 설정 폴더에 둔다. QR 에 인증서 SHA-256 을
 //!   넣어 휴대폰은 그 인증서만 믿는다 (같은 망의 다른 기기가 가로채지 못하게).
-//! - **Tailscale 로만 알린다**: QR · 설정 화면에는 이 PC 의 Tailscale 주소만 넣는다. 휴대폰은 집 안이든 밖이든 그 주소
-//!   하나로 붙는다. 듣기는 모든 IPv4 에서 하므로 같은 Wi-Fi 에서도 포트에는 닿지만, 등록 · 토큰 없이는 쓸 수 없다.
+//! - **Tailscale 에서만 듣는다**: 이 PC 의 Tailscale 주소에만 포트를 연다. 카페 · 회사 Wi-Fi 의 다른 기기에는 포트가
+//!   아예 보이지 않는다. Tailscale 이 꺼져 있으면 닫혀 있다가 켜지면 연다. QR · 설정 화면에도 그 주소만 넣는다.
+//! - **붙잡고 늘어지기 막기**: 한꺼번에 받는 연결 수 · 요청을 기다리는 시간 · 남길 디스크 공간에 한도를 둔다.
 //! - **QR 일회용 코드 → 기기 토큰**: QR 코드는 5분 · 한 번만 쓰고, 새 QR 을 만들면 이전 것은 무효. 5분에 10번 틀리면
 //!   새 QR 을 만들 때까지 잠근다. 등록하면 256bit 토큰을 주고 PC 는 그 SHA-256 만 `link.json` 에 둔다.
 //! - **받은 녹음**: `phone-inbox/<받은 번호>/<원래 이름>` 에 다 받은 뒤에야 옮겨 놓고, 녹음 폴더 지켜보기 워커(watch.rs)가
@@ -37,6 +38,18 @@ const CODE_TTL: Duration = Duration::from_secs(5 * 60);
 const MAX_FAILS: usize = 10;
 /// 녹음 한 개의 최대 크기 (휴대폰 녹음 몇 시간 분량)
 const MAX_UPLOAD: u64 = 2 * 1024 * 1024 * 1024;
+/// 녹음을 받고도 디스크에 이만큼은 남긴다 (받은 녹음이 디스크를 다 채워 PC 가 멈추지 않게)
+const KEEP_FREE: u64 = 2 * 1024 * 1024 * 1024;
+/// 한꺼번에 열어 두는 연결 수 — 넘치면 바로 끊는다 (휴대폰 한 대는 두세 개면 된다)
+const MAX_CONNS: usize = 32;
+/// 요청 머리글을 기다리는 시간 (쉬는 연결도 이만큼 지나면 닫는다 — 휴대폰은 다음 요청 때 새로 잇는다)
+const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+/// 작은 요청(등록 · 이름 · 알림)의 본문을 다 받을 때까지
+const BODY_TIMEOUT: Duration = Duration::from_secs(15);
+/// 녹음을 받다가 이만큼 아무것도 오지 않으면 그만 받는다
+const UPLOAD_STALL: Duration = Duration::from_secs(60);
+/// Tailscale 이 켜지고 꺼졌는지 · 주소가 바뀌었는지 보는 간격
+const ADDR_CHECK: Duration = Duration::from_secs(5);
 /// 마지막 접속 시각은 이만큼 지나야 다시 저장한다 (휴대폰이 몇 초마다 물어도 디스크를 덜 쓰게)
 const SEEN_SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 
@@ -317,57 +330,131 @@ fn start(app: &AppHandle, cert_dir: &Path, port: u16) -> Result<tokio::sync::wat
         .map_err(|e| format!("인증서를 쓰지 못했어요 ({e})"))?;
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
     // 포트를 먼저 잡아 본다 — 다른 프로그램이 쓰고 있으면 설정 화면에 바로 알린다
-    let std_listener = std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::AddrInUse {
-            format!("포트 {port} 를 다른 프로그램이 쓰고 있어요 — 설정에서 다른 포트로 바꿔 주세요")
-        } else {
-            format!("포트 {port} 를 열지 못했어요 ({e})")
-        }
-    })?;
-    std_listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
+    let first = match listen_addr() {
+        Some(ip) => match bind(ip, port) {
+            Ok(l) => Some((ip, l)),
+            // 부팅 직후처럼 Tailscale 주소가 아직 준비되지 않았으면 준비될 때까지 다시 해 본다 (listen)
+            Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => None,
+            Err(e) => return Err(bind_problem(port, &e)),
+        },
+        None => None,
+    };
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let listener = match tokio::net::TcpListener::from_std(std_listener) {
-            Ok(l) => l,
-            Err(e) => {
-                log::warn!("휴대폰 연결: 듣기를 시작하지 못함: {e}");
-                return;
-            }
-        };
-        loop {
+    let problems = app.clone();
+    let on_problem = move |p: Option<String>| problems.state::<Link>().inner.lock().problem = p;
+    let on_conn = move |tcp: tokio::net::TcpStream, peer: SocketAddr, slot, mut conn_stop: tokio::sync::watch::Receiver<bool>| {
+        // Tailscale 주소로만 듣지만, 보낸 쪽도 Tailscale 기기(또는 이 PC)인지 한 번 더 본다
+        if !in_tailnet(&peer.ip()) {
+            return;
+        }
+        let acceptor = acceptor.clone();
+        let app = app.clone();
+        // 연결을 끄거나 포트를 바꾸면 이미 열린 연결(keep-alive)도 끊는다 — 받다 만 녹음(.part-)은 다음 시작 때 지운다
+        tokio::spawn(async move {
+            let _slot = slot; // 연결이 끝나면 자리를 돌려준다
+            let tls = tokio::select! {
+                _ = conn_stop.changed() => return,
+                t = tokio::time::timeout(Duration::from_secs(15), acceptor.accept(tcp)) => match t {
+                    Ok(Ok(t)) => t,
+                    _ => return,
+                },
+            };
+            let svc = hyper::service::service_fn(move |req| {
+                let app = app.clone();
+                async move { Ok::<_, std::convert::Infallible>(handle(app, req, peer).await) }
+            });
+            let conn = http(HEADER_TIMEOUT).serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
             tokio::select! {
-                _ = stop_rx.changed() => break,
-                acc = listener.accept() => {
-                    let Ok((tcp, peer)) = acc else { continue };
-                    let acceptor = acceptor.clone();
-                    let app = app.clone();
-                    // 연결을 끄거나 포트를 바꾸면 이미 열린 연결(keep-alive)도 끊는다 — 받다 만 녹음(.part-)은 다음 시작 때 지운다
-                    let mut conn_stop = stop_rx.clone();
-                    tokio::spawn(async move {
-                        let tls = tokio::select! {
-                            _ = conn_stop.changed() => return,
-                            t = tokio::time::timeout(Duration::from_secs(15), acceptor.accept(tcp)) => match t {
-                                Ok(Ok(t)) => t,
-                                _ => return,
-                            },
-                        };
-                        let svc = hyper::service::service_fn(move |req| {
-                            let app = app.clone();
-                            async move { Ok::<_, std::convert::Infallible>(handle(app, req, peer).await) }
-                        });
-                        let conn = hyper::server::conn::http1::Builder::new()
-                            .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
-                        tokio::select! {
-                            _ = conn => {}
-                            _ = conn_stop.changed() => {}
-                        }
-                    });
+                _ = conn => {}
+                _ = conn_stop.changed() => {}
+            }
+        });
+    };
+    tauri::async_runtime::spawn(listen(port, first, listen_addr, ADDR_CHECK, stop_rx, on_problem, on_conn));
+    Ok(stop_tx)
+}
+
+/// HTTP 서버 설정 — 머리글을 끝내 보내지 않는 연결은 `header_timeout` 뒤에 끊는다
+fn http(header_timeout: Duration) -> hyper::server::conn::http1::Builder {
+    let mut b = hyper::server::conn::http1::Builder::new();
+    b.timer(hyper_util::rt::TokioTimer::new()).header_read_timeout(header_timeout);
+    b
+}
+
+/// 그 주소 하나에만 포트를 연다 (0.0.0.0 으로 열면 공용 Wi-Fi 의 다른 기기도 닿는다)
+fn bind(ip: Ipv4Addr, port: u16) -> std::io::Result<std::net::TcpListener> {
+    let l = std::net::TcpListener::bind(SocketAddr::from((ip, port)))?;
+    l.set_nonblocking(true)?;
+    Ok(l)
+}
+
+fn bind_problem(port: u16, e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::AddrInUse {
+        format!("포트 {port} 를 다른 프로그램이 쓰고 있어요 — 설정에서 다른 포트로 바꿔 주세요")
+    } else {
+        format!("포트 {port} 를 열지 못했어요 ({e})")
+    }
+}
+
+/// `find` 가 알려 주는 주소에서만 듣는다 — 주소가 없으면 닫아 두고, 생기거나 바뀌면 그 주소로 다시 연다
+async fn listen(
+    port: u16,
+    first: Option<(Ipv4Addr, std::net::TcpListener)>,
+    find: impl Fn() -> Option<Ipv4Addr>,
+    check_every: Duration,
+    mut stop: tokio::sync::watch::Receiver<bool>,
+    on_problem: impl Fn(Option<String>),
+    on_conn: impl Fn(tokio::net::TcpStream, SocketAddr, tokio::sync::OwnedSemaphorePermit, tokio::sync::watch::Receiver<bool>),
+) {
+    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
+    let mut open = first.and_then(|(ip, l)| Some((ip, tokio::net::TcpListener::from_std(l).ok()?)));
+    let mut check = tokio::time::interval(check_every);
+    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = stop.changed() => break,
+            _ = check.tick() => {
+                let want = find();
+                if open.as_ref().map(|(ip, _)| *ip) == want {
+                    continue;
+                }
+                if open.take().is_some() {
+                    log::info!("휴대폰 연결: Tailscale 주소가 바뀌거나 꺼져 포트를 닫음");
+                }
+                let Some(ip) = want else {
+                    on_problem(None);
+                    continue;
+                };
+                match bind(ip, port).and_then(tokio::net::TcpListener::from_std) {
+                    Ok(l) => {
+                        log::info!("휴대폰 연결: Tailscale 주소에서 듣기 시작 (포트 {port})");
+                        open = Some((ip, l));
+                        on_problem(None);
+                    }
+                    // 주소가 아직 준비되지 않음 — 다음에 다시
+                    Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => {}
+                    Err(e) => on_problem(Some(bind_problem(port, &e))),
                 }
             }
+            acc = accept(open.as_ref().map(|(_, l)| l)) => match acc {
+                // 자리가 없으면 바로 끊는다
+                Ok((tcp, peer)) => if let Ok(slot) = slots.clone().try_acquire_owned() {
+                    on_conn(tcp, peer, slot, stop.clone());
+                },
+                // 오류가 이어질 때 쉬지 않고 돌지 않게
+                Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+            },
         }
-    });
-    Ok(stop_tx)
+    }
+}
+
+/// 듣는 중이 아니면 끝없이 기다린다
+async fn accept(l: Option<&tokio::net::TcpListener>) -> std::io::Result<(tokio::net::TcpStream, SocketAddr)> {
+    match l {
+        Some(l) => l.accept().await,
+        None => std::future::pending().await,
+    }
 }
 
 // ───────────────────────── QR · 상태 (설정 화면) ─────────────────────────
@@ -552,7 +639,8 @@ pub fn hosts() -> Vec<Ipv4Addr> {
         })
         .collect();
     v.sort_by_key(|a| a.octets());
-    v.dedup();
+    // 듣는 주소는 하나다 (listen_addr) — 듣지 않는 주소를 알리지 않는다
+    v.truncate(1);
     v
 }
 
@@ -560,10 +648,19 @@ fn host_strings() -> Vec<String> {
     hosts().iter().map(Ipv4Addr::to_string).collect()
 }
 
+/// 포트를 열 주소 — 이 PC 의 Tailscale 주소 (QR 의 첫 주소와 같다). Tailscale 이 꺼져 있으면 None
+fn listen_addr() -> Option<Ipv4Addr> {
+    hosts().into_iter().next()
+}
+
 /// Tailscale 어댑터(이름에 "tailscale")의 100.64.0.0/10 주소인가 — 같은 대역을 쓰는 통신사 CGNAT 주소는 빼려고 이름도 본다
 fn is_tailscale(adapter: &str, a: &Ipv4Addr) -> bool {
-    let [first, second, ..] = a.octets();
-    first == 100 && (64..128).contains(&second) && adapter.to_lowercase().contains("tailscale")
+    in_tailnet(&IpAddr::V4(*a)) && adapter.to_lowercase().contains("tailscale")
+}
+
+/// Tailscale 기기들이 쓰는 주소(100.64.0.0/10)인가
+fn in_tailnet(ip: &IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(a) if a.octets()[0] == 100 && (64..128).contains(&a.octets()[1]))
 }
 
 // ───────────────────────── 요청 처리 ─────────────────────────
@@ -668,9 +765,10 @@ struct PairReq {
 
 async fn read_small(req: Request<Incoming>, limit: usize) -> Result<Bytes, Resp> {
     let body = http_body_util::Limited::new(req.into_body(), limit);
-    match body.collect().await {
-        Ok(c) => Ok(c.to_bytes()),
-        Err(_) => Err(error(StatusCode::PAYLOAD_TOO_LARGE, "요청이 너무 커요")),
+    match tokio::time::timeout(BODY_TIMEOUT, body.collect()).await {
+        Ok(Ok(c)) => Ok(c.to_bytes()),
+        Ok(Err(_)) => Err(error(StatusCode::PAYLOAD_TOO_LARGE, "요청이 너무 커요")),
+        Err(_) => Err(error(StatusCode::REQUEST_TIMEOUT, "요청이 끝까지 오지 않았어요")),
     }
 }
 
@@ -702,7 +800,7 @@ async fn pair(app: &AppHandle, req: Request<Incoming>, peer: SocketAddr) -> Resp
     i.pairing = None;
     let token = b64url(&random::<32>());
     let device_id = p.device_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect::<String>();
-    let name: String = p.device_name.trim().chars().take(60).collect();
+    let name = clean_alias(&p.device_name);
     let name = if name.is_empty() { "휴대폰".to_string() } else { name };
     // 같은 휴대폰을 다시 등록하면 예전 항목을 바꾼다 (PC 에서 붙인 별명은 남긴다)
     let alias = i.book.devices.iter().find(|d| !device_id.is_empty() && d.id == device_id).map(|d| d.alias.clone()).unwrap_or_default();
@@ -856,8 +954,14 @@ async fn upload(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Res
     if len.is_some_and(|l| l > MAX_UPLOAD) {
         return error(StatusCode::PAYLOAD_TOO_LARGE, "녹음이 너무 커요 (2GB 까지)");
     }
-    toast(app, "휴대폰에서 녹음을 받는 중이에요", &format!("{} · {name}", device.label()));
     let inbox = app.state::<Link>().inbox.clone();
+    let _ = tokio::fs::create_dir_all(&inbox).await;
+    // 크기를 알리지 않은 요청은 가장 큰 녹음으로 본다
+    if free_space(&inbox).is_some_and(|free| free < len.unwrap_or(MAX_UPLOAD) + KEEP_FREE) {
+        log::warn!("휴대폰({})이 보낸 녹음을 받지 않음: 디스크 공간이 모자람", device.label());
+        return error(StatusCode::INSUFFICIENT_STORAGE, "PC 의 디스크 공간이 모자라요 — 공간을 비운 뒤 다시 보내 주세요");
+    }
+    toast(app, "휴대폰에서 녹음을 받는 중이에요", &format!("{} · {name}", device.label()));
     let id = format!("{}-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"), hex::encode(random::<3>()));
     let tmp_dir = inbox.join(format!(".part-{id}"));
     let final_dir = inbox.join(&id);
@@ -884,12 +988,31 @@ async fn upload(app: &AppHandle, req: Request<Incoming>, device: &Device) -> Res
     json(StatusCode::OK, &serde_json::json!({ "id": id }))
 }
 
+/// 그 폴더가 있는 디스크의 남은 공간 (알 수 없으면 None)
+#[cfg(windows)]
+fn free_space(dir: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut free = 0u64;
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut())
+    };
+    (ok != 0).then_some(free)
+}
+
+#[cfg(not(windows))]
+fn free_space(_: &Path) -> Option<u64> {
+    None
+}
+
 async fn write_body(mut body: Incoming, path: &Path, want_sha: Option<&str>) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
     let mut f = tokio::fs::File::create(path).await.map_err(|e| format!("파일을 만들지 못했어요 ({e})"))?;
     let mut hasher = Sha256::new();
     let mut total: u64 = 0;
-    while let Some(frame) = body.frame().await {
+    loop {
+        let next = tokio::time::timeout(UPLOAD_STALL, body.frame()).await;
+        let Some(frame) = next.map_err(|_| "녹음이 오다가 멈췄어요 — 다시 보내 주세요".to_string())? else { break };
         let frame = frame.map_err(|e| format!("받는 중에 연결이 끊겼어요 ({e})"))?;
         if let Ok(data) = frame.into_data() {
             total += data.len() as u64;
@@ -1317,6 +1440,112 @@ mod tests {
         // Tailscale 어댑터라도 대역 밖이면
         assert!(!is_tailscale("Tailscale", &Ipv4Addr::new(100, 128, 0, 1)));
         assert!(!is_tailscale("Tailscale", &Ipv4Addr::new(100, 63, 255, 255)));
+    }
+
+    #[test]
+    fn only_tailnet_peers_are_let_in() {
+        let ok = |s: &str| in_tailnet(&s.parse().unwrap());
+        assert!(ok("100.64.0.1") && ok("100.127.255.254"));
+        // 같은 Wi-Fi · 인터넷 · 루프백 · IPv6
+        for s in ["192.168.0.7", "10.0.0.3", "172.20.1.1", "8.8.8.8", "100.128.0.1", "100.63.0.1", "127.0.0.1", "::1", "fd7a:115c:a1e0::1"] {
+            assert!(!ok(s), "{s}");
+        }
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap()
+    }
+
+    async fn reaches(ip: Ipv4Addr, port: u16) -> bool {
+        let t = tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect((ip, port))).await;
+        matches!(t, Ok(Ok(_)))
+    }
+
+    async fn wait_until(ip: Ipv4Addr, port: u16, want: bool) -> bool {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(20) {
+            if reaches(ip, port).await == want {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    /// 127.0.0.1 · 127.0.0.2 는 이 PC 의 서로 다른 두 주소 — 0.0.0.0 으로 열면 둘 다 닿는다
+    #[test]
+    fn listens_only_on_the_given_address_and_follows_it() {
+        let (a, b) = (Ipv4Addr::new(127, 0, 0, 1), Ipv4Addr::new(127, 0, 0, 2));
+        runtime().block_on(async {
+            let first = bind(a, 0).unwrap();
+            let port = first.local_addr().unwrap().port();
+            let addr = Arc::new(Mutex::new(Some(a)));
+            let (stop, stop_rx) = tokio::sync::watch::channel(false);
+            let find = {
+                let addr = addr.clone();
+                move || *addr.lock()
+            };
+            let task = tokio::spawn(listen(port, Some((a, first)), find, Duration::from_millis(50), stop_rx, |_| {}, |_, _, _, _| {}));
+            assert!(wait_until(a, port, true).await);
+            assert!(!reaches(b, port).await, "다른 주소로는 닿지 않는다");
+
+            *addr.lock() = Some(b);
+            assert!(wait_until(b, port, true).await, "주소가 바뀌면 따라간다");
+            assert!(!reaches(a, port).await);
+
+            *addr.lock() = None;
+            assert!(wait_until(b, port, false).await, "Tailscale 이 꺼지면 닫는다");
+
+            *addr.lock() = Some(a);
+            assert!(wait_until(a, port, true).await, "다시 켜지면 연다");
+            stop.send(true).unwrap();
+            task.await.unwrap();
+            assert!(!reaches(a, port).await);
+        });
+    }
+
+    #[test]
+    fn extra_connections_are_dropped_at_once() {
+        runtime().block_on(async {
+            let ip = Ipv4Addr::LOCALHOST;
+            let first = bind(ip, 0).unwrap();
+            let port = first.local_addr().unwrap().port();
+            let (_stop, stop_rx) = tokio::sync::watch::channel(false);
+            let held = Arc::new(Mutex::new(Vec::new()));
+            let keep = held.clone();
+            tokio::spawn(listen(port, Some((ip, first)), move || Some(ip), Duration::from_secs(60), stop_rx, |_| {}, move |tcp, _, slot, _| {
+                keep.lock().push((tcp, slot));
+            }));
+            let mut clients = Vec::new();
+            for _ in 0..MAX_CONNS + 1 {
+                clients.push(tokio::net::TcpStream::connect((ip, port)).await.unwrap());
+            }
+            // 마지막 하나는 PC 가 끊는다
+            let last = clients.last_mut().unwrap();
+            let n = tokio::time::timeout(Duration::from_secs(5), tokio::io::AsyncReadExt::read(last, &mut [0u8; 8])).await;
+            assert!(matches!(n, Ok(Ok(0)) | Ok(Err(_))), "넘친 연결이 끊기지 않음");
+            assert_eq!(held.lock().len(), MAX_CONNS);
+        });
+    }
+
+    #[test]
+    fn unfinished_headers_time_out() {
+        runtime().block_on(async {
+            let (mut client, server) = tokio::io::duplex(1024);
+            let svc = hyper::service::service_fn(|_req: Request<Incoming>| async {
+                Ok::<_, std::convert::Infallible>(error(StatusCode::OK, ""))
+            });
+            let conn = http(Duration::from_millis(200)).serve_connection(hyper_util::rt::TokioIo::new(server), svc);
+            tokio::io::AsyncWriteExt::write_all(&mut client, b"GET / HTTP/1.1\r\nHost: x\r\n").await.unwrap();
+            let done = tokio::time::timeout(Duration::from_secs(5), conn).await;
+            assert!(done.is_ok(), "머리글을 끝내지 않은 연결이 끊기지 않음");
+        });
+    }
+
+    #[test]
+    fn free_space_is_known_on_this_disk() {
+        assert!(free_space(&std::env::temp_dir()).is_some_and(|n| n > 0));
+        assert_eq!(free_space(Path::new(r"C:\no-such-folder-bd\x")), None);
     }
 
     #[test]

@@ -1391,9 +1391,26 @@ async fn export_session(app: AppHandle, id: String, format: String, path: String
     off_main(move || export_session_now(&app, &id, &format, path, session::TrMode::parse(tr.as_deref()))).await
 }
 
+/// 내보낼 파일 경로 — 고른 형식의 확장자가 아니면 붙인다. 화면이 넘긴 경로를 그대로 믿으면, 화면이 속았을 때
+/// 회의 글을 `시작프로그램\x.bat` 같은 실행되는 파일로 쓰게 할 수 있다.
+/// 붙인 이름의 파일이 이미 있으면 오류 — 저장 창은 고른 이름만 덮어쓸지 물었다
+fn export_path(path: &str, ext: &str) -> CmdResult<PathBuf> {
+    let p = PathBuf::from(path);
+    if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+        return Ok(p);
+    }
+    let p = PathBuf::from(format!("{path}.{ext}"));
+    if p.exists() {
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        return Err(format!("'{name}' 파일이 이미 있어요 — 다른 이름으로 저장해 주세요"));
+    }
+    Ok(p)
+}
+
 /// `tr`: 녹취록을 원문 · 번역 · 둘 다 (번역이 없는 문장은 원문, JSON 은 늘 그대로)
 fn export_session_now(app: &AppHandle, id: &str, format: &str, path: String, tr: session::TrMode) -> CmdResult<()> {
     let doc = load_for_export(app, id, format != "json")?;
+    let path = export_path(&path, format)?;
     if format == "docx" {
         return std::fs::write(path, export::docx(&doc, tr)).map_err(err);
     }
@@ -1476,7 +1493,7 @@ async fn print_pdf(app: AppHandle, path: String, title: String) -> CmdResult<()>
         // 페이지 머리글의 제목도 본문(export_html)처럼 — 화면은 원래 제목을 넘긴다
         let title = if app.state::<AppState>().settings.lock().privacy.mask_export { privacy::mask(&title).0 } else { title };
         let w = app.get_webview_window("main").ok_or("창을 찾을 수 없어요")?;
-        export::print_pdf(&w, Path::new(&path), &title)
+        export::print_pdf(&w, &export_path(&path, "pdf")?, &title)
     })
     .await
 }
@@ -1538,7 +1555,7 @@ async fn export_todos_ics(app: AppHandle, id: String, path: String) -> CmdResult
         if n == 0 {
             return Err("기한을 날짜로 읽을 수 있는 할 일이 없어요".into());
         }
-        std::fs::write(path, text).map_err(err)?;
+        std::fs::write(export_path(&path, "ics")?, text).map_err(err)?;
         Ok(n)
     })
     .await
@@ -2556,7 +2573,17 @@ fn open_file_from_cli(app: AppHandle, file: PathBuf) {
     });
 }
 
+/// DLL 을 찾을 때 지금 폴더(cwd)를 보지 않게 한다 — 탐색기에서 녹음 파일로 앱을 열면 그 파일이 있는 폴더(내려받기 ·
+/// 공유 폴더)가 지금 폴더가 되어, 거기 놓인 가짜 DLL(이 PC 에 없는 vulkan-1.dll 등)이 앱 안에서 실행될 수 있다
+#[cfg(windows)]
+fn ignore_dlls_in_cwd() {
+    unsafe { windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW([0u16].as_ptr()) };
+}
+
 fn main() {
+    // 다른 DLL 을 불러오기 전에 맨 먼저
+    #[cfg(windows)]
+    ignore_dlls_in_cwd();
     let smoke = smoke::enabled();
     // 이미 떠 있으면 tauri 를 준비하기 전에 명령만 넘기고 끝낸다 — 바로 가기를 눌렀을 때 창이 빨리 뜨게 (forward.rs)
     // main 에서 돌아가면 C/C++ 라이브러리(ONNX Runtime · whisper.cpp)의 정적 소멸자가 돌며 실행 파일을 더 읽으므로 곧장 끝낸다.
@@ -2883,8 +2910,27 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::is_local_disk;
+    use super::{export_path, is_local_disk};
     use std::path::Path;
+
+    #[test]
+    fn exports_keep_the_chosen_extension() {
+        assert_eq!(export_path(r"D:\회의.docx", "docx").unwrap(), Path::new(r"D:\회의.docx"));
+        assert_eq!(export_path(r"D:\회의.PDF", "pdf").unwrap(), Path::new(r"D:\회의.PDF"));
+        assert_eq!(export_path(r"D:\회의 12.5", "txt").unwrap(), Path::new(r"D:\회의 12.5.txt"));
+        // 실행되는 파일로는 쓰지 않는다
+        for p in [r"C:\시작프로그램\x.bat", r"C:\시작프로그램\x.hta", r"C:\시작프로그램\x.md.cmd", r"C:\시작프로그램\x.bat."] {
+            assert_eq!(export_path(p, "md").unwrap().extension().unwrap(), "md", "{p}");
+        }
+        // 붙인 이름의 파일이 이미 있으면 덮어쓰지 않는다 (저장 창에서 고른 이름 그대로면 이미 물어봤으므로 쓴다)
+        let dir = std::env::temp_dir().join(format!("bd-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let taken = dir.join("notes.txt.md");
+        std::fs::write(&taken, b"x").unwrap();
+        assert!(export_path(dir.join("notes.txt").to_str().unwrap(), "md").is_err());
+        assert_eq!(export_path(taken.to_str().unwrap(), "md").unwrap(), taken);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn only_local_drive_paths_are_replayed() {

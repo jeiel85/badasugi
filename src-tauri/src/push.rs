@@ -247,7 +247,12 @@ pub fn send(sub: &PushSub, notice: &Notice, ttl: Duration) -> Sent {
         Ok(b) => b,
         Err(e) => return Sent::Failed(e),
     };
-    let client = match reqwest::blocking::Client::builder().timeout(Duration::from_secs(15)).build() {
+    // 다른 주소로 돌려보내는 답은 따르지 않는다 — validate 를 통과한 공개 주소가 이 PC · 사설망으로 넘기지 못하게
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build();
+    let client = match client {
         Ok(c) => c,
         Err(e) => return Sent::Failed(e.to_string()),
     };

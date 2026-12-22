@@ -79,7 +79,7 @@ class NameSyncTest {
 
     @Test
     fun thePcTellsItsCurrentAddresses() {
-        val i = PcJson.info("""{"pcId":"a","pcName":"A","version":"0.9.7","hosts":["100.101.2.3"]}""")
+        val i = PcJson.info("""{"pcId":"a","pcName":"A","version":"0.9.8","hosts":["100.101.2.3"]}""")
         assertEquals(listOf("100.101.2.3"), i.hosts)
         assertEquals("예전 PC", emptyList<String>(), PcJson.info("""{"pcId":"a","pcName":"A"}""").hosts)
         val old = listOf("192.168.0.5", "100.70.0.1")

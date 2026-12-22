@@ -7,8 +7,9 @@
 
 | 결정 | 이유 | 버린 안 |
 |---|---|---|
-| PC 가 HTTPS 서버를 연다 (켤 때만, 기본 포트 47821, 모든 IPv4 주소) | 휴대폰은 Tailscale 로 PC 에 바로 닿는다. 중계 서버를 두지 않아 운영할 것이 없다 | 클라우드 중계 — 녹음이 제3자를 거치고 서버 운영 · 비용이 생김 |
-| QR · 설정 화면에는 **Tailscale 주소만** 알린다 (Tailscale 어댑터의 100.64/10) | 집 안이든 밖이든 한 주소로 붙는다. 같은 Wi-Fi · VMware · WSL 주소까지 넣으면 밖에서 닿지 않는 주소마다 연결 대기(4초)를 기다려, 주소가 여럿인 PC 는 첫 연결이 수십 초까지 늦어질 수 있었다. PC · 휴대폰 모두 Tailscale 이 필요하다. 듣기는 여전히 모든 IPv4 라 같은 Wi-Fi 에서도 포트에는 닿지만, 등록 · 토큰 없이는 쓸 수 없다 | 같은 Wi-Fi 주소도 함께 — Tailscale 없이 쓸 수 있지만 밖에서 늦다 |
+| PC 가 HTTPS 서버를 연다 (켤 때만, 기본 포트 47821, **이 PC 의 Tailscale 주소에서만**) | 휴대폰은 Tailscale 로 PC 에 바로 닿는다. 중계 서버를 두지 않아 운영할 것이 없다 | 클라우드 중계 — 녹음이 제3자를 거치고 서버 운영 · 비용이 생김 |
+| QR · 설정 화면에는 **Tailscale 주소만** 알린다 (Tailscale 어댑터의 100.64/10) | 집 안이든 밖이든 한 주소로 붙는다. 같은 Wi-Fi · VMware · WSL 주소까지 넣으면 밖에서 닿지 않는 주소마다 연결 대기(4초)를 기다려, 주소가 여럿인 PC 는 첫 연결이 수십 초까지 늦어질 수 있었다. PC · 휴대폰 모두 Tailscale 이 필요하다. | 같은 Wi-Fi 주소도 함께 — Tailscale 없이 쓸 수 있지만 밖에서 늦다 |
+| 포트는 **Tailscale 주소에만** 열고, 보낸 쪽도 100.64/10 인지 본다 (v0.9.7 부터) | 노트북은 카페 · 회사 Wi-Fi 에 붙는다. 0.0.0.0 으로 열면 등록 · 토큰이 막아 주더라도 같은 망의 누구나 TLS · HTTP 해석 코드까지 닿아, 그 코드에 취약점이 나오면 바로 공격할 수 있다. 5초마다 주소를 보고 Tailscale 이 꺼지면 닫고 켜지면 다시 연다 | 모든 IPv4 에서 듣기 (v0.9.6 까지) — 같은 Wi-Fi 에서 포트가 보임 |
 | 자체 서명 인증서 + **QR 로 지문(SHA-256) 고정** | 같은 Wi-Fi 의 다른 기기가 가로채지 못하게. 인증 기관 없이 처음 만남을 QR 로 믿는다 | 평문 HTTP — 공용 Wi-Fi 에서 녹음이 그대로 보임 |
 | QR 일회용 코드(128bit, 5분, 한 번) → 기기 토큰(256bit), PC 는 토큰의 SHA-256 만 저장 | 홈베이스와 같은 방식. QR 사진이 새도 5분 뒤엔 쓸모없고, PC 설정 파일이 새도 토큰을 되살릴 수 없다 | 고정 비밀번호 |
 | 받은 녹음은 녹음 폴더 지켜보기 워커(watch.rs)가 처리 | 녹음과 겹치지 않게 비키기 · 재시도 · 요약까지 이미 검증된 흐름을 그대로 쓴다 | 링크 서버가 직접 받아 적기 — 녹음과 엔진을 두고 다툼 |
@@ -25,17 +26,19 @@
 { "v": 1, "id": "PC 연결 번호", "n": "PC 이름", "h": ["100.101.2.3"], "p": 47821, "fp": "인증서 SHA-256 hex", "c": "일회용 코드 base64url" }
 ```
 
-`h` 는 PC 의 Tailscale 주소(100.64/10). PC 에 Tailscale 주소가 없으면 QR 을 만들지 않는다. 휴대폰은 `h` 를 등록할 때 저장하고, v0.9.7 부터 PC 정보(`/api/v1/info`)와 알림의 `hosts` 로 새로 고친다(마지막에 됐던 주소는 남긴다. 지문 고정은 그대로) — 그래서 PC 의 Tailscale 주소가 바뀌어 닿지 못해도 다음 알림이 오면 다시 닿는다. 예전 판 PC 와 연결한 휴대폰은 등록할 때의 주소를 그대로 들고 있다 — 휴대폰은 마지막 성공 주소 → 같은 서브넷 → 나머지 순으로 시도한다.
+`h` 는 PC 의 Tailscale 주소(100.64/10). PC 에 Tailscale 주소가 없으면 QR 을 만들지 않는다. 휴대폰은 `h` 를 등록할 때 저장하고, v0.9.8 부터 PC 정보(`/api/v1/info`)와 알림의 `hosts` 로 새로 고친다(마지막에 됐던 주소는 남긴다. 지문 고정은 그대로) — 그래서 PC 의 Tailscale 주소가 바뀌어 닿지 못해도 다음 알림이 오면 다시 닿는다. 예전 판 PC 와 연결한 휴대폰은 등록할 때의 주소를 그대로 들고 있다 — 휴대폰은 마지막 성공 주소 → 같은 서브넷 → 나머지 순으로 시도한다. 이제 PC 는 Wi-Fi 주소에서 듣지 않으므로 그 주소는 실패하고 Tailscale 주소로 붙는다 (Tailscale 주소 없이 등록한 휴대폰은 QR 로 다시 등록해야 한다).
 
 ## API (모두 HTTPS, JSON)
+
+한꺼번에 여는 연결은 32개까지(넘치면 바로 끊음), 머리글은 30초 · 작은 본문은 15초 안에 다 와야 한다. 쉬는 연결도 30초 뒤에 닫는다.
 
 | 요청 | 인증 | 응답 |
 |---|---|---|
 | `GET /api/v1/hello` | 없음 | `{app:"badasugi", v}` |
 | `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, pcHostName, deviceName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
-| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem, hosts}` — hosts = 이 PC 의 지금 Tailscale 주소(v0.9.7 부터) · pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
+| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem, hosts}` — hosts = 이 PC 의 지금 Tailscale 주소(v0.9.8 부터) · pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
 | `POST /api/v1/names` `{pc?, device?}` | Bearer | 이름 바꾸기 — pc = 이 PC 이름, device = 이 휴대폰 이름(빈 문자열 = 처음 이름으로). `{pcName, pcHostName, deviceName}` 을 돌려준다. v0.8.0 부터 — 그 전 PC 는 404 |
-| `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
+| `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. PC 디스크에 받을 녹음 + 2GB 의 자리가 없으면 507, 60초 동안 아무것도 오지 않으면 400. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
 | `GET /api/v1/templates` | Bearer | `{templates:[{id, name, desc}], default}` — 보낼 때 고를 녹음 종류(기본 틀 + PC 의 내 틀). v0.6.0 부터 — 그 전 PC 는 404, 휴대폰은 종류 고르기를 숨긴다 |
 | `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
 | `GET /api/v1/uploads?ids=<받은 번호,…>` | Bearer | 기다리는 번호만 같은 모양으로(200개까지) — state 에 deleted(받아 적은 기록을 PC 에서 지움) · gone(받은 녹음이 PC 에 없고 결과도 모름)이 더 있다. 확실하지 않은 번호(폴더를 잠깐 읽지 못함)는 뺀다. v0.9.6 부터 — 그 전 PC 는 `ids` 를 무시하고 목록 전체를 준다 |
@@ -51,7 +54,7 @@
 
 중계 서버로 보내는 본문은 RFC 8291 `aes128gcm` 레코드 하나(4096바이트 안)다. 헤더 `Content-Encoding: aes128gcm` · `TTL` · `Urgency: high`. 중계 서버가 404 · 410 을 주면 그 휴대폰의 구독을 지우고, 휴대폰은 엔드포인트를 받을 때 · PC 를 연결할 때 · 앱이 앞으로 올 때 · PC 탭에서 PC 에 닿을 때 다시 맡긴다. 녹음 시작 · 끝 알림은 따로 보내져 늦게 닿을 수 있어, 휴대폰은 PC 마다 보인 알림의 `ts` 보다 오래된 것을 버린다.
 
-풀면 `{v:1, id, pcId, pcName, kind, title, body, ts, hosts?}` (ts = 유닉스 밀리초, hosts = 이 PC 의 지금 주소 — v0.9.7 부터). 휴대폰은 10분 안에 보낸 알림이면 PC 이름 · 주소도 이것으로 맞춘다. 휴대폰은 연결하지 않은 pcId 의 알림을 버린다.
+풀면 `{v:1, id, pcId, pcName, kind, title, body, ts, hosts?}` (ts = 유닉스 밀리초, hosts = 이 PC 의 지금 주소 — v0.9.8 부터). 휴대폰은 10분 안에 보낸 알림이면 PC 이름 · 주소도 이것으로 맞춘다. 휴대폰은 연결하지 않은 pcId 의 알림을 버린다.
 
 | kind | 언제 | 받는 휴대폰 | TTL |
 |---|---|---|---|
