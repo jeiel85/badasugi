@@ -30,7 +30,21 @@ data class PcLink(
     val selfName: String? = null,
     /** [alias] 를 PC 에 보내지 못하고 적어 둘 때의 PC 이름 — 그사이 PC 이름이 바뀌었는지 본다. 예전에 적어 둔 것은 null */
     val aliasBase: String? = null,
+    /** 지금 적어 둔 PC 이름 · 주소를 PC 가 알려 준 때 (PC 시계, 모르면 0) — [heard] */
+    val toldAt: Long = 0L,
 ) {
+    /**
+     * 알림에 실려 온 PC 이름 · 주소로 맞춘다. 알림은 순서가 바뀌어 닿을 수 있어, 이미 아는 것보다 먼저([ts]) 보낸 것이면 그대로.
+     * 이름은 함께 쓰는 PC 만
+     */
+    fun heard(ts: Long, name: String, reported: List<String>): PcLink =
+        if (ts < toldAt) this
+        else copy(
+            pcName = if (sharesNames && name.isNotEmpty()) name else pcName,
+            hosts = HostOrder.refreshed(hosts, reported, lastHost),
+            toldAt = ts,
+        )
+
     /** 이름을 함께 쓰는 PC (한 번이라도 이름을 맞췄음) */
     val sharesNames: Boolean get() = selfName != null
 
@@ -207,6 +221,7 @@ class PcStore(context: Context) {
             hostName = o.optString("hostName"),
             selfName = if (o.has("selfName")) o.optString("selfName") else null,
             aliasBase = if (o.has("aliasBase")) o.optString("aliasBase") else null,
+            toldAt = o.optLong("toldAt", 0L),
         ).takeIf(::usable)
     }
 
@@ -226,6 +241,7 @@ class PcStore(context: Context) {
                 put("hostName", l.hostName)
                 l.selfName?.let { put("selfName", it) }
                 l.aliasBase?.let { put("aliasBase", it) }
+                if (l.toldAt > 0) put("toldAt", l.toldAt)
             })
         }
     }.toString()
@@ -271,7 +287,9 @@ class PcStore(context: Context) {
     fun rememberNames(pcId: String, n: PcNames, dropAlias: Boolean) {
         val cur = get(pcId) ?: return
         val next = cur.copy(pcName = n.pcName, hostName = n.pcHostName, selfName = n.deviceName,
-            alias = if (dropAlias) null else cur.alias, aliasBase = if (dropAlias) null else cur.aliasBase)
+            alias = if (dropAlias) null else cur.alias, aliasBase = if (dropAlias) null else cur.aliasBase,
+            // 직접 물어 받은 답은 늘 믿는다 — PC 시계가 뒤로 갔으면 여기서 따라간다
+            toldAt = if (n.ts > 0) n.ts else cur.toldAt)
         if (next != cur) replace(next)
     }
 
@@ -283,12 +301,12 @@ class PcStore(context: Context) {
         if (next != cur.hosts) replace(cur.copy(hosts = next))
     }
 
-    /** 방금 온 알림에 실린 PC 이름 — 이름을 함께 쓰는 PC 만 */
+    /** 방금 온 알림에 실린 PC 이름 · 주소 ([PcLink.heard]) */
     @Synchronized
-    fun rememberPcName(pcId: String, name: String) {
+    fun hear(pcId: String, ts: Long, name: String, hosts: List<String>) {
         val cur = get(pcId) ?: return
-        if (name.isEmpty() || !cur.sharesNames || cur.pcName == name) return
-        replace(cur.copy(pcName = name))
+        val next = cur.heard(ts, name, hosts)
+        if (next != cur) replace(next)
     }
 
     /** 별명을 붙인다 — 비우면 PC 이름으로 돌아간다 */

@@ -857,10 +857,11 @@ fn info(app: &AppHandle, device: &Device) -> Resp {
     json(StatusCode::OK, &names)
 }
 
-/// 두 이름 — 이 PC 의 이름 · 컴퓨터 이름 · 이 PC 가 그 휴대폰을 부르는 이름 (`deviceName` 이 있으면 이름을 맞추는 PC)
+/// 두 이름 — 이 PC 의 이름 · 컴퓨터 이름 · 이 PC 가 그 휴대폰을 부르는 이름 (`deviceName` 이 있으면 이름을 맞추는 PC).
+/// ts = 답한 때(알림의 `ts` 와 같은 PC 시계) — 휴대폰이 그보다 먼저 보낸 알림의 옛 이름 · 주소로 되돌리지 않게
 fn names_json(book: &Book, device_id: &str) -> serde_json::Value {
     let device = book.devices.iter().find(|d| d.id == device_id).map(|d| d.label().to_string()).unwrap_or_default();
-    serde_json::json!({ "pcName": book.pc_label(), "pcHostName": host_name(), "deviceName": device })
+    serde_json::json!({ "pcName": book.pc_label(), "pcHostName": host_name(), "deviceName": device, "ts": chrono::Utc::now().timestamp_millis() })
 }
 
 /// 휴대폰이 이름을 바꾼다 — 이 PC 의 이름 · 그 휴대폰의 이름 (`NamesReq`)

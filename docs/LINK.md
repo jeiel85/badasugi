@@ -36,8 +36,8 @@
 |---|---|---|
 | `GET /api/v1/hello` | 없음 | `{app:"badasugi", v}` |
 | `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, pcHostName, deviceName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
-| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem, hosts}` — hosts = 이 PC 의 지금 Tailscale 주소(v0.9.8 부터) · pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
-| `POST /api/v1/names` `{pc?, device?}` | Bearer | 이름 바꾸기 — pc = 이 PC 이름, device = 이 휴대폰 이름(빈 문자열 = 처음 이름으로). `{pcName, pcHostName, deviceName}` 을 돌려준다. v0.8.0 부터 — 그 전 PC 는 404 |
+| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem, hosts, ts}` — hosts = 이 PC 의 지금 Tailscale 주소 · ts = 답한 때(유닉스 밀리초, PC 시계. 둘 다 v0.9.8 부터) · pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
+| `POST /api/v1/names` `{pc?, device?}` | Bearer | 이름 바꾸기 — pc = 이 PC 이름, device = 이 휴대폰 이름(빈 문자열 = 처음 이름으로). `{pcName, pcHostName, deviceName, ts}` 를 돌려준다. v0.8.0 부터 — 그 전 PC 는 404 |
 | `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. PC 디스크에 받을 녹음 + 2GB 의 자리가 없으면 507, 60초 동안 아무것도 오지 않으면 400. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
 | `GET /api/v1/templates` | Bearer | `{templates:[{id, name, desc}], default}` — 보낼 때 고를 녹음 종류(기본 틀 + PC 의 내 틀). v0.6.0 부터 — 그 전 PC 는 404, 휴대폰은 종류 고르기를 숨긴다 |
 | `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
@@ -54,7 +54,7 @@
 
 중계 서버로 보내는 본문은 RFC 8291 `aes128gcm` 레코드 하나(4096바이트 안)다. 헤더 `Content-Encoding: aes128gcm` · `TTL` · `Urgency: high`. 중계 서버가 404 · 410 을 주면 그 휴대폰의 구독을 지우고, 휴대폰은 엔드포인트를 받을 때 · PC 를 연결할 때 · 앱이 앞으로 올 때 · PC 탭에서 PC 에 닿을 때 다시 맡긴다. 녹음 시작 · 끝 알림은 따로 보내져 늦게 닿을 수 있어, 휴대폰은 PC 마다 보인 알림의 `ts` 보다 오래된 것을 버린다.
 
-풀면 `{v:1, id, pcId, pcName, kind, title, body, ts, hosts?}` (ts = 유닉스 밀리초, hosts = 이 PC 의 지금 주소 — v0.9.8 부터). 휴대폰은 10분 안에 보낸 알림이면 PC 이름 · 주소도 이것으로 맞춘다. 휴대폰은 연결하지 않은 pcId 의 알림을 버린다.
+풀면 `{v:1, id, pcId, pcName, kind, title, body, ts, hosts?}` (ts = 유닉스 밀리초, hosts = 이 PC 의 지금 주소 — v0.9.8 부터). 휴대폰은 10분 안에 보낸 알림이면 PC 이름 · 주소도 이것으로 맞춘다 — 순서가 바뀌어 늦게 닿은 알림(ts 가 마지막으로 맞춘 알림 · PC 정보의 ts 보다 앞섬)의 것은 쓰지 않는다. 휴대폰은 연결하지 않은 pcId 의 알림을 버린다.
 
 | kind | 언제 | 받는 휴대폰 | TTL |
 |---|---|---|---|

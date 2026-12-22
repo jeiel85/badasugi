@@ -89,8 +89,7 @@ class PushReceiver : BroadcastReceiver() {
         }
         if (!state.enabled) return
         if (notice.isFresh(System.currentTimeMillis())) {
-            c.pc.rememberHosts(notice.pcId, notice.hosts)
-            c.pc.rememberPcName(notice.pcId, notice.pcName)
+            c.pc.hear(notice.pcId, notice.ts, notice.pcName, notice.hosts)
         }
         val pc = c.pc.get(notice.pcId) ?: return
         PcAlerts.show(context, notice, pc.label)

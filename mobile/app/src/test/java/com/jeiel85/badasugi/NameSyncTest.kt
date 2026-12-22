@@ -68,6 +68,21 @@ class NameSyncTest {
         assertEquals("집 PC", NameSync.plan(again, names(model, pc = "공부방"), null, model).sendPc)
     }
 
+    /** Codex 리뷰(PR #92): 순서가 바뀌어 늦게 닿은 옛 알림이 새 주소 · 이름을 덮지 않는다 */
+    @Test
+    fun aLateNoticeDoesNotBringBackTheOldAddress() {
+        val a = "100.64.0.1"
+        val b = "100.64.0.2"
+        val start = link(selfName = model).copy(hosts = listOf(a), lastHost = a, pcName = "DESKTOP-1")
+        val now = start.heard(2_000, "공부방", listOf(b))
+        assertEquals(listOf(b, a), now.hosts)
+        assertEquals("늦게 닿은 옛 알림", now, now.heard(1_000, "DESKTOP-1", listOf(a)))
+        assertEquals("그다음 알림", "거실", now.heard(3_000, "거실", listOf(b)).pcName)
+        assertEquals("이름을 함께 쓰지 않는 PC 는 주소만", "DESKTOP-1", link().copy(pcName = "DESKTOP-1").heard(1, "공부방", listOf(b)).pcName)
+        // PC 정보를 받은 뒤에 닿은, 그보다 먼저 보낸 알림도
+        assertEquals(5_000L, PcJson.names("""{"pcName":"A","pcHostName":"A","deviceName":"B","ts":5000}""")!!.ts)
+    }
+
     @Test
     fun longNamesFromThePcAreNotCutOnThePhone() {
         val sixty = "가".repeat(60)

@@ -65,6 +65,8 @@ data class PcNames(
     val pcHostName: String,
     /** 이 PC 가 이 휴대폰을 부르는 이름 (별명이 없으면 기종 이름) */
     val deviceName: String,
+    /** PC 가 답한 때 (PC 시계 — 알림의 ts 와 견준다. v0.9.8 PC 부터, 없으면 0) */
+    val ts: Long = 0L,
 )
 
 data class PcSessionSummary(
@@ -152,6 +154,7 @@ object PcJson {
             pcName = o.optString("pcName"),
             pcHostName = o.optString("pcHostName"),
             deviceName = o.optString("deviceName"),
+            ts = o.optLong("ts", 0L),
         )
     }
 
