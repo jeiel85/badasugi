@@ -139,58 +139,75 @@
     .trust li { display: inline-flex; align-items: center; gap: 6px; }
     .trust svg { width: 15px; height: 15px; color: var(--accent); }
 
-    /* 앱 창 */
+    /* 앱 창 — 실제 앱(ui/index.html · ui/style.css)의 구성 · 치수를 따른다. 앱이 바뀌면 여기도 */
     .stage { position: relative; z-index: 2; margin-top: 68px; perspective: 1700px; }
-    .win { --tilt: 16deg; --sc: .92; position: relative; max-width: 1120px; margin: 0 auto; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); overflow: hidden; transform: rotateX(var(--tilt)) scale(var(--sc)); transform-origin: 50% 0; will-change: transform; }
-    .w-top { display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 8px 0 16px; }
+    .win { --tilt: 16deg; --sc: .92; position: relative; max-width: 1120px; margin: 0 auto; border-radius: 12px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); overflow: hidden; transform: rotateX(var(--tilt)) scale(var(--sc)); transform-origin: 50% 0; will-change: transform; }
+    .w-top { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 14px; }
     .w-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13.5px; letter-spacing: -.02em; }
     .w-brand img { width: 20px; height: 20px; }
-    .w-icons { display: flex; align-items: center; gap: 2px; color: var(--muted); }
-    .w-icons svg.i { width: 16px; height: 16px; padding: 7px; box-sizing: content-box; border-radius: 8px; }
+    .w-icons { display: flex; align-items: center; gap: 2px; color: var(--text-2); }
+    .w-icons svg.i { width: 17px; height: 17px; padding: 7px; box-sizing: content-box; border-radius: 999px; }
     .w-icons .on { color: var(--accent); background: var(--accent-soft); }
     .w-icons .sep { width: 1px; height: 16px; margin: 0 6px; background: var(--line-strong); }
-    .w-meta { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 2px 20px 14px; border-bottom: 1px solid var(--line); }
-    .w-title { font-weight: 600; font-size: 17px; letter-spacing: -.035em; }
-    .w-chips { display: flex; gap: 6px; margin-top: 8px; min-height: 26px; flex-wrap: wrap; }
+    .w-meta { padding: 2px 16px 10px; border-bottom: 1px solid var(--line); }
+    .w-title { font-weight: 600; font-size: 18px; letter-spacing: -.02em; }
+    .w-chips { display: flex; gap: 6px; margin-top: 6px; min-height: 24px; flex-wrap: wrap; }
     .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--sunken); border: 1px solid var(--line); white-space: nowrap; }
     .chip > i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
     .chip.pop { animation: pop .55s var(--ease) both; }
     .chip .badge { font-size: 10.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; margin-left: 2px; transition: opacity .5s, max-width .5s; max-width: 120px; overflow: hidden; }
     .chip .badge.gone { opacity: 0; max-width: 0; padding: 0; margin: 0; }
-    .w-status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); font-weight: 500; white-space: nowrap; }
-    .w-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; height: 390px; }
-    .w-tx { position: relative; overflow: hidden; padding: 0 20px 14px; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(transparent, #000 80px); mask-image: linear-gradient(transparent, #000 80px); transition: opacity .6s; }
+    .w-listen { display: flex; align-items: center; gap: 8px; padding: 6px 0 14px 31px; font-size: 12.5px; color: var(--muted); }
+    .w-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 470px; }
+    .w-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .w-tx { position: relative; flex: 1; min-height: 0; overflow: hidden; padding: 0 26px 6px 16px; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(transparent, #000 80px); mask-image: linear-gradient(transparent, #000 80px); transition: opacity .6s; }
     .w-tx.fade { opacity: 0; }
-    .g { position: relative; padding: 10px 0 2px 14px; animation: rise .5s var(--ease) both; }
+    .g { position: relative; padding: 12px 0 8px 14px; animation: rise .5s var(--ease) both; }
     .g-h { display: flex; gap: 8px; align-items: baseline; font-size: 12px; margin: 0 0 2px -14px; }
-    .g-h b { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
+    .g-h b { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--text); }
     .g-h b::before, .tl b::before, .sl b::before, .trk-r b::before, .clu::before, .seg em .nm::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
-    .g-h span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-    .r { display: grid; grid-template-columns: minmax(0, 1fr) 200px; column-gap: 22px; align-items: start; }
+    .g-h span { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .r p { margin: 0; padding: 2px 0; font-size: 15px; line-height: 1.7; color: var(--text); animation: rise .4s var(--ease) both; }
     .sk { height: 16px; width: 62%; margin: 6px 0; border-radius: 6px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); animation: pulse 1.2s ease-in-out infinite; }
-    .cm { position: relative; margin-top: 2px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5; color: var(--text-2); background: var(--sunken); box-shadow: inset 2px 0 0 var(--line-strong); animation: pop .5s var(--ease) both; }
+    .cm { position: relative; margin-top: 2px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5; color: var(--text-2); background: var(--sunken); border: 1px solid var(--line); animation: pop .5s var(--ease) both; }
     .cm::before { content: ""; position: absolute; left: -22px; top: 14px; width: 21px; border-top: 1px dashed var(--line-strong); }
-    .cm em { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-right: 5px; }
-    .w-notes { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); min-width: 0; }
-    .w-tabs { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
-    .w-tabs b { padding: 8px 10px; margin-bottom: -1px; font-size: 12.5px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; }
-    .w-tabs b.on { color: var(--text); border-color: var(--accent); }
-    .w-memo { flex: 1; padding: 14px 16px; font-size: 13px; line-height: 1.8; color: var(--text-2); overflow: hidden; }
-    .w-memo .ln { min-height: 1.8em; }
+    .cm em { font-style: normal; font-size: .9em; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+    .cm svg.i { display: inline-block; width: 13px; height: 13px; margin-right: 6px; vertical-align: -.16em; color: var(--warn); }
+    /* 문장 아래에 붙는 코멘트 (앱의 보통 폭) */
+    .r .cm { margin: 3px 0 6px; padding: 5px 10px; border: 0; font-size: 13px; line-height: 1.55; color: var(--text); box-shadow: inset 2px 0 0 var(--line-strong); }
+    .r .cm::before { display: none; }
+    .w-notes { display: flex; flex-direction: column; border-left: 1px solid var(--line-strong); background: var(--surface); min-width: 0; }
+    .w-tabs { display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); flex: none; }
+    .w-tabs b { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+    .w-tabs svg.i { width: 14px; height: 14px; }
+    .w-tabs > svg.i { margin: 0 5px 0 auto; color: var(--text-2); }
+    .w-n { min-width: 17px; padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 17px; text-align: center; color: var(--on-accent); background: var(--accent); }
+    .w-n:empty { display: none; }
+    .w-tabs b.on { color: var(--accent); background: var(--accent-soft); }
+    .w-memo { flex: 1; min-height: 0; padding: 14px 16px; font-size: 14px; line-height: 1.75; color: var(--text); overflow: hidden; }
+    .w-memo .ln { min-height: 1.75em; font-variant-numeric: tabular-nums; }
     .ts { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; margin-right: 7px; }
     .caret-s { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -.17em; background: var(--accent); animation: blink 1s steps(1) infinite; }
-    .w-memo-foot { display: flex; align-items: center; gap: 5px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
-    .w-dock { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--bg); }
+    .w-memo-foot { display: flex; align-items: center; gap: 8px; padding: 7px 10px 9px; border-top: 1px solid var(--line); flex: none; }
+    .w-memo-foot span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--accent); box-shadow: 0 0 0 1px var(--line); }
+    .w-memo-foot svg.i { width: 13px; height: 13px; }
+    .star { font-style: normal; line-height: 1; }
+    .w-memo-foot .star { font-size: 11px; }
+    .w-dock { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px 22px; border-top: 1px solid var(--line); background: var(--bg); }
+    .w-row { display: flex; align-items: center; gap: 10px; }
     .w-rec { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--rec); flex: none; }
-    .w-rec::before { content: ""; width: 15px; height: 15px; border-radius: 4px; background: #fff; }
-    .w-time { font-family: var(--mono); font-weight: 700; font-size: 21px; line-height: 1.15; color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-    .w-src { font-size: 11.5px; font-weight: 500; color: var(--muted); }
-    .meter { display: flex; align-items: center; gap: 3px; height: 26px; }
-    .meter i { width: 3px; height: 4px; border-radius: 2px; background: var(--text-2); transition: height .1s linear; }
-    .w-engine { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+    .w-rec::before { content: ""; width: 14px; height: 14px; border-radius: 3px; background: #fff; }
+    .w-rec::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--rec); opacity: .25; }
+    .w-time { font-weight: 300; font-size: 21px; line-height: 1.4; color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .w-src { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+    .w-src svg.i { width: 14px; height: 14px; }
+    .w-src svg.i:last-child { width: 12px; height: 12px; opacity: .6; }
+    .meter { display: flex; align-items: center; gap: 3px; height: 20px; }
+    .meter i { width: 2px; height: 4px; border-radius: 2px; background: var(--text-2); transition: height .1s linear; }
+    .w-engine { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 10.5px; line-height: 1.4; color: var(--muted); }
     .w-acts { display: flex; gap: 2px; color: var(--text-2); }
-    .w-acts svg.i { width: 18px; height: 18px; padding: 8px; box-sizing: content-box; }
+    .w-acts svg.i { width: 17px; height: 17px; padding: 7px 8px; box-sizing: content-box; }
+    .w-acts .star { display: grid; place-items: center; width: 33px; font-size: 15px; }
     .w-acts .ai { color: var(--accent); }
 
     .callout { position: absolute; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 12px; border-radius: 12px; background: var(--elev); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); animation: bob 7s ease-in-out infinite; }
@@ -200,7 +217,7 @@
     .callout span { display: block; font-size: 12px; color: var(--muted); }
     .co1 { left: 13%; top: -30px; }
     .co2 { right: -24px; top: 52%; animation-delay: -2s; }
-    .co3 { left: 28%; bottom: -30px; animation-delay: -4s; }
+    .co3 { left: 23%; bottom: -42px; animation-delay: -4s; }
     .co4 { left: 50%; top: -30px; animation-delay: -5.5s; }
 
     /* 티커 */
@@ -373,11 +390,15 @@
     .rel-row span { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--c); white-space: nowrap; transition: opacity .3s; }
 
     .desk { position: relative; height: 196px; border-radius: 12px; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); }
-    .mw { position: absolute; right: 12px; bottom: 50px; display: flex; align-items: center; gap: 10px; width: 236px; padding: 10px 12px; border-radius: 12px; background: var(--elev); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); }
-    .mw-rec { position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--rec); display: grid; place-items: center; flex: none; }
-    .mw-rec::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: #fff; }
-    .mw-t { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-    .mw-line { display: block; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
+    .mw { position: absolute; right: 12px; bottom: 50px; width: min(300px, calc(100% - 24px)); padding: 9px 8px 7px 11px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); }
+    .mw-top { display: flex; align-items: center; gap: 10px; }
+    .mw-acts { display: flex; align-items: center; gap: 11px; margin-left: auto; padding-right: 4px; color: var(--text-2); }
+    .mw-acts svg.i { width: 14px; height: 14px; }
+    .mw-acts .star { font-size: 13px; }
+    .mw-rec { position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--rec); display: grid; place-items: center; flex: none; }
+    .mw-rec::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: #fff; }
+    .mw-t { font-size: 17px; font-weight: 300; line-height: 1.3; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .mw-line { display: block; margin-top: 5px; font-size: 11px; line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
     .taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--surface); border-top: 1px solid var(--line); }
     .taskbar .tb { width: 22px; height: 22px; border-radius: 6px; background: var(--line-strong); }
     .taskbar .tray { margin-left: auto; position: relative; width: 20px; height: 20px; }
@@ -595,8 +616,8 @@
     /* ───── 반응형 ───── */
     @media (max-width: 1240px) { .callout { display: none; } }
     @media (max-width: 1080px) {
-      .w-main { grid-template-columns: minmax(0, 1fr) 250px; }
-      .r { grid-template-columns: minmax(0, 1fr) 160px; }
+      .w-main { grid-template-columns: minmax(0, 1fr) 280px; }
+      .w-tabs svg.i { display: none; }
       .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .c4, .c3, .c2 { grid-column: span 1; }
       .c4, .c6 { grid-column: span 2; }
@@ -619,16 +640,11 @@
       .stats { grid-template-columns: repeat(2, 1fr); }
       .stat:nth-child(3) { border-left: 0; padding-left: 0; }
       .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-      .w-engine { display: none; }
     }
     @media (max-width: 760px) {
-      .w-main { grid-template-columns: 1fr; height: 360px; }
+      .w-main { grid-template-columns: 1fr; height: 430px; }
       .w-notes { display: none; }
-      .r { grid-template-columns: 1fr; }
-      .cm { margin: 4px 0 6px; justify-self: start; }
-      .cm::before { display: none; }
-      .w-icons .opt { display: none; }
-      .w-status { display: none; }
+      .w-icons .opt, .w-acts .opt { display: none; }
     }
     @media (max-width: 640px) {
       .wrap { width: calc(100% - 32px); }
@@ -641,12 +657,11 @@
       .stage { margin-top: 52px; }
       .win { border-radius: 14px; }
       .w-meta { padding: 2px 14px 12px; }
-      .w-tx { padding: 0 14px 12px; }
-      .w-dock { gap: 10px; padding: 10px 12px; }
+      .w-tx { padding: 0 14px 6px; }
+      .w-dock { gap: 10px; padding: 10px 12px 22px; }
       .w-acts svg.i { padding: 6px; }
       .w-rec { width: 42px; height: 42px; }
       .w-time { font-size: 18px; }
-      .meter { display: none; }
       section { padding-top: 120px; }
       .bento { grid-template-columns: 1fr; }
       .c4, .c6 { grid-column: auto; }
@@ -707,7 +722,6 @@
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
       <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
-      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
       <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
       <symbol id="i-square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
@@ -722,6 +736,12 @@
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
       <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></symbol>
+      <symbol id="i-notes" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.4 5.6a2.1 2.1 0 1 0-3-3l-5 5a2 2 0 0 0-.5.9l-.8 2.8a.5.5 0 0 0 .6.6l2.9-.8a2 2 0 0 0 .9-.5z"/></symbol>
+      <symbol id="i-ask" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-translate" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
       <symbol id="i-unlink" viewBox="0 0 24 24"><path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 22v-3"/><path d="M22 16h-3"/></symbol>
     </defs>
   </svg>
@@ -770,7 +790,8 @@
         <div class="w-top">
           <div class="w-brand"><img src="assets/logo.svg" alt="" />받아쓰기</div>
           <div class="w-icons">
-            <svg class="i on opt"><use href="#i-pen"/></svg>
+            <svg class="i on opt"><use href="#i-notes"/></svg>
+            <svg class="i opt"><use href="#i-search"/></svg>
             <svg class="i opt"><use href="#i-history"/></svg>
             <svg class="i opt"><use href="#i-pip"/></svg>
             <svg class="i opt"><use href="#i-pin"/></svg>
@@ -781,30 +802,32 @@
             <svg class="i"><use href="#i-x"/></svg>
           </div>
         </div>
-        <div class="w-meta">
-          <div>
-            <div class="w-title">3분기 앱 출시 점검</div>
-            <div class="w-chips" id="w-chips"></div>
-          </div>
-          <div class="w-status"><span class="rec-dot"></span>받아 적는 중</div>
-        </div>
         <div class="w-main">
-          <div class="w-tx" id="w-tx"></div>
+          <div class="w-col">
+            <div class="w-meta">
+              <div class="w-title">3분기 앱 출시 점검</div>
+              <div class="w-chips" id="w-chips"></div>
+            </div>
+            <div class="w-tx" id="w-tx"></div>
+            <div class="w-listen"><span class="rec-dot"></span>듣는 중</div>
+          </div>
           <aside class="w-notes">
-            <div class="w-tabs"><b class="on">메모</b><b>코멘트</b><b>요약</b></div>
+            <div class="w-tabs"><b class="on"><svg class="i"><use href="#i-notes"/></svg>메모</b><b><svg class="i"><use href="#i-sparkles"/></svg>요약</b><b><svg class="i"><use href="#i-ask"/></svg>묻기</b><b><svg class="i"><use href="#i-msg"/></svg>코멘트<span class="w-n" id="w-n"></span></b><svg class="i"><use href="#i-x"/></svg></div>
             <div class="w-memo" id="w-memo"></div>
-            <div class="w-memo-foot"><kbd>Ctrl</kbd><kbd>;</kbd>&nbsp;지금 시각 넣기</div>
+            <div class="w-memo-foot"><span><svg class="i"><use href="#i-clock"/></svg>시각 넣기</span><span><i class="star">⭐</i>중요 표시</span></div>
           </aside>
         </div>
         <div class="w-dock">
           <span class="w-rec"></span>
           <div>
-            <div class="w-time" id="w-time">12:34</div>
-            <div class="w-src">마이크 + 시스템 ▾</div>
+            <div class="w-row">
+              <div class="w-time" id="w-time">00:46</div>
+              <div class="meter" id="w-meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="w-src"><svg class="i"><use href="#i-mic"/></svg>마이크 + 시스템<svg class="i"><use href="#i-chevron"/></svg></div>
           </div>
-          <div class="meter" id="w-meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="w-acts"><svg class="i"><use href="#i-pause"/></svg><i class="star opt">⭐</i><svg class="i opt"><use href="#i-copy"/></svg><svg class="i"><use href="#i-download"/></svg><svg class="i opt"><use href="#i-ask"/></svg><svg class="i opt"><use href="#i-translate"/></svg><svg class="i ai"><use href="#i-sparkles"/></svg></div>
           <div class="w-engine">로컬 · Large v3 Turbo (q5) · 화자 구분</div>
-          <div class="w-acts"><svg class="i"><use href="#i-copy"/></svg><svg class="i"><use href="#i-download"/></svg><svg class="i ai"><use href="#i-sparkles"/></svg></div>
         </div>
       </div>
       <div class="callout co1"><span class="ci"><svg class="i"><use href="#i-users"/></svg></span><div><b>실시간 화자 구분</b><span>문장 안 화자 전환까지</span></div></div>
@@ -996,7 +1019,7 @@
             <h3>보면서 메모, 문장마다 코멘트</h3>
             <p>창을 크게 띄우면 녹취록 옆에 노트가 열려요. <code>[12:34]</code>로 시작하는 메모 줄은 그 시각에 말하던 문장의 코멘트가 되고, 넓은 화면에선 문장 바로 옆 여백에 붙어요.</p>
             <div class="viz">
-              <div class="cmt-demo"><p>출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.</p><div class="cm"><em>00:52</em>마케팅팀에도 공유</div></div>
+              <div class="cmt-demo"><p>출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.</p><div class="cm"><svg class="i"><use href="#i-msg"/></svg><em>00:52</em>마케팅팀에도 공유</div></div>
               <div class="memo" id="memo">
                 <div class="ml c"><span class="ts">00:52</span>출시일 15일 확정 — 마케팅팀에도 공유</div>
                 <div class="ml c"><span class="ts">01:10</span>응답 속도 수치는 릴리스 노트에</div>
@@ -1013,7 +1036,7 @@
             <p>창을 닫아도 트레이에 머물러요. 미니 창은 녹음 버튼과 방금 받아 적은 한 줄만 시계 위에 띄워 둡니다. 단축키를 누른 채 말하면 메일 · 메신저 어디에나 글자로 들어가요.</p>
             <div class="viz">
               <div class="desk">
-                <div class="mw"><span class="mw-rec"></span><div style="min-width:0"><span class="mw-t" id="mw-t">12:34</span><span class="mw-line" id="mw-line">출시일은 15일로 잡죠.</span></div></div>
+                <div class="mw"><div class="mw-top"><span class="mw-rec"></span><span class="mw-t" id="mw-t">12:34</span><span class="mw-acts"><svg class="i"><use href="#i-pause"/></svg><i class="star">⭐</i><svg class="i"><use href="#i-copy"/></svg><svg class="i"><use href="#i-minus"/></svg><svg class="i"><use href="#i-x"/></svg></span></div><span class="mw-line" id="mw-line">출시일은 15일로 잡죠.</span></div>
                 <div class="taskbar"><span class="tb"></span><span class="tb"></span><span class="tb"></span><span class="tb"></span><span class="tray"><img src="assets/logo.svg" alt="" /><i></i></span><span class="clock">오후 2:41<br />2026-11-18</span></div>
               </div>
             </div>
@@ -1429,17 +1452,19 @@
       { s: 'lee', t: '결제 모듈은 개발 끝났고, 지금 테스트 서버에서 검증 중입니다.' },
       { s: 'lee', t: '금요일까지는 배포할 수 있을 것 같아요.' },
       { s: 'park', t: '온보딩 화면 두 개만 남았어요. 수요일까지 시안 드릴게요.', memory: true },
-      { s: 'kim', t: '좋아요. 출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.', cm: '마케팅팀에도 공유', memo: ['00:52', '출시일 15일 확정 → 목요일 재점검'] },
-      { s: 'lee', t: '응답 속도는 인덱스 추가해서 평균 2초에서 0.4초로 줄였어요.', memo: ['01:10', '성능 수치는 릴리스 노트에'] },
+      { s: 'kim', t: '좋아요. 출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.', memo: '출시일 15일 확정 — 목요일 재점검' },
+      { s: 'lee', t: '응답 속도는 인덱스 추가해서 평균 2초에서 0.4초로 줄였어요.', memo: '성능 수치는 릴리스 노트에' },
       { s: 'park', t: '오, 체감이 확 다르겠네요. 매장 피드백도 다시 받아볼게요.' },
     ];
-    const tx = $('#w-tx'), chips = $('#w-chips'), memo = $('#w-memo'), wtime = $('#w-time');
+    const tx = $('#w-tx'), chips = $('#w-chips'), memo = $('#w-memo'), wtime = $('#w-time'), ncmt = $('#w-n');
     const bars = $$('#w-meter i');
-    let clock = 754;
-    if (wtime && !RM) setInterval(() => { clock += 1; wtime.textContent = fmt(clock); }, 1000);
+    const START = 46;
+    let clock = START;
+    const setClock = (v) => { clock = v; wtime.textContent = fmt(v); };
+    if (wtime && !RM) setInterval(() => setClock(clock + 1), 1000);
     if (bars.length && !RM) {
-      const shape = [0.35, 0.55, 0.8, 0.95, 1, 0.95, 0.8, 0.55, 0.35];
-      setInterval(() => { const v = Math.random(); bars.forEach((b, i) => (b.style.height = `${4 + v * 20 * shape[i] * (0.6 + Math.random() * 0.6)}px`)); }, 110);
+      const shape = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
+      setInterval(() => { const v = Math.random(); bars.forEach((b, i) => (b.style.height = `${4 + v * 16 * shape[i] * (0.6 + Math.random() * 0.6)}px`)); }, 110);
     }
     const addChip = (k, badge) => {
       const s = SPK[k];
@@ -1450,15 +1475,18 @@
     };
     const typeInto = async (el, text, speed = 45) => { for (const ch of text) { el.textContent += ch; await sleep(speed); } };
     async function demo() {
-      tx.innerHTML = ''; chips.innerHTML = ''; memo.innerHTML = '';
+      tx.innerHTML = ''; chips.innerHTML = ''; memo.innerHTML = ''; ncmt.textContent = '';
+      setClock(START);
       tx.classList.remove('fade');
       const seen = new Set(); let lastS = null, group = null;
       memo.innerHTML = '<div class="ln">외부 공유 전 법무 검토</div><div class="ln"></div>';
       for (const line of SCRIPT) {
+        if (RM) setClock(clock + 7);
+        const at = fmt(clock);
         if (!seen.has(line.s)) { seen.add(line.s); addChip(line.s, !!line.memory); }
         if (line.s !== lastS) {
           group = document.createElement('div'); group.className = 'g'; group.style.setProperty('--c', SPK[line.s].c);
-          group.innerHTML = `<div class="g-h"><b>${SPK[line.s].name}</b><span>${fmt(clock - 700)}</span></div>`;
+          group.innerHTML = `<div class="g-h"><b>${SPK[line.s].name}</b><span>${at}</span></div>`;
           tx.appendChild(group); lastS = line.s;
         }
         const row = document.createElement('div'); row.className = 'r';
@@ -1467,20 +1495,20 @@
         while (tx.children.length > 6) tx.removeChild(tx.firstChild);
         await sleep(RM ? 0 : 1100);
         const p = document.createElement('p'); p.textContent = line.t; sk.replaceWith(p);
-        if (line.cm) {
-          await sleep(500);
-          const cm = document.createElement('div'); cm.className = 'cm'; cm.innerHTML = `<em>${fmt(clock - 700)}</em>${line.cm}`;
-          row.appendChild(cm);
-        }
         if (line.memo) {
+          // 메모의 [시각] 줄이 그 문장의 코멘트가 된다 — 앱과 같게
           const ln = document.createElement('div'); ln.className = 'ln';
-          ln.innerHTML = `<span class="ts">${line.memo[0]}</span><span class="tt"></span><span class="caret-s"></span>`;
+          ln.innerHTML = `[${at}] <span class="tt"></span><span class="caret-s"></span>`;
           memo.insertBefore(ln, memo.lastElementChild);
-          await typeInto(ln.querySelector('.tt'), line.memo[1], RM ? 0 : 55);
+          await typeInto(ln.querySelector('.tt'), line.memo, RM ? 0 : 55);
           ln.querySelector('.caret-s').remove();
+          const cm = document.createElement('div'); cm.className = 'cm';
+          cm.innerHTML = `<svg class="i"><use href="#i-msg"/></svg><em>${at}</em>${line.memo}`;
+          row.appendChild(cm); ncmt.textContent = +ncmt.textContent + 1;
         }
         await sleep(RM ? 0 : 1300);
       }
+      if (RM) return new Promise(() => {}); // 움직임 줄이기: 다 채운 화면에서 멈춤
       await sleep(3500);
       tx.classList.add('fade');
       await sleep(700);
