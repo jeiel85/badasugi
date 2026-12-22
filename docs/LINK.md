@@ -38,8 +38,9 @@
 | `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
 | `GET /api/v1/templates` | Bearer | `{templates:[{id, name, desc}], default}` — 보낼 때 고를 녹음 종류(기본 틀 + PC 의 내 틀). v0.6.0 부터 — 그 전 PC 는 404, 휴대폰은 종류 고르기를 숨긴다 |
 | `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
+| `GET /api/v1/uploads?ids=<받은 번호,…>` | Bearer | 기다리는 번호만 같은 모양으로(200개까지) — state 에 deleted(받아 적은 기록을 PC 에서 지움) · gone(받은 녹음이 PC 에 없고 결과도 모름)이 더 있다. 확실하지 않은 번호(폴더를 잠깐 읽지 못함)는 뺀다. v0.9.6 부터 — 그 전 PC 는 `ids` 를 무시하고 목록 전체를 준다 |
 | `GET /api/v1/sessions?limit=50` | Bearer | PC 기록 목록 `[{id, title, startedAt, durationMs, count, speakers, preview}]` |
-| `GET /api/v1/sessions/{id}` | Bearer | `{id, title, startedAt, durationMs, engine, sourceFile, summary, lines:[{startMs, endMs, speaker, speakerNo, text}]}` · PC 에서 지운 기록이면 404, 기록 파일을 잠깐 읽지 못하면 500 (휴대폰은 나중에 다시) |
+| `GET /api/v1/sessions/{id}` | Bearer | `{id, title, startedAt, durationMs, engine, sourceFile, summary, template?, lines:[{startMs, endMs, speaker, speakerNo, text}]}` · template = 실제로 요약한 틀 `{id, name}`(v0.9.6 부터, 요약하지 않았으면 null) · PC 에서 지운 기록이면 404, 기록 파일을 잠깐 읽지 못하면 500 (휴대폰은 나중에 다시 — 세 번 이어지면 화면에 알린다) |
 | `DELETE /api/v1/devices/self` | Bearer | 이 휴대폰 등록 지우기 |
 | `POST /api/v1/push` `{endpoint, p256dh, auth}` | Bearer | 이 휴대폰의 알림 구독을 맡긴다 — https · 공개 주소만(이 PC · 사설망 · Tailscale · `.local` 거절), 1000자까지, p256dh 65바이트 · auth 16바이트(base64url). 다시 등록(QR)하면 지워진다. v0.8.0 부터 — 그 전 PC 는 404 |
 | `DELETE /api/v1/push` | Bearer | 알림 구독 지우기 |
@@ -62,7 +63,7 @@
 
 401 이면 PC 에서 등록이 지워진 것 — 휴대폰은 다시 QR 로 등록하라고 안내한다.
 
-휴대폰이 결과를 가져가기 전에 PC 에서 그 기록을 지우면(`GET /api/v1/sessions/{id}` 가 404) 휴대폰은 기다리기를 그만두고 그 녹음을 '안 됐어요' 로 바꾼다 — 상세 화면에서 다시 보내거나 휴대폰에서 받아 적을 수 있다. `GET /api/v1/uploads` 에 받은 번호가 없는 것만으로는 지운 것으로 보지 않는다 (PC 가 받은 녹음 폴더를 잠깐 읽지 못해도 목록이 빈다).
+휴대폰이 결과를 가져가기 전에 PC 에서 그 기록을 지우면(`GET /api/v1/uploads?ids=` 가 deleted, 또는 `GET /api/v1/sessions/{id}` 가 404) 휴대폰은 기다리기를 그만두고 그 녹음을 '안 됐어요' 로 바꾼다 — 상세 화면에서 다시 보내거나 휴대폰에서 받아 적을 수 있다. 받은 녹음이 PC 에 없을 때(gone)도 같다. 응답에 받은 번호가 없는 것만으로는 없어진 것으로 보지 않는다 (PC 가 받은 녹음 폴더를 잠깐 읽지 못해도 빠진다). 번호를 묻지 않는 예전 휴대폰은 deleted · gone 을 모르고 계속 기다리므로 `ids` 없는 목록에는 넣지 않는다.
 
 ## 이름 함께 쓰기 (v0.8.0)
 

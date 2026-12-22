@@ -959,6 +959,7 @@ fn summarize_later(app: AppHandle, id: String, name: String, template: Option<St
     let spawned = std::thread::Builder::new().name("bd-watch-sum".into()).spawn(move || {
         let token = SUMMARY_TOKEN_BASE + app.state::<Watch>().tokens.fetch_add(1, Ordering::SeqCst);
         let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summarizing", "id": id, "file": name }));
+        let mut deleted = false;
         match tauri::async_runtime::block_on(crate::summarize_doc(&app, id.clone(), token, template, true)) {
             Ok(r) => {
                 log::info!("녹음 폴더 파일 요약 끝");
@@ -971,15 +972,19 @@ fn summarize_later(app: AppHandle, id: String, name: String, template: Option<St
                 log::info!("녹음 폴더 파일 자동 요약은 넣지 않음 — 그 사이 요약이 생김");
                 let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summaryKept", "id": id, "file": name }));
             }
+            Err(e) if e == crate::SUMMARY_DELETED => {
+                log::info!("녹음 폴더 파일 자동 요약은 넣지 않음 — 그 사이 기록을 지움");
+                deleted = true;
+            }
             Err(e) => {
                 log::warn!("녹음 폴더 파일 요약 실패: {e}");
                 let _ = app.emit("bd://watch", serde_json::json!({ "kind": "summaryFailed", "id": id, "file": name, "message": e }));
             }
         }
         app.state::<Watch>().inner.lock().summarizing.remove(&id);
-        // 요약이 안 돼도 받아 적은 기록은 있다 — 휴대폰에는 끝났다고 알린다
+        // 요약이 안 돼도 받아 적은 기록은 있다 — 휴대폰에는 끝났다고 알린다 (그 사이 지웠으면 지웠다고)
         if let Some(device) = &device {
-            crate::link::tell_phone_done(&app, device, &name, None);
+            crate::link::tell_phone_done(&app, device, &name, deleted.then_some("PC 에서 이 기록을 지웠어요"));
         }
     });
     if spawned.is_err() {
@@ -996,7 +1001,8 @@ pub struct PhoneJob {
     /// 받은 번호 (업로드할 때 휴대폰이 받은 것)
     pub id: String,
     pub name: String,
-    /// queued · working · done · empty · stopped · retry · failed
+    /// queued · working · summarizing · done · empty · stopped · retry · failed
+    /// 번호로 물으면(`phone_jobs_for`) deleted · gone 도
     pub state: &'static str,
     /// 받아 적는 중이면 몇 % (파일 길이 기준)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1026,22 +1032,7 @@ pub fn phone_jobs(app: &AppHandle) -> Vec<PhoneJob> {
                 return PhoneJob { id, name: f.name.clone(), state: "working", pct: Some(pct), session_id: doc.clone(), at: String::new() };
             }
             match i.book.files.get(&key) {
-                Some(e) => PhoneJob {
-                    id,
-                    name: f.name.clone(),
-                    state: match e.state {
-                        FileState::Done if e.doc.as_ref().is_some_and(|d| i.summarizing.contains(d)) => "summarizing",
-                        FileState::Done => "done",
-                        FileState::Empty => "empty",
-                        FileState::Stopped => "stopped",
-                        FileState::Retry => "retry",
-                        FileState::Failed => "failed",
-                        FileState::Skip => "done",
-                    },
-                    pct: None,
-                    session_id: e.doc.clone(),
-                    at: e.at.clone(),
-                },
+                Some(e) => job_from(id, f.name.clone(), e, &i.summarizing),
                 None => PhoneJob { id, name: f.name.clone(), state: "queued", pct: None, session_id: None, at: String::new() },
             }
         })
@@ -1049,6 +1040,94 @@ pub fn phone_jobs(app: &AppHandle) -> Vec<PhoneJob> {
     // 최근에 받은 것부터 (받은 번호가 시각으로 시작한다)
     out.sort_by(|a, b| b.id.cmp(&a.id));
     out
+}
+
+/// 기억에 적힌 결과를 휴대폰에 보일 모양으로
+fn job_from(id: String, name: String, e: &Entry, summarizing: &HashSet<String>) -> PhoneJob {
+    PhoneJob {
+        id,
+        name,
+        state: match e.state {
+            FileState::Done if e.doc.as_ref().is_some_and(|d| summarizing.contains(d)) => "summarizing",
+            FileState::Done | FileState::Skip => "done",
+            FileState::Empty => "empty",
+            FileState::Stopped => "stopped",
+            FileState::Retry => "retry",
+            FileState::Failed => "failed",
+        },
+        pct: None,
+        session_id: e.doc.clone(),
+        at: e.at.clone(),
+    }
+}
+
+/// 휴대폰이 기다리는 번호만 골라 답한다 (`GET /api/v1/uploads?ids=`). 목록과 달리 끝난 까닭을 분명히 말한다:
+/// - `deleted`: 받아 적은 기록을 PC 에서 지웠다
+/// - `gone`: 받은 녹음이 PC 에 없고 결과도 모른다 — 기다려도 오지 않는다
+///
+/// 녹음 폴더를 잠깐 읽지 못하는 것처럼 확실하지 않으면 그 번호를 뺀다 (휴대폰은 계속 기다린다).
+/// 번호를 묻지 않는 예전 휴대폰은 이 두 상태를 몰라 끝없이 기다리므로 목록([`phone_jobs`])에는 넣지 않는다
+pub fn phone_jobs_for(app: &AppHandle, ids: &[String]) -> Vec<PhoneJob> {
+    let Some(inbox) = app.try_state::<crate::link::Link>().map(|l| l.inbox().to_path_buf()) else {
+        return Vec::new();
+    };
+    let listed = phone_jobs(app);
+    let mut out: Vec<PhoneJob> = {
+        let w = app.state::<Watch>();
+        let i = w.inner.lock();
+        let working = i.job.as_ref().filter(|j| !j.ended).map(|j| j.key.as_str());
+        ids.iter()
+            .filter_map(|id| match listed.iter().find(|j| j.id == *id) {
+                Some(j) => Some(j.clone()),
+                None if working == Some(format!("{PHONE_KEY}{id}").as_str()) => None,
+                None => unlisted_job(&i.book, &inbox, id, &i.summarizing),
+            })
+            .collect()
+    };
+    // 기록 보관함은 지켜보기 자물쇠를 놓은 뒤에 본다
+    let st = app.state::<AppState>();
+    let store = st.store.lock();
+    for j in out.iter_mut().filter(|j| matches!(j.state, "done" | "summarizing")) {
+        if j.session_id.as_deref().is_some_and(|d| store.is_deleted(d)) {
+            j.state = "deleted";
+        }
+    }
+    out
+}
+
+/// 받은 편지함에서 보이지 않는 번호 — 결과를 기억하면 그것으로, 녹음이 정말 없으면 `gone`, 모르겠으면 None
+fn unlisted_job(book: &Book, inbox: &Path, id: &str, summarizing: &HashSet<String>) -> Option<PhoneJob> {
+    match book.files.get(&format!("{PHONE_KEY}{id}")) {
+        Some(e) if e.state != FileState::Retry => Some(job_from(id.to_string(), e.name.clone(), e, summarizing)),
+        e => received_gone(inbox, id).then(|| PhoneJob {
+            id: id.to_string(),
+            name: e.map(|e| e.name.clone()).unwrap_or_default(),
+            state: "gone",
+            pct: None,
+            session_id: None,
+            at: String::new(),
+        }),
+    }
+}
+
+/// 받은 녹음이 확실히 없는가 — 폴더가 없거나, 폴더는 읽히는데 녹음 파일이 없다. 읽지 못한 것은 없는 것이 아니다
+fn received_gone(inbox: &Path, id: &str) -> bool {
+    // 설정 폴더부터 안 보이면(드라이브가 빠짐) 아무것도 말할 수 없다
+    if !inbox.parent().is_some_and(Path::is_dir) {
+        return false;
+    }
+    match std::fs::read_dir(inbox.join(id)) {
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        Ok(rd) => {
+            for f in rd {
+                match f {
+                    Ok(f) if !is_audio_name(&f.file_name().to_string_lossy()) => {}
+                    _ => return false,
+                }
+            }
+            true
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1075,6 +1154,41 @@ mod tests {
         assert!(!is_audio_name("~$회의.m4a"));
         assert!(!is_audio_name(".회의.m4a"));
         assert!(!is_audio_name("확장자없음"));
+    }
+
+    #[test]
+    fn a_missing_phone_recording_is_gone_only_when_sure() {
+        let root = std::env::temp_dir().join(format!("bd-phone-gone-{}", std::process::id()));
+        let inbox = root.join("phone-inbox");
+        for d in ["with-audio", "only-meta"] {
+            std::fs::create_dir_all(inbox.join(d)).unwrap();
+            std::fs::write(inbox.join(d).join(PHONE_META), "{}").unwrap();
+        }
+        std::fs::write(inbox.join("with-audio").join("회의.m4a"), "x").unwrap();
+        let mut b = Book::default();
+        for (id, state) in [("kept", FileState::Done), ("said-nothing", FileState::Empty), ("again", FileState::Retry)] {
+            b.set(&format!("{PHONE_KEY}{id}"), "회의.m4a", state, (state == FileState::Done).then(|| "s1".into()), 1);
+        }
+        let none = HashSet::new();
+        let state = |id: &str| unlisted_job(&b, &inbox, id, &none).map(|j| (j.state, j.session_id));
+        // 녹음 폴더를 지웠어도 결과를 기억하면 그 결과를 준다
+        assert_eq!(state("kept"), Some(("done", Some("s1".into()))));
+        assert_eq!(state("said-nothing"), Some(("empty", None)));
+        // 다시 할 차례였는데 녹음이 없다 · 처음부터 모르는 번호 · 녹음 파일만 지움
+        assert_eq!(state("again"), Some(("gone", None)));
+        assert_eq!(state("never-seen"), Some(("gone", None)));
+        assert_eq!(state("only-meta"), Some(("gone", None)));
+        // 녹음이 있는데 목록에 없었으면 잠깐 읽지 못한 것 — 말하지 않는다
+        assert_eq!(state("with-audio"), None);
+        // 요약 중인 기록
+        let sum = HashSet::from(["s1".to_string()]);
+        assert_eq!(unlisted_job(&b, &inbox, "kept", &sum).unwrap().state, "summarizing");
+        // 설정 폴더부터 안 보이면 모르는 것
+        assert_eq!(unlisted_job(&b, &root.join("없음").join("phone-inbox"), "never-seen", &none).map(|j| j.state), None);
+        // 받은 편지함만 통째로 지웠으면 없는 것
+        std::fs::remove_dir_all(&inbox).unwrap();
+        assert_eq!(state("never-seen"), Some(("gone", None)));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

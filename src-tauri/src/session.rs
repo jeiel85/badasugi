@@ -1303,6 +1303,16 @@ impl SessionStore {
         Ok(doc)
     }
 
+    /// 지운 기록인가 — 보관함은 보이는데 그 기록 파일이 없다 (잠깐 못 읽는 것 · 보관함이 안 보이는 것은 아니다)
+    pub fn is_deleted(&self, id: &str) -> bool {
+        let Ok(id) = safe_id(id) else {
+            return false;
+        };
+        self.current.as_ref().is_none_or(|c| c.id != id)
+            && self.dir.is_dir()
+            && std::fs::metadata(self.json_path(id)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    }
+
     pub fn save_doc(&mut self, mut doc: SessionDoc) -> Result<()> {
         safe_id(&doc.id)?;
         doc.fold_comments();
@@ -1715,6 +1725,26 @@ mod tests {
         assert_eq!(store.unique_id("2026-11-20_160102"), "2026-11-20_160102-3");
         assert!(safe_id("2026-11-20_160102-3").is_ok());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_is_deleted_only_when_its_file_is_surely_gone() {
+        let dir = std::env::temp_dir().join(format!("bd-deleted-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store = SessionStore::new(dir.clone());
+        std::fs::write(dir.join("a.json"), "{").unwrap();
+        assert!(!store.is_deleted("a"), "망가진 기록은 지운 것이 아니다");
+        store.delete("a").unwrap();
+        assert!(store.is_deleted("a"));
+        assert!(!store.is_deleted("../a"));
+        // 녹음 중인 기록은 파일이 아직 없어도 있다
+        let mut cur = SessionDoc::new("x".into());
+        cur.id = "now".into();
+        store.begin(cur);
+        assert!(!store.is_deleted("now"));
+        // 보관함째 안 보이면(드라이브가 빠짐) 모르는 것
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!store.is_deleted("a"));
     }
 
     #[test]

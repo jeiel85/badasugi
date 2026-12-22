@@ -603,7 +603,7 @@ async fn route(app: &AppHandle, req: Request<Incoming>, device: &Device, method:
         (Method::GET, "/api/v1/info") => info(app, device),
         (Method::POST, "/api/v1/names") => rename_from_phone(app, req, device).await,
         (Method::POST, "/api/v1/uploads") => upload(app, req, device).await,
-        (Method::GET, "/api/v1/uploads") => json(StatusCode::OK, &crate::watch::phone_jobs(app)),
+        (Method::GET, "/api/v1/uploads") => uploads(app, req.uri().query()),
         (Method::GET, "/api/v1/templates") => templates(app),
         (Method::GET, "/api/v1/sessions") => sessions(app, req.uri().query()),
         (Method::GET, p) if p.starts_with("/api/v1/sessions/") => session(app, &p["/api/v1/sessions/".len()..]),
@@ -906,6 +906,24 @@ async fn write_body(mut body: Incoming, path: &Path, want_sha: Option<&str>) -> 
     Ok(())
 }
 
+/// 받은 녹음의 진행 — `ids` 로 기다리는 번호를 물으면 그것만, 지운 기록 · 없어진 녹음까지 분명히 답한다
+fn uploads(app: &AppHandle, q: Option<&str>) -> Resp {
+    match query_param(q, "ids") {
+        Some(ids) => json(StatusCode::OK, &crate::watch::phone_jobs_for(app, &upload_ids(&ids))),
+        None => json(StatusCode::OK, &crate::watch::phone_jobs(app)),
+    }
+}
+
+/// 휴대폰이 묻는 받은 번호들 (쉼표로) — 폴더 이름으로 쓰므로 번호 모양만 받는다
+fn upload_ids(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty() && t.len() <= 64 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .take(200)
+        .map(str::to_string)
+        .collect()
+}
+
 /// 휴대폰이 고른 녹음 종류(요약 틀 id) — 틀 id 모양(영문 · 숫자 · `-` · `_`, 64자까지)만 받는다.
 /// 없어진 틀이면 요약할 때 설정의 기본 틀로 간다 (templates::resolve)
 fn clean_template_id(raw: &str) -> Option<String> {
@@ -955,6 +973,12 @@ fn session(app: &AppHandle, id: &str) -> Resp {
             return error(StatusCode::INTERNAL_SERVER_ERROR, "기록을 읽지 못했어요 — 잠시 뒤 다시 가져와요");
         }
     };
+    // 실제로 요약한 틀 — 휴대폰이 고른 종류가 PC 에 없으면 기본 틀로 요약하므로 고른 것과 다를 수 있다
+    let template = doc.summary_template.as_deref().and_then(|t| {
+        let cfg = app.state::<AppState>().settings.lock().summary.clone();
+        let t = crate::templates::list(&cfg).into_iter().find(|x| x.id == t)?;
+        Some(serde_json::json!({ "id": t.id, "name": t.name }))
+    });
     let lines: Vec<LineDto> = doc
         .utterances
         .iter()
@@ -977,6 +1001,7 @@ fn session(app: &AppHandle, id: &str) -> Resp {
             "engine": doc.engine,
             "sourceFile": doc.source_file,
             "summary": doc.summary,
+            "template": template,
             "lines": lines,
         }),
     )
@@ -1245,6 +1270,14 @@ mod tests {
         assert_eq!(query_param(Some("x=1"), "name"), None);
         assert_eq!(query_param(None, "name"), None);
         assert_eq!(query_param(Some("name=100%"), "name").as_deref(), Some("100%"));
+    }
+
+    #[test]
+    fn upload_ids_from_the_phone_are_checked() {
+        assert_eq!(upload_ids("20261208-150000-abcdef, 20261209-1-a"), ["20261208-150000-abcdef", "20261209-1-a"]);
+        assert!(upload_ids("").is_empty());
+        assert!(upload_ids("..,../x,a\\b,C:,.part-1").is_empty());
+        assert_eq!(upload_ids(&"a,".repeat(300)).len(), 200);
     }
 
     #[test]

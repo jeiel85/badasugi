@@ -6,13 +6,18 @@ import com.jeiel85.badasugi.data.optStringOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** PC 가 받은 녹음의 처리 상태 (GET /api/v1/uploads) */
+/** PC 가 받은 녹음의 처리 상태 (GET /api/v1/uploads?ids=) */
 enum class UploadState {
     /** SUMMARIZING: 받아 적기는 끝났고 PC 가 요약하는 중 — 요약까지 끝나야 가져온다 */
-    QUEUED, WORKING, SUMMARIZING, DONE, EMPTY, STOPPED, RETRY, FAILED, UNKNOWN;
+    QUEUED, WORKING, SUMMARIZING, DONE, EMPTY, STOPPED, RETRY, FAILED,
+    /** 받아 적은 기록을 PC 에서 지웠다 (v0.9.6 PC 부터) */
+    DELETED,
+    /** 받은 녹음이 PC 에 없고 결과도 모른다 — 기다려도 오지 않는다 (v0.9.6 PC 부터) */
+    GONE,
+    UNKNOWN;
 
     /** 더 기다릴 필요가 없는 상태 */
-    val finished: Boolean get() = this == DONE || this == EMPTY || this == STOPPED || this == FAILED
+    val finished: Boolean get() = this == DONE || this == EMPTY || this == STOPPED || this == FAILED || this == DELETED || this == GONE
 
     companion object {
         fun parse(raw: String?): UploadState = when (raw?.trim()?.lowercase()) {
@@ -24,6 +29,8 @@ enum class UploadState {
             "stopped" -> STOPPED
             "retry" -> RETRY
             "failed" -> FAILED
+            "deleted" -> DELETED
+            "gone" -> GONE
             else -> UNKNOWN
         }
     }
@@ -76,6 +83,9 @@ data class PcSession(
     val engine: String?,
     val summary: String?,
     val lines: List<TranscriptLine>,
+    /** 실제로 요약한 틀 — 요약하지 않았거나 알려 주지 않는 예전 PC 면 null */
+    val template: String? = null,
+    val templateName: String? = null,
 ) {
     fun toTranscript(): Transcript = Transcript(lines = lines, summary = summary, source = "pc", engine = engine)
 }
@@ -193,6 +203,11 @@ object PcJson {
                 speakerNo = if (l.has("speakerNo") && !l.isNull("speakerNo")) l.optInt("speakerNo") else null,
             )
         }
+        val tpl = o.optJSONObject("template")?.let { t ->
+            val id = t.optStringOrNull("id") ?: return@let null
+            val name = t.optStringOrNull("name") ?: return@let null
+            id to name
+        }
         return PcSession(
             id = o.optString("id"),
             title = o.optString("title"),
@@ -201,6 +216,8 @@ object PcJson {
             engine = o.optStringOrNull("engine"),
             summary = o.optStringOrNull("summary"),
             lines = lines,
+            template = tpl?.first,
+            templateName = tpl?.second,
         )
     }
 }

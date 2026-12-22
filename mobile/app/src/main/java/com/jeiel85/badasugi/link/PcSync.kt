@@ -16,6 +16,9 @@ import java.io.IOException
 class PcSync(private val c: AppContainer) {
     private val lock = Mutex()
 
+    /** 기록을 연달아 읽지 못한 횟수 (녹음 id → 번) — [lock] 안에서만 */
+    private val readFailures = HashMap<String, Int>()
+
     /** 기다릴 녹음이 더 없으면 true */
     suspend fun syncOnce(): Boolean {
         return lock.withLock { syncLocked() }
@@ -23,6 +26,7 @@ class PcSync(private val c: AppContainer) {
 
     private suspend fun syncLocked(): Boolean {
         val waiting = c.recordings.all.value.filter { it.state == RecordingState.SENT_TO_PC && it.uploadId != null }
+        readFailures.keys.retainAll(waiting.mapTo(HashSet()) { it.id })
         if (waiting.isEmpty()) return true
         var pending = 0
         // v0.5 에 보낸 녹음은 PC 번호가 없다 — 그때는 PC 가 한 대뿐이었으니 먼저 고를 PC 에 묻는다
@@ -42,7 +46,7 @@ class PcSync(private val c: AppContainer) {
     /** 한 PC 에 보낸 녹음들 — 아직 기다릴 개수 */
     private suspend fun syncPc(client: PcClient, waiting: List<Recording>): Int {
         val jobs = try {
-            client.uploads().associateBy { it.id }
+            client.uploads(waiting.mapNotNull { it.uploadId }).associateBy { it.id }
         } catch (e: PcException) {
             if (e.status == 401) {
                 waiting.forEach { r -> c.recordings.update(r.id) { it.copy(state = RecordingState.FAILED, message = e.message) } }
@@ -58,9 +62,9 @@ class PcSync(private val c: AppContainer) {
         for (r in waiting) {
             val job = jobs[r.uploadId]
             if (job == null) {
-                // 목록에 없다고 지운 것은 아니다 — PC 가 받은 녹음 폴더를 잠깐 읽지 못해도(OneDrive · 백신) 목록이 빈다.
+                // 답에 없다고 지운 것은 아니다 — PC 가 받은 녹음 폴더를 잠깐 읽지 못해도(OneDrive · 백신) 빠진다.
                 // 여기서 보낸 번호를 지우면 PC 가 다시 읽을 수 있게 되어도 결과를 못 가져오니 기다린다.
-                // 사람이 PC 에서 지우는 것은 기록이고, 그것은 아래 404 로 안다
+                // 정말 없으면 새 판 PC 가 GONE · DELETED 로 말하고, 예전 PC 에서 지운 기록은 아래 404 로 안다
                 pending++
                 continue
             }
@@ -73,12 +77,9 @@ class PcSync(private val c: AppContainer) {
                     }
                     try {
                         val s = client.session(sid)
+                        readFailures.remove(r.id)
                         c.recordings.saveTranscript(r.id, s.toTranscript())
-                        // PC 가 요약하며 붙인 제목("12월 8일 오후 3:00 녹음 - 주간 보고")도 가져온다
-                        c.recordings.update(r.id) {
-                            it.copy(state = RecordingState.DONE, progress = 100, pcSessionId = sid, message = null,
-                                title = titleFromPc(it.title, s.title))
-                        }
+                        c.recordings.update(r.id) { fetched(it, s) }
                     } catch (e: PcException) {
                         if (e.status == 404) {
                             // 휴대폰이 가져가기 전에 PC 에서 기록을 지웠다 — 기다리지 않고 다시 보낼 수 있게
@@ -87,11 +88,25 @@ class PcSync(private val c: AppContainer) {
                         } else {
                             Log.w(TAG, "PC 기록을 가져오지 못함: $sid (${e.status})", e)
                             pending++
+                            // 잠깐 못 읽는 것은 조용히 다시 — 이어지면 기록 파일이 망가진 것일 수 있어 알린다
+                            if (e.status == 500) {
+                                val n = (readFailures[r.id] ?: 0) + 1
+                                readFailures[r.id] = n
+                                if (n >= READ_FAILURES_TO_TELL) c.recordings.update(r.id) { it.copy(message = CANNOT_READ) }
+                            }
                         }
                     } catch (e: IOException) {
                         Log.w(TAG, "PC 기록을 가져오지 못함: $sid", e)
                         pending++
                     }
+                }
+                UploadState.DELETED -> {
+                    Log.i(TAG, "PC 에서 지운 기록: ${job.sessionId}")
+                    c.recordings.update(r.id) { gone(it, GONE_SESSION) }
+                }
+                UploadState.GONE -> {
+                    Log.i(TAG, "PC 에 없는 녹음: ${r.uploadId}")
+                    c.recordings.update(r.id) { gone(it, GONE_UPLOAD) }
                 }
                 UploadState.EMPTY ->
                     c.recordings.update(r.id) { it.copy(state = RecordingState.DONE, progress = 100, message = "PC 가 말소리를 찾지 못했어요") }
@@ -106,7 +121,8 @@ class PcSync(private val c: AppContainer) {
                 }
                 else -> {
                     pending++
-                    job.pct?.let { p -> c.recordings.update(r.id) { it.copy(progress = p) } }
+                    // 앞서 띄운 안내(읽지 못함 · 요약 중)는 지운다 — PC 가 처음부터 다시 받아 적을 수 있다
+                    c.recordings.update(r.id) { it.copy(progress = job.pct ?: it.progress, message = null) }
                 }
             }
         }
@@ -115,6 +131,10 @@ class PcSync(private val c: AppContainer) {
 
     companion object {
         private const val TAG = "badasugi-sync"
+        /** 이만큼 이어서 읽지 못하면 화면에 알린다 */
+        const val READ_FAILURES_TO_TELL = 3
+        const val CANNOT_READ = "PC 가 이 기록을 읽지 못하고 있어요 — PC 에서 기록이 열리는지 봐 주세요. PC 에서 지우면 다시 보낼 수 있어요"
+        const val GONE_UPLOAD = "PC 에 이 녹음이 없어요 — 다시 보내거나 휴대폰에서 받아 적을 수 있어요"
         const val GONE_SESSION = "PC 에서 이 기록을 지웠어요 — 다시 보내거나 휴대폰에서 받아 적을 수 있어요"
 
         /**
@@ -124,6 +144,17 @@ class PcSync(private val c: AppContainer) {
          */
         fun gone(r: Recording, message: String): Recording =
             r.copy(state = RecordingState.FAILED, progress = 0, uploadId = null, pcSessionId = null, message = message)
+
+        /**
+         * PC 의 결과를 가져온 녹음 — 요약하며 붙인 제목("12월 8일 오후 3:00 녹음 - 주간 보고")과 실제로 요약한 종류도.
+         * 고른 종류가 PC 에 없으면 PC 는 기본 틀로 요약하므로, 휴대폰이 고른 이름을 그대로 두면 틀린 표시가 된다
+         */
+        fun fetched(r: Recording, s: PcSession): Recording = r.copy(
+            state = RecordingState.DONE, progress = 100, pcSessionId = s.id, message = null,
+            title = titleFromPc(r.title, s.title),
+            template = s.template ?: r.template,
+            templateName = s.templateName ?: r.templateName,
+        )
 
         /**
          * PC 기록의 제목을 휴대폰 녹음 제목으로 — 비었으면 지금 제목 그대로.

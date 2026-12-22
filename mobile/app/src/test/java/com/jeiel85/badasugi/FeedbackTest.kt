@@ -5,6 +5,7 @@ import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcJson
 import com.jeiel85.badasugi.link.PcSync
 import com.jeiel85.badasugi.link.PcTemplate
+import com.jeiel85.badasugi.link.UploadState
 import com.jeiel85.badasugi.ui.SummaryBlock
 import com.jeiel85.badasugi.ui.aiTitle
 import com.jeiel85.badasugi.ui.parseSummary
@@ -70,6 +71,32 @@ class FeedbackTest {
         assertEquals("meeting", g.template)
         // 저장했다 읽어도 같다
         assertEquals(g, Recording.fromJson(g.toJson()))
+    }
+
+    /** PC 가 기다릴 필요 없다고 분명히 말하는 상태 — 모르는 상태로 읽으면 끝없이 기다린다 */
+    @Test
+    fun thePcSaysWhenThereIsNothingToWaitFor() {
+        val jobs = PcJson.uploads("""[{"id":"a","name":"x","state":"deleted","sessionId":"s1"},{"id":"b","name":"","state":"gone"}]""")
+        assertEquals(listOf(UploadState.DELETED, UploadState.GONE), jobs.map { it.state })
+        assertEquals(listOf(true, true), jobs.map { it.state.finished })
+    }
+
+    @Test
+    fun theKindThePcReallyUsedIsShown() {
+        val sent = Recording(
+            id = "r1", title = "회의", createdAt = 1L, durationMs = 60_000, state = RecordingState.SENT_TO_PC,
+            uploadId = "u1", template = "my-1", templateName = "내 틀", message = PcSync.CANNOT_READ,
+        )
+        val used = PcJson.session("""{"id":"s1","title":"회의","template":{"id":"meeting","name":"일반 회의"},"lines":[]}""")
+        val got = PcSync.fetched(sent, used)
+        assertEquals("meeting" to "일반 회의", got.template to got.templateName)
+        assertEquals(RecordingState.DONE, got.state)
+        assertEquals("s1", got.pcSessionId)
+        assertNull("읽지 못한다던 안내는 지운다", got.message)
+        // 예전 PC(알려 주지 않음) · 요약하지 않은 기록(null) 이면 고른 것 그대로
+        for (body in listOf("""{"id":"s1","title":"회의"}""", """{"id":"s1","title":"회의","template":null}""")) {
+            assertEquals("내 틀", PcSync.fetched(sent, PcJson.session(body)).templateName)
+        }
     }
 
     @Test
