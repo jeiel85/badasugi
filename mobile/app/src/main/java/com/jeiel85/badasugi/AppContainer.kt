@@ -116,7 +116,11 @@ class AppContainer(private val context: Context) {
         infoAt[pcId] = System.currentTimeMillis()
         pc.rememberVersion(pcId, i.version, i.pcName)
         pc.rememberHosts(pcId, i.hosts)
-        pc.get(pcId)?.let { syncNames(it, i.names) }
+        pc.get(pcId)?.let {
+            syncNames(it, i.names)
+            // 닿지 않던 PC 가 닿게 되면 알림 구독도 따라잡는다
+            ensurePush(it)
+        }
     }
 
     /**
@@ -213,7 +217,7 @@ class AppContainer(private val context: Context) {
 
     /** 알림을 켰고 이 PC 가 아직 구독을 받아 주지 않았으면 맡긴다 (PC 에 닿은 뒤) */
     fun ensurePush(l: PcLink) {
-        PushRegistrar.scope.launch { PushRegistrar.ensure(context, l) }
+        PushRegistrar.scope.launch { PushRegistrar.ensure(context, l, reached = true) }
     }
 
     /** 알림을 켰으면 이 PC 에 알림 구독을 맡긴다 (연결한 직후) */

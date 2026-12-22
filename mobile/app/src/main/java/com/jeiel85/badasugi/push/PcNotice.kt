@@ -19,7 +19,13 @@ data class PcNotice(
     val ts: Long,
     /** 이 PC 의 지금 주소 (v0.9.8 PC 부터) */
     val hosts: List<String> = emptyList(),
+    /** PC 가 보낸 알림의 순번 — PC 시계가 뒤로 가도 늘 커진다 (v0.9.8 PC 부터, 없으면 0) */
+    val seq: Long = 0L,
 ) {
+    /** 이미 보인 녹음 알림(순번 [lastSeq] · 때 [lastTs])보다 오래된 알림인지 — 순번이 없는 예전 PC 는 때로 견준다 */
+    fun isOlderThan(lastSeq: Long, lastTs: Long): Boolean =
+        if (seq > 0 && lastSeq > 0) seq < lastSeq else isStale(lastTs, ts)
+
     /** 방금 보낸 알림인지 — 중계 서버에 하루까지 묵을 수 있어, 묵은 알림의 이름 · 주소로 새것을 덮지 않게 */
     fun isFresh(nowMs: Long): Boolean = ts > 0 && kotlin.math.abs(nowMs - ts) < 10 * 60_000L
 
@@ -49,6 +55,7 @@ data class PcNotice(
                 body = o.optString("body").take(700),
                 ts = o.optLong("ts", 0L),
                 hosts = PcJson.strings(o.optJSONArray("hosts")),
+                seq = o.optLong("seq", 0L),
             )
         }
     }

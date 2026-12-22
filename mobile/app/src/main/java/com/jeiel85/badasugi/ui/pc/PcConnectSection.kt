@@ -122,8 +122,6 @@ class PcViewModel(private val c: AppContainer) : ViewModel() {
                 val s = try {
                     val i = c.clientFor(l).info()
                     c.learn(l.pcId, i)
-                    // 닿지 않던 PC 가 닿게 되면 알림 구독도 따라잡는다
-                    c.pc.get(l.pcId)?.let(c::ensurePush)
                     PcStatus(info = i)
                 } catch (e: IOException) {
                     PcStatus(error = e.message ?: "PC 에 닿지 않아요")
