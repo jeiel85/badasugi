@@ -18,7 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.jeiel85.badasugi.link.MAX_ALIAS
+import com.jeiel85.badasugi.link.clipAlias
 import com.jeiel85.badasugi.link.NameSync
 import com.jeiel85.badasugi.link.PcClient
 import com.jeiel85.badasugi.ui.BdCard
@@ -61,7 +61,7 @@ internal fun SelfNameDialog(myName: String?, onSave: (String) -> Unit, onDismiss
                 )
                 Gap(10.dp)
                 OutlinedTextField(
-                    value = text, onValueChange = { text = it.take(MAX_ALIAS) },
+                    value = text, onValueChange = { text = clipAlias(it) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("예: 내 폰 · 업무폰", color = bd.muted) },

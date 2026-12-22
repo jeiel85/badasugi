@@ -58,6 +58,7 @@ class PcSync(private val c: AppContainer) {
             Log.i(TAG, "PC 에 닿지 않음 — 나중에 다시", e)
             return waiting.size
         }
+        c.refreshInfo(client.link.pcId)
         var pending = 0
         for (r in waiting) {
             val job = jobs[r.uploadId]

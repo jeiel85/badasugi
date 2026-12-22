@@ -53,6 +53,8 @@ data class PcInfo(
     val engineProblem: String?,
     /** 이름을 맞추는 PC(v0.8~)만 — 이 PC 의 컴퓨터 이름 · 이 PC 가 이 휴대폰을 부르는 이름 */
     val names: PcNames? = null,
+    /** 이 PC 의 지금 주소 (v0.9.7 PC 부터 — 없으면 비어 있음) */
+    val hosts: List<String> = emptyList(),
 )
 
 /** 이름을 맞추는 PC 가 알려 주는 두 이름 (src-tauri/src/link.rs `names_json`) */
@@ -134,8 +136,12 @@ object PcJson {
             recording = o.optBoolean("recording"),
             engineProblem = o.optStringOrNull("engineProblem"),
             names = namesOf(o),
+            hosts = strings(o.optJSONArray("hosts")),
         )
     }
+
+    fun strings(a: JSONArray?): List<String> =
+        if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }
 
     fun names(body: String): PcNames? = namesOf(JSONObject(body))
 

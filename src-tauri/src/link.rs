@@ -410,7 +410,7 @@ pub fn link_status(app: AppHandle) -> LinkStatus {
         running: i.running.is_some(),
         port,
         problem: i.problem.clone(),
-        addresses: hosts().iter().map(|h| h.to_string()).collect(),
+        addresses: host_strings(),
         devices: i
             .book
             .devices
@@ -459,7 +459,7 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
     if i.running.is_none() {
         return Err(i.problem.clone().unwrap_or_else(|| "휴대폰 연결이 꺼져 있어요".into()));
     }
-    let h: Vec<String> = hosts().iter().map(|h| h.to_string()).collect();
+    let h = host_strings();
     if h.is_empty() {
         return Err(NO_TAILSCALE.into());
     }
@@ -554,6 +554,10 @@ pub fn hosts() -> Vec<Ipv4Addr> {
     v.sort_by_key(|a| a.octets());
     v.dedup();
     v
+}
+
+fn host_strings() -> Vec<String> {
+    hosts().iter().map(Ipv4Addr::to_string).collect()
 }
 
 /// Tailscale 어댑터(이름에 "tailscale")의 100.64.0.0/10 주소인가 — 같은 대역을 쓰는 통신사 CGNAT 주소는 빼려고 이름도 본다
@@ -749,6 +753,8 @@ fn info(app: &AppHandle, device: &Device) -> Resp {
     names["version"] = app.package_info().version.to_string().into();
     names["v"] = PROTOCOL.into();
     names["recording"] = recording.into();
+    // 지금 주소 — 휴대폰이 등록할 때 받은 주소를 새로 고친다 (Tailscale 주소가 바뀌었거나, 예전에 Wi-Fi 주소까지 받았거나)
+    names["hosts"] = host_strings().into();
     names["engineProblem"] = serde_json::to_value(crate::engine_problem(app)).unwrap_or_default();
     json(StatusCode::OK, &names)
 }
@@ -1048,7 +1054,7 @@ pub fn tell_phones(app: &AppHandle, only: Option<&str>, kind: &str, title: &str,
     if subs.is_empty() {
         return;
     }
-    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body);
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body).with_hosts(host_strings());
     let app = app.clone();
     let _ = std::thread::Builder::new().name("bd-push".into()).spawn(move || {
         for (device_id, sub) in subs {
@@ -1137,7 +1143,7 @@ async fn push_test(app: &AppHandle, device: &Device) -> Resp {
     let Some((_, sub)) = subs.into_iter().next() else {
         return error(StatusCode::CONFLICT, "이 휴대폰은 PC 에 알림을 등록하지 않았어요");
     };
-    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요");
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요").with_hosts(host_strings());
     let sent = tokio::task::spawn_blocking(move || crate::push::send(&sub, &notice, Duration::from_secs(600))).await;
     match sent {
         Ok(crate::push::Sent::Ok) => json(StatusCode::OK, &serde_json::json!({ "ok": true })),

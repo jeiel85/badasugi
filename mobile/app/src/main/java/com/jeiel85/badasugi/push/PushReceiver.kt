@@ -83,11 +83,16 @@ class PushReceiver : BroadcastReceiver() {
             return
         }
         val c = context.container
-        val pc = c.pc.get(notice.pcId) ?: run {
+        if (c.pc.get(notice.pcId) == null) {
             Log.i(TAG, "연결하지 않은 PC 의 알림을 버림")
             return
         }
         if (!state.enabled) return
+        if (notice.isFresh(System.currentTimeMillis())) {
+            c.pc.rememberHosts(notice.pcId, notice.hosts)
+            c.pc.rememberPcName(notice.pcId, notice.pcName)
+        }
+        val pc = c.pc.get(notice.pcId) ?: return
         PcAlerts.show(context, notice, pc.label)
         // 받아 적기가 끝났으면 결과를 바로 가져온다 (기다리던 동기화를 앞당김)
         if (notice.kind == PcNotice.PHONE_DONE || notice.kind == PcNotice.PHONE_FAILED) c.jobs.syncPc(restart = true)

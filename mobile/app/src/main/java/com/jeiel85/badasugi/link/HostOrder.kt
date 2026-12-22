@@ -14,6 +14,20 @@ object HostOrder {
         return if (last != null && last in rest) listOf(last) + (rest - last) else rest
     }
 
+    /** PC 가 알려 준 주소에서 Tailscale 주소(100.64.0.0/10)만 — PC 가 알리는 것은 이것뿐이다 */
+    fun reported(hosts: List<String>): List<String> = hosts.map { it.trim() }.filter { h ->
+        prefix24(h) != null && h.split('.').let { it[0] == "100" && it[1].toInt() in 64..127 }
+    }.distinct().take(8)
+
+    /**
+     * 적어 둔 주소를 PC 가 알려 준 것으로 바꾼다. 마지막에 됐던 주소는 남긴다 — 새 주소가 휴대폰에서 닿지 않아도
+     * 길을 잃지 않게. PC 가 알려 줄 주소가 없으면(Tailscale 이 꺼짐 · 예전 PC) 그대로
+     */
+    fun refreshed(current: List<String>, reported: List<String>, last: String?): List<String> {
+        val now = reported(reported).ifEmpty { return current }
+        return if (last != null && last in current && last !in now) now + last else now
+    }
+
     internal fun prefix24(ip: String): String? {
         val parts = ip.split('.')
         if (parts.size != 4 || parts.any { p -> p.toIntOrNull()?.let { it in 0..255 } != true }) return null
