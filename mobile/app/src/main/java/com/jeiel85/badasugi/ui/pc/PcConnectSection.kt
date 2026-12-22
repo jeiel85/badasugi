@@ -334,7 +334,7 @@ private fun ConnectCard(onScan: () -> Unit, onPaste: (String) -> Unit, onCancel:
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             placeholder = { Text("https://jeiel85.github.io/badasugi/pair.html#…", color = bd.muted) },
-            shape = RoundedCornerShape(9.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = bd.accent, unfocusedBorderColor = bd.lineStrong,
                 focusedContainerColor = bd.sunken, unfocusedContainerColor = bd.sunken,

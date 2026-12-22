@@ -19,8 +19,8 @@ val LocalBd = staticCompositionLocalOf { LightBd }
 val bd: BdColors @Composable get() = LocalBd.current
 
 private val BdTypography = Typography(
-    // 제목 17 · 굵게
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
+    // 큰 글씨일수록 가늘게, 700 이상은 쓰지 않는다 (DESIGN.md)
+    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
     titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     // 본문(발화) 15 · 줄 높이 1.7
@@ -34,14 +34,14 @@ private val BdTypography = Typography(
     labelSmall = TextStyle(fontSize = 11.5.sp, lineHeight = 15.sp),
 )
 
-/** 차분한 미니멀 — dynamic color(배경화면 색)는 쓰지 않는다 */
+/** 조용한 지면(DESIGN.md) — dynamic color(배경화면 색)는 쓰지 않는다 */
 @Composable
 fun BadasugiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val t = if (dark) DarkBd else LightBd
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
         primary = t.accent,
-        onPrimary = if (dark) Color(0xFF121214) else Color.White,
+        onPrimary = if (dark) DarkBd.bg else Color.White,
         primaryContainer = t.accentSoft,
         onPrimaryContainer = t.text,
         secondary = t.text2,

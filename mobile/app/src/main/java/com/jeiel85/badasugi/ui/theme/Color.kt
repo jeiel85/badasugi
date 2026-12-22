@@ -23,34 +23,34 @@ data class BdColors(
 )
 
 val LightBd = BdColors(
-    bg = Color(0xFFFAFAF9),
+    bg = Color(0xFFF5F5F5),
     surface = Color(0xFFFFFFFF),
     elev = Color(0xFFFFFFFF),
-    sunken = Color(0xFFF3F3F1),
-    line = Color(0x12000000),        // 검정 7%
-    lineStrong = Color(0x1F000000),  // 검정 12%
-    text = Color(0xFF1C1917),
-    text2 = Color(0xFF57534E),
-    muted = Color(0xFF8C8782),
-    accent = Color(0xFF3358D4),
-    accentSoft = Color(0x143358D4),  // accent 8%
-    rec = Color(0xFFE5484D),
-    ok = Color(0xFF2F9E6E),
-    warn = Color(0xFFB7791F),
+    sunken = Color(0xFFEDECEA),
+    line = Color(0xFFE7E5E4),
+    lineStrong = Color(0xFFD6D3D1),
+    text = Color(0xFF0C0A09),
+    text2 = Color(0xFF4E4E4E),
+    muted = Color(0xFF716B63),
+    accent = Color(0xFF292524),      // 먹색 — 위에 얹는 글자는 colorScheme.onPrimary
+    accentSoft = Color(0x12292524),  // accent 7%
+    rec = Color(0xFFDC2626),
+    ok = Color(0xFF15803D),
+    warn = Color(0xFFA16207),
 )
 
 val DarkBd = BdColors(
-    bg = Color(0xFF121214),
-    surface = Color(0xFF18181B),
-    elev = Color(0xFF1F1F23),
-    sunken = Color(0xFF151517),
-    line = Color(0x0FFFFFFF),        // 흰색 6%
-    lineStrong = Color(0x1CFFFFFF),  // 흰색 11%
-    text = Color(0xFFEDEDEF),
-    text2 = Color(0xFFB4B4BB),
-    muted = Color(0xFF7C7C84),
-    accent = Color(0xFF8DA4EF),
-    accentSoft = Color(0x1F8DA4EF),  // accent 12%
+    bg = Color(0xFF0C0A09),
+    surface = Color(0xFF1C1917),
+    elev = Color(0xFF292524),
+    sunken = Color(0xFF161412),
+    line = Color(0x14FFFFFF),        // 흰색 8%
+    lineStrong = Color(0x26FFFFFF),  // 흰색 15%
+    text = Color(0xFFF5F5F4),
+    text2 = Color(0xFFD6D3D1),
+    muted = Color(0xFFA8A29E),
+    accent = Color(0xFFF5F5F4),
+    accentSoft = Color(0x1AF5F5F4),  // accent 10%
     rec = Color(0xFFF2555A),
     ok = Color(0xFF4CC38A),
     warn = Color(0xFFE2B04A),

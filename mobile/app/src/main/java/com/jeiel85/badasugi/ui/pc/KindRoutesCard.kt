@@ -147,7 +147,7 @@ internal fun RenameDialog(l: PcLink, onSave: (String) -> Unit, onDismiss: () -> 
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("예: 집 PC · 회사 PC", color = bd.muted) },
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = bd.accent, unfocusedBorderColor = bd.lineStrong,
                         focusedContainerColor = bd.sunken, unfocusedContainerColor = bd.sunken,
