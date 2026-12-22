@@ -48,8 +48,8 @@ import java.io.IOException
 /** 고른 PC 의 녹음 종류 목록을 불러온 결과 */
 private sealed interface Kinds {
     data object Loading : Kinds
-    /** null = 종류를 고를 수 없는 예전 PC */
-    data class Loaded(val t: PcTemplates?) : Kinds
+    /** `t` 가 null = 종류를 고를 수 없는 예전 PC. `offline` = PC 에 닿지 않아 전에 받아 둔 목록 */
+    data class Loaded(val t: PcTemplates?, val offline: Boolean = false) : Kinds
     data class Failed(val message: String) : Kinds
 }
 
@@ -76,14 +76,16 @@ fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
 
     val link = links.firstOrNull { it.pcId == pcId } ?: links.firstOrNull()
     val kinds by produceState<Kinds>(Kinds.Loading, link?.pcId) {
-        value = Kinds.Loading
+        // 전에 받아 둔 목록을 바로 보이고, 뒤에서 새로 받아 바뀌었으면 갈아 끼운다
+        val saved = link?.let { c.pc.savedKinds(it.pcId) }
+        value = saved?.let { Kinds.Loaded(it) } ?: Kinds.Loading
         val l = link ?: return@produceState
         value = try {
-            Kinds.Loaded(c.clientFor(l).templates().also { c.pc.rememberKinds(l.pcId, it?.list) })
+            Kinds.Loaded(c.clientFor(l).templates().also { c.pc.rememberKinds(l.pcId, it) })
         } catch (e: IOException) {
-            Kinds.Failed(e.message ?: "PC 에 닿지 않아요")
+            saved?.let { Kinds.Loaded(it, offline = true) } ?: Kinds.Failed(e.message ?: "PC 에 닿지 않아요")
         } catch (e: JSONException) {
-            Kinds.Failed("PC 의 녹음 종류를 읽지 못했어요")
+            saved?.let { Kinds.Loaded(it) } ?: Kinds.Failed("PC 의 녹음 종류를 읽지 못했어요")
         }
     }
     val list = (kinds as? Kinds.Loaded)?.t?.list.orEmpty()
@@ -169,6 +171,10 @@ fun SendToPcSheet(c: AppContainer, recordingId: String, onDismiss: () -> Unit) {
                         list.firstOrNull { it.id == kind }?.desc?.takeIf { it.isNotBlank() }?.let {
                             Gap(2.dp)
                             Text(it, style = MaterialTheme.typography.bodySmall, color = bd.muted)
+                        }
+                        if (k.offline) {
+                            Gap(4.dp)
+                            Text("지금 PC 에 닿지 않아 전에 받아 둔 종류를 보여요.", style = MaterialTheme.typography.bodySmall, color = bd.muted)
                         }
                     }
                 }

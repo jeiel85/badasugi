@@ -71,6 +71,7 @@ fun cleanAlias(raw: String, pcName: String): String? =
  *
  * 저장: prefs "pc" 의 `links` (JSON 배열, 토큰은 Keystore 로 감싼 값) · `default` ·
  * `routes` (JSON {종류 id: PC 번호}) · `kinds` (JSON {PC 번호: [{id,name,desc}]} — PC 에 닿지 않아도 종류를 보이려고).
+ * `kindDefaults` 는 PC 마다의 기본 종류.
  * v0.5 의 한 대짜리 저장(키마다 따로)은 처음 읽을 때 옮긴다.
  */
 class PcStore(context: Context) {
@@ -126,13 +127,27 @@ class PcStore(context: Context) {
 
     /** PC 에서 받아 온 녹음 종류를 적어 둔다 (null = 종류를 고를 수 없는 예전 PC) */
     @Synchronized
-    fun rememberKinds(pcId: String, list: List<PcTemplate>?) {
+    fun rememberKinds(pcId: String, t: PcTemplates?) {
         if (get(pcId) == null) return
+        val list = t?.list
+        if (kindDefault(pcId) != t?.default) {
+            val o = kindDefaults()
+            prefs.edit().putString(KEY_KIND_DEFAULTS, o.put(pcId, t?.default).toString()).apply()
+        }
         val cur = _kindsByPc.value
         val next = if (list.isNullOrEmpty()) cur - pcId else cur + (pcId to list)
         if (next == cur) return
         writeKinds(next)
     }
+
+    /** 그 PC 에서 마지막으로 받아 둔 종류 목록 — 받아 온 적 없으면 null */
+    fun savedKinds(pcId: String): PcTemplates? =
+        _kindsByPc.value[pcId]?.let { l -> PcTemplates(l, kindDefault(pcId)?.takeIf { d -> l.any { it.id == d } }) }
+
+    private fun kindDefaults(): JSONObject =
+        runCatching { JSONObject(prefs.getString(KEY_KIND_DEFAULTS, null) ?: "{}") }.getOrDefault(JSONObject())
+
+    private fun kindDefault(pcId: String): String? = kindDefaults().optString(pcId).takeIf { it.isNotEmpty() }
 
     private fun mergedKinds(): List<PcTemplate> {
         val byPc = _kindsByPc.value
@@ -343,6 +358,7 @@ class PcStore(context: Context) {
         const val KEY_DEFAULT = "default"
         const val KEY_ROUTES = "routes"
         const val KEY_KINDS = "kinds"
+        const val KEY_KIND_DEFAULTS = "kindDefaults"
         const val KEY_MY_NAME = "myName"
     }
 }

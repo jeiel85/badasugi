@@ -42,6 +42,7 @@ import com.jeiel85.badasugi.data.Engine
 import com.jeiel85.badasugi.data.Settings
 import com.jeiel85.badasugi.data.ThemeMode
 import com.jeiel85.badasugi.engine.WhisperModel
+import com.jeiel85.badasugi.engine.phoneEngineProblem
 import com.jeiel85.badasugi.ui.BdCard
 import com.jeiel85.badasugi.ui.Gap
 import com.jeiel85.badasugi.ui.ProgressLine
@@ -72,6 +73,14 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     val s by vm.settings.collectAsState()
     val keys by vm.keys.collectAsState()
 
+    // 모델을 받거나 지우면 다시 본다
+    val context = LocalContext.current
+    val model = WhisperModel.byId(s.localModel)
+    val modelWork by remember(model) { vm.modelWork(model) }.collectAsState(initial = null)
+    var modelTick by remember { mutableStateOf(0) }
+    val modelReady = remember(model, modelWork?.state, modelTick) { model.isReady(context) }
+    val phoneProblem = phoneEngineProblem(s, modelReady = { modelReady }, hasKey = { keys[it] == true })
+
     // 처음 화면을 덮고 터치도 막는다
     Surface(Modifier.fillMaxSize(), color = bd.bg) { Column(Modifier.fillMaxSize()) {
         TopBar("설정", onBack = onBack)
@@ -86,7 +95,11 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 SectionLabel("녹음이 끝나면")
                 BdCard(Modifier.fillMaxWidth()) {
                     Choice("어떻게 할지 물어봐요", s.afterRecord == AfterRecord.ASK) { vm.update { it.copy(afterRecord = AfterRecord.ASK) } }
-                    Choice("휴대폰에서 받아 적어요", s.afterRecord == AfterRecord.PHONE) { vm.update { it.copy(afterRecord = AfterRecord.PHONE) } }
+                    Choice(
+                        "휴대폰에서 받아 적어요", s.afterRecord == AfterRecord.PHONE,
+                        phoneProblem?.let { if (s.afterRecord == AfterRecord.PHONE) "$it. 그때까지는 녹음이 끝나면 물어봐요" else "$it (아래에서)" },
+                        enabled = phoneProblem == null || s.afterRecord == AfterRecord.PHONE,
+                    ) { vm.update { it.copy(afterRecord = AfterRecord.PHONE) } }
                     Choice("PC 로 보내요", s.afterRecord == AfterRecord.PC, "녹음 화면에서 고른 녹음 종류로, 그 종류에 정해 둔 PC 로 보내요(위 'PC 연결'). PC 가 연결돼 있지 않으면 물어봐요") { vm.update { it.copy(afterRecord = AfterRecord.PC) } }
                 }
             }
@@ -107,7 +120,7 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 BdCard(Modifier.fillMaxWidth()) {
                     WhisperModel.entries.forEachIndexed { i, m ->
                         if (i > 0) Divider()
-                        ModelRow(vm, m, selected = s.localModel == m.id) { vm.update { it.copy(localModel = m.id) } }
+                        ModelRow(vm, m, selected = s.localModel == m.id, onDeleted = { modelTick++ }) { vm.update { it.copy(localModel = m.id) } }
                     }
                 }
             }
@@ -173,14 +186,14 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
 internal fun Divider() = HorizontalDivider(Modifier.padding(vertical = 8.dp), color = bd.line)
 
 @Composable
-private fun Choice(label: String, selected: Boolean, note: String? = null, onClick: () -> Unit) {
+private fun Choice(label: String, selected: Boolean, note: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick, colors = RadioButtonDefaults.colors(selectedColor = bd.accent, unselectedColor = bd.muted))
+        RadioButton(selected = selected, onClick = onClick, enabled = enabled, colors = RadioButtonDefaults.colors(selectedColor = bd.accent, unselectedColor = bd.muted))
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = bd.text)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (enabled) bd.text else bd.muted)
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = bd.muted) }
         }
     }
@@ -201,7 +214,7 @@ internal fun Toggle(label: String, note: String?, checked: Boolean, onChange: (B
 }
 
 @Composable
-private fun ModelRow(vm: SettingsViewModel, m: WhisperModel, selected: Boolean, onSelect: () -> Unit) {
+private fun ModelRow(vm: SettingsViewModel, m: WhisperModel, selected: Boolean, onDeleted: () -> Unit, onSelect: () -> Unit) {
     val context = LocalContext.current
     val workFlow = remember(m) { vm.modelWork(m) }
     val work by workFlow.collectAsState(initial = null)
@@ -211,7 +224,7 @@ private fun ModelRow(vm: SettingsViewModel, m: WhisperModel, selected: Boolean, 
     val ready = remember(work?.state, deletedTick) { m.isReady(context) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Choice("${m.label} · ${fmtBytes(m.bytes)}", selected, m.note, onSelect)
+    Choice("${m.label} · ${fmtBytes(m.bytes)}", selected, m.note, onClick = onSelect)
     Column(Modifier.padding(start = 48.dp)) {
         when {
             running -> {
@@ -244,6 +257,7 @@ private fun ModelRow(vm: SettingsViewModel, m: WhisperModel, selected: Boolean, 
                     confirmDelete = false
                     m.file(context).delete()
                     deletedTick++
+                    onDeleted()
                 }, danger = true)
             },
             dismissButton = { QuietButton("그만두기", { confirmDelete = false }) },

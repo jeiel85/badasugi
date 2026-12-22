@@ -203,6 +203,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun later() { c.askAfterRecord.value = null }
 
+    fun phoneProblem() = c.phoneProblem()
+
     /** '다음부터 묻지 않고 이대로 해요' */
     fun remember(mode: AfterRecord) = c.settings.update { it.copy(afterRecord = mode) }
 
@@ -358,9 +360,10 @@ fun HomeScreen(
     ask?.let { id ->
         list.firstOrNull { it.id == id }?.let { r ->
             AfterRecordSheet(
-                r, linked = links.isNotEmpty(),
+                r, linked = links.isNotEmpty(), phoneProblem = remember(id, settings) { vm.phoneProblem() },
                 onPc = { always -> if (always) vm.remember(AfterRecord.PC); vm.later(); sendId = id },
                 onPhone = { always -> if (always) vm.remember(AfterRecord.PHONE); vm.transcribe(id) },
+                onSetup = { vm.later(); onSettings() },
                 onLater = { vm.later() },
             )
         } ?: vm.later()

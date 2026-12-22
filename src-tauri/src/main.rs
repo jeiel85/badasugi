@@ -183,6 +183,10 @@ struct StateDto {
     demo: bool,
     /// 지금 받아 적는 녹음 폴더 파일 (녹음 폴더 지켜보기)
     watch_job: Option<String>,
+    /// 그것이 휴대폰이 보낸 녹음이다
+    watch_phone: bool,
+    /// 그 뒤에 기다리는 녹음 수 (녹음 폴더 · 휴대폰)
+    watch_waiting: usize,
     /// GPU(Vulkan) 와 함께 빌드한 배포본인지 · 마지막으로 모델을 연 장치 ("GPU · …" / "CPU")
     gpu_built: bool,
     gpu_device: Option<String>,
@@ -196,6 +200,8 @@ fn get_state(app: AppHandle) -> StateDto {
     let models_dir = &st.paths.models;
     // 다른 잠금을 쥐기 전에 (녹음 폴더 지켜보기는 자기 잠금을 쥔 채 설정을 본다)
     let watch_job = watch::job_name(&app);
+    let watch_phone = watch::phone_working(&app);
+    let watch_waiting = watch::waiting(&app);
     let dto = StateDto {
         settings: st.settings.lock().clone(),
         rec: *st.rec.lock(),
@@ -245,6 +251,8 @@ fn get_state(app: AppHandle) -> StateDto {
         audio_exts: badasugi_core::decode::AUDIO_EXTENSIONS,
         demo: std::env::var("BADASUGI_DEMO").is_ok(),
         watch_job,
+        watch_phone,
+        watch_waiting,
         gpu_built: badasugi_core::asr::gpu::BUILT_WITH_GPU,
         gpu_device: badasugi_core::asr::local_device(),
         redo: app.state::<redo::RedoQueue>().status(),
@@ -709,8 +717,8 @@ pub(crate) fn start_session(app: &AppHandle, file: Option<&Path>, source: Option
         if let Some(f) = file {
             let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("오디오 파일").to_string();
             let stem = f.file_stem().and_then(|n| n.to_str()).unwrap_or("오디오 파일");
-            doc.title = stem.chars().take(60).collect();
-            doc.source_file = Some(name);
+            doc.title = session::shown_name(stem).chars().take(60).collect();
+            doc.source_file = Some(session::shown_name(&name));
             doc.source_path = Some(f.display().to_string());
         }
         let record_path = if s.save_audio && file.is_none() {

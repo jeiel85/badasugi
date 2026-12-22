@@ -102,7 +102,7 @@ fun RecordingScreen(c: AppContainer, rec: RecorderState.Recording, onCollapse: (
     val startedWall = remember(rec.id) { System.currentTimeMillis() - (SystemClock.elapsedRealtime() - rec.startedAtElapsed) }
     val after = when (settings.afterRecord) {
         AfterRecord.ASK -> "어떻게 받아 적을지 물어봐요"
-        AfterRecord.PHONE -> "휴대폰에서 받아 적어요"
+        AfterRecord.PHONE -> if (remember(settings) { c.phoneProblem() } == null) "휴대폰에서 받아 적어요" else "휴대폰에서 받아 적을 준비가 안 돼 물어봐요"
         AfterRecord.PC -> if (links.isEmpty()) "연결한 PC 가 없어 물어봐요" else "${auto?.pcLabel ?: "PC"} 로 보내 받아 적어요"
     }
     RecordingContent(

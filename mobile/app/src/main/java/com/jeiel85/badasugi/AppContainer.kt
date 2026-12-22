@@ -3,6 +3,7 @@ package com.jeiel85.badasugi
 import android.app.Application
 import android.content.Context
 import com.jeiel85.badasugi.data.AfterRecord
+import com.jeiel85.badasugi.engine.phoneEngineProblem
 import com.jeiel85.badasugi.data.RecordingStore
 import com.jeiel85.badasugi.data.SecretStore
 import com.jeiel85.badasugi.data.SettingsStore
@@ -97,7 +98,7 @@ class AppContainer(private val context: Context) {
         pc.links.value.map { l ->
             async {
                 try {
-                    pc.rememberKinds(l.pcId, clientFor(l).templates()?.list)
+                    pc.rememberKinds(l.pcId, clientFor(l).templates())
                     refreshInfo(l.pcId)
                 } catch (_: IOException) {
                     // PC 에 닿지 않음 — 적어 둔 종류를 그대로 둔다
@@ -225,11 +226,17 @@ class AppContainer(private val context: Context) {
         PushRegistrar.scope.launch { PushRegistrar.ensure(context, l, force = true) }
     }
 
+    /** 휴대폰에서 받아 적을 수 없는 까닭 (모델 · API 키 없음). 할 수 있으면 null */
+    fun phoneProblem(): String? = phoneEngineProblem(
+        settings.current, modelReady = { it.isReady(context) }, hasKey = { secrets.present.value[it] == true },
+    )
+
     /** 녹음 서비스가 녹음을 저장한 뒤 부른다 — 설정대로 받아 적기 · 보내기를 건다 */
     fun onRecordingSaved(id: String) {
         val s = settings.current
         when (s.afterRecord) {
-            AfterRecord.PHONE -> jobs.transcribe(id)
+            // 모델 · API 키가 없으면 받아 적지 못하고 끝나니 물어본다
+            AfterRecord.PHONE -> if (phoneProblem() == null) jobs.transcribe(id) else askAfterRecord.value = id
             // 녹음 화면에서 고른(마지막으로 고른) 종류로, 그 종류에 정해 둔 PC 로
             AfterRecord.PC -> pc.pcFor(s.lastTemplate)?.let { sendToPc(id, it.pcId, s.pcSummarize, s.lastTemplate, s.lastTemplateName) }
                 ?: run { askAfterRecord.value = id }

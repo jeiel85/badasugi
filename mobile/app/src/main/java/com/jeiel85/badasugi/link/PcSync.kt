@@ -159,13 +159,14 @@ class PcSync(private val c: AppContainer) {
 
         /**
          * PC 기록의 제목을 휴대폰 녹음 제목으로 — 비었으면 지금 제목 그대로.
-         * PC 제목은 보낸 파일 이름(':' → '∶')으로 시작하니, 그 앞부분은 휴대폰의 원래 제목으로 되돌린다
+         * PC 제목은 보낸 파일 이름으로 시작하니, 그 앞부분은 휴대폰의 원래 제목으로 되돌린다
+         * (보낼 때 바꾼 '∶' 를 예전 PC 는 그대로, 새 PC 는 ':' 로 돌려준다)
          */
         fun titleFromPc(current: String, pc: String): String {
             val p = pc.trim().take(200)
             if (p.isEmpty()) return current
             val sent = com.jeiel85.badasugi.work.UploadWorker.uploadName(current).removeSuffix(".m4a")
-            return if (p.startsWith(sent)) current + p.substring(sent.length) else p
+            return if (p.replace('∶', ':').startsWith(sent.replace('∶', ':'))) current + p.substring(sent.length) else p
         }
     }
 }
