@@ -53,7 +53,7 @@ class KindRoutesTest {
         assertEquals("집 PC", cleanAlias("  집   PC ", "DESKTOP-5BP128L"))
         assertNull(cleanAlias("   ", "DESKTOP-5BP128L"))
         assertNull("PC 이름과 같으면 별명 없음", cleanAlias("DESKTOP-5BP128L", "DESKTOP-5BP128L"))
-        assertEquals(MAX_ALIAS, cleanAlias("가".repeat(50), "x")!!.length)
+        assertEquals(MAX_ALIAS, cleanAlias("가".repeat(MAX_ALIAS + 20), "x")!!.length)
     }
 
     @Test

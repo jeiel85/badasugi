@@ -19,7 +19,8 @@ data class NamePlan(
  *   PC 마다 그 PC 가 이 휴대폰을 부르던 이름([PcLink.selfName])을 적어 두고, 그것과 지금 PC 가 부르는 이름이
  *   다르면 PC 에서 바꾼 것으로 보고 받는다. 아니면 휴대폰 이름과 다른 PC 에 휴대폰 이름을 보낸다.
  * - **PC 이름**: PC 가 가진 이름을 따른다. 이 휴대폰에서 바꿨는데 PC 에 닿지 않았으면 [PcLink.alias] 에
- *   적어 두었다가 다음에 보낸다. 이름을 맞추기 전(v0.7)에 붙인 별명은 PC 에 별명이 없을 때만 PC 로 올린다.
+ *   적어 두었다가 다음에 보낸다 — 그사이 PC 의 이름이 바뀔 때의 이름([PcLink.aliasBase])과 달라졌으면 더 새 이름이니
+ *   보내지 않고 따른다. 이름을 맞추기 전(v0.7)에 붙인 별명은 PC 에 별명이 없을 때만 PC 로 올린다.
  */
 object NameSync {
     /** 이 휴대폰 이름이 PC 에 보일 모양 */
@@ -41,8 +42,10 @@ object NameSync {
         link.alias?.let { a ->
             when {
                 a == names.pcName -> dropAlias = true
+                // 적어 둔 뒤 PC 화면이나 다른 휴대폰에서 이름을 바꿨다 — 그 이름이 더 새것
+                link.aliasBase != null && names.pcName != link.aliasBase -> dropAlias = true
                 // 이미 맞추던 PC = 닿지 않을 때 바꾼 이름 · 처음 맞추는데 PC 에 별명이 없음 = 예전 별명을 올린다
-                link.selfName != null || names.pcName == names.pcHostName -> sendPc = a
+                link.selfName != null || link.aliasBase != null || names.pcName == names.pcHostName -> sendPc = a
                 else -> dropAlias = true
             }
         }

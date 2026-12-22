@@ -7,16 +7,17 @@ import com.jeiel85.badasugi.data.RecordingStore
 import com.jeiel85.badasugi.data.SecretStore
 import com.jeiel85.badasugi.data.SettingsStore
 import android.util.Log
-import com.jeiel85.badasugi.link.MAX_ALIAS
 import com.jeiel85.badasugi.link.NameSync
 import com.jeiel85.badasugi.link.PairPayload
 import com.jeiel85.badasugi.link.PcClient
 import com.jeiel85.badasugi.link.PcException
+import com.jeiel85.badasugi.link.PcInfo
 import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.link.PcNames
 import com.jeiel85.badasugi.link.PcStore
 import com.jeiel85.badasugi.data.RecordingState
 import com.jeiel85.badasugi.link.PcSync
+import com.jeiel85.badasugi.link.tidyName
 import com.jeiel85.badasugi.push.PushRegistrar
 import com.jeiel85.badasugi.record.RecorderController
 import com.jeiel85.badasugi.work.Jobs
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONException
 import java.io.IOException
 import okhttp3.OkHttpClient
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -96,6 +98,7 @@ class AppContainer(private val context: Context) {
             async {
                 try {
                     pc.rememberKinds(l.pcId, clientFor(l).templates()?.list)
+                    refreshInfo(l.pcId)
                 } catch (_: IOException) {
                     // PC 에 닿지 않음 — 적어 둔 종류를 그대로 둔다
                 } catch (_: JSONException) {
@@ -103,6 +106,35 @@ class AppContainer(private val context: Context) {
                 }
             }
         }.awaitAll()
+    }
+
+    /** PC 번호 → 마지막으로 정보를 맞춘 때 (이 프로세스에서) */
+    private val infoAt = ConcurrentHashMap<String, Long>()
+
+    /** PC 가 알려 준 정보로 적어 둔 것을 맞춘다 — 판 · 주소 · 이름 */
+    suspend fun learn(pcId: String, i: PcInfo) {
+        infoAt[pcId] = System.currentTimeMillis()
+        pc.rememberVersion(pcId, i.version, i.pcName)
+        pc.rememberHosts(pcId, i.hosts)
+        pc.get(pcId)?.let { syncNames(it, i.names) }
+    }
+
+    /**
+     * PC 와 이야기한 김에 이름 · 주소를 맞춘다 — PC 연결 화면을 열지 않아도 홈 · 보내기 화면이 최신이게.
+     * 동기화는 5초마다 돌 수 있어 PC 마다 10분에 한 번만 묻는다
+     */
+    suspend fun refreshInfo(pcId: String) {
+        val l = pc.get(pcId) ?: return
+        val now = System.currentTimeMillis()
+        if (now - (infoAt[pcId] ?: 0L) in 0 until INFO_EVERY_MS) return
+        infoAt[pcId] = now
+        try {
+            learn(pcId, clientFor(l).info())
+        } catch (e: IOException) {
+            Log.i(TAG, "${l.label} 의 정보를 받지 못함: ${e.message}")
+        } catch (e: JSONException) {
+            Log.i(TAG, "${l.label} 의 정보를 읽지 못함: ${e.message}")
+        }
     }
 
     /**
@@ -157,7 +189,7 @@ class AppContainer(private val context: Context) {
             pc.rename(pcId, raw)
             return null
         }
-        val name = raw.trim().replace(Regex("\\s+"), " ").take(MAX_ALIAS)
+        val name = tidyName(raw)
         return try {
             val n = clientFor(l).names(name, null)
             if (n != null) pc.rememberNames(pcId, n, dropAlias = true) else pc.rename(pcId, raw)
@@ -175,7 +207,7 @@ class AppContainer(private val context: Context) {
 
     /** 이 휴대폰 이름을 바꾼다 — 비우면 기종 이름으로 */
     suspend fun renameSelf(raw: String) {
-        pc.setMyName(raw.trim().replace(Regex("\\s+"), " ").take(MAX_ALIAS).takeIf { it != PcClient.deviceName() } ?: "")
+        pc.setMyName(tidyName(raw).takeIf { it != PcClient.deviceName() } ?: "")
         shareMyName()
     }
 
@@ -203,6 +235,7 @@ class AppContainer(private val context: Context) {
 }
 
 private const val TAG = "badasugi-names"
+private const val INFO_EVERY_MS = 10 * 60_000L
 
 class BadasugiApp : Application() {
     lateinit var container: AppContainer

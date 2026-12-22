@@ -186,6 +186,9 @@ pub struct Notice {
     pub body: String,
     /// 일이 일어난 때 (유닉스 밀리초) — 녹음 중 알림의 경과 시간을 맞춘다
     pub ts: i64,
+    /// 이 PC 의 지금 주소 — 주소가 바뀌어 휴대폰이 닿지 못해도 알림은 닿으니 여기서 새 주소를 받는다
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
 }
 
 /// 글자 수로 자른다 (UTF-8 바이트가 넘치지 않게 — 한글 한 자는 3바이트)
@@ -212,7 +215,15 @@ impl Notice {
             // 한글 700자 ≈ 2100바이트 — 나머지 필드를 더해도 MAX_PLAINTEXT 안에 든다
             body: clip(body, 700),
             ts: chrono::Utc::now().timestamp_millis(),
+            hosts: Vec::new(),
         }
+    }
+
+    /// 주소는 네 개까지 (알림 크기를 넘기지 않게)
+    pub fn with_hosts(mut self, mut hosts: Vec<String>) -> Self {
+        hosts.truncate(4);
+        self.hosts = hosts;
+        self
     }
 
     pub fn to_json(&self) -> Vec<u8> {
@@ -406,7 +417,8 @@ mod tests {
     #[test]
     fn long_notices_fit_in_one_record() {
         let long = "가".repeat(5000);
-        let n = Notice::new("pc", &long, "test", &long, &long);
+        let n = Notice::new("pc", &long, "test", &long, &long).with_hosts(vec!["100.127.255.255".into(); 9]);
+        assert_eq!(n.hosts.len(), 4);
         assert!(n.to_json().len() <= MAX_PLAINTEXT, "{}", n.to_json().len());
         assert!(n.body.ends_with('…'));
     }

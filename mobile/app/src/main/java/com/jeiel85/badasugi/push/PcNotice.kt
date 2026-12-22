@@ -1,5 +1,6 @@
 package com.jeiel85.badasugi.push
 
+import com.jeiel85.badasugi.link.PcJson
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -16,7 +17,12 @@ data class PcNotice(
     val body: String,
     /** 일이 일어난 때 (유닉스 밀리초) */
     val ts: Long,
+    /** 이 PC 의 지금 주소 (v0.9.8 PC 부터) */
+    val hosts: List<String> = emptyList(),
 ) {
+    /** 방금 보낸 알림인지 — 중계 서버에 하루까지 묵을 수 있어, 묵은 알림의 이름 · 주소로 새것을 덮지 않게 */
+    fun isFresh(nowMs: Long): Boolean = ts > 0 && kotlin.math.abs(nowMs - ts) < 10 * 60_000L
+
     companion object {
         const val REC_STARTED = "rec_started"
         const val REC_STOPPED = "rec_stopped"
@@ -42,6 +48,7 @@ data class PcNotice(
                 title = title.take(80),
                 body = o.optString("body").take(700),
                 ts = o.optLong("ts", 0L),
+                hosts = PcJson.strings(o.optJSONArray("hosts")),
             )
         }
     }

@@ -26,7 +26,7 @@
 { "v": 1, "id": "PC 연결 번호", "n": "PC 이름", "h": ["100.101.2.3"], "p": 47821, "fp": "인증서 SHA-256 hex", "c": "일회용 코드 base64url" }
 ```
 
-`h` 는 PC 의 Tailscale 주소(100.64/10). PC 에 Tailscale 주소가 없으면 QR 을 만들지 않는다. 휴대폰은 `h` 를 등록할 때 저장하고 다시 받아 오지 않으므로, Tailscale 만 알리기 전에 등록한 휴대폰은 같은 Wi-Fi 주소도 그대로 들고 있다 — 휴대폰은 마지막 성공 주소 → 같은 서브넷 → 나머지 순으로 시도한다. 이제 PC 는 Wi-Fi 주소에서 듣지 않으므로 그 주소는 실패하고 Tailscale 주소로 붙는다 (Tailscale 주소 없이 등록한 휴대폰은 QR 로 다시 등록해야 한다).
+`h` 는 PC 의 Tailscale 주소(100.64/10). PC 에 Tailscale 주소가 없으면 QR 을 만들지 않는다. 휴대폰은 `h` 를 등록할 때 저장하고, v0.9.8 부터 PC 정보(`/api/v1/info`)와 알림의 `hosts` 로 새로 고친다(마지막에 됐던 주소는 남긴다. 지문 고정은 그대로) — 그래서 PC 의 Tailscale 주소가 바뀌어 닿지 못해도 다음 알림이 오면 다시 닿는다. 예전 판 PC 와 연결한 휴대폰은 등록할 때의 주소를 그대로 들고 있다 — 휴대폰은 마지막 성공 주소 → 같은 서브넷 → 나머지 순으로 시도한다. 이제 PC 는 Wi-Fi 주소에서 듣지 않으므로 그 주소는 실패하고 Tailscale 주소로 붙는다 (Tailscale 주소 없이 등록한 휴대폰은 QR 로 다시 등록해야 한다).
 
 ## API (모두 HTTPS, JSON)
 
@@ -36,8 +36,8 @@
 |---|---|---|
 | `GET /api/v1/hello` | 없음 | `{app:"badasugi", v}` |
 | `POST /api/v1/pair` `{code, deviceId, deviceName, platform}` | 일회용 코드 | `{token, deviceId, pcId, pcName, pcHostName, deviceName, version, v}` · 틀림 403 · 5분에 10번 틀리면 429 |
-| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem}` — pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
-| `POST /api/v1/names` `{pc?, device?}` | Bearer | 이름 바꾸기 — pc = 이 PC 이름, device = 이 휴대폰 이름(빈 문자열 = 처음 이름으로). `{pcName, pcHostName, deviceName}` 을 돌려준다. v0.8.0 부터 — 그 전 PC 는 404 |
+| `GET /api/v1/info` | Bearer | `{pcId, pcName, pcHostName, deviceName, version, v, recording, engineProblem, hosts, ts}` — hosts = 이 PC 의 지금 Tailscale 주소 · ts = 답한 때(유닉스 밀리초, PC 시계. 둘 다 v0.9.8 부터) · pcName = PC 이름(별명, 없으면 컴퓨터 이름) · pcHostName = 컴퓨터 이름 · deviceName = 이 PC 가 이 휴대폰을 부르는 이름(v0.8.0 부터 — 이것이 없으면 이름을 함께 쓰지 않는 PC) |
+| `POST /api/v1/names` `{pc?, device?}` | Bearer | 이름 바꾸기 — pc = 이 PC 이름, device = 이 휴대폰 이름(빈 문자열 = 처음 이름으로). `{pcName, pcHostName, deviceName, ts}` 를 돌려준다. v0.8.0 부터 — 그 전 PC 는 404 |
 | `POST /api/v1/uploads?name=<이름>&summarize=1\|0&template=<틀 id>` 본문 = 파일 바이트, `x-content-sha256` | Bearer | `{id}` — 2GB 까지, 받아 적을 수 있는 확장자만. PC 디스크에 받을 녹음 + 2GB 의 자리가 없으면 507, 60초 동안 아무것도 오지 않으면 400. `template` 은 녹음 종류(요약 틀) — 없거나 없어진 틀이면 PC 설정의 기본 틀 |
 | `GET /api/v1/templates` | Bearer | `{templates:[{id, name, desc}], default}` — 보낼 때 고를 녹음 종류(기본 틀 + PC 의 내 틀). v0.6.0 부터 — 그 전 PC 는 404, 휴대폰은 종류 고르기를 숨긴다 |
 | `GET /api/v1/uploads` | Bearer | `[{id, name, state, pct?, sessionId?, at?}]` state = queued · working · summarizing(받아 적고 요약 중 — 요약이 끝나면 done) · done · empty · stopped · retry · failed |
@@ -54,7 +54,7 @@
 
 중계 서버로 보내는 본문은 RFC 8291 `aes128gcm` 레코드 하나(4096바이트 안)다. 헤더 `Content-Encoding: aes128gcm` · `TTL` · `Urgency: high`. 중계 서버가 404 · 410 을 주면 그 휴대폰의 구독을 지우고, 휴대폰은 엔드포인트를 받을 때 · PC 를 연결할 때 · 앱이 앞으로 올 때 · PC 탭에서 PC 에 닿을 때 다시 맡긴다. 녹음 시작 · 끝 알림은 따로 보내져 늦게 닿을 수 있어, 휴대폰은 PC 마다 보인 알림의 `ts` 보다 오래된 것을 버린다.
 
-풀면 `{v:1, id, pcId, pcName, kind, title, body, ts}` (ts = 유닉스 밀리초). 휴대폰은 연결하지 않은 pcId 의 알림을 버린다.
+풀면 `{v:1, id, pcId, pcName, kind, title, body, ts, hosts?}` (ts = 유닉스 밀리초, hosts = 이 PC 의 지금 주소 — v0.9.8 부터). 휴대폰은 10분 안에 보낸 알림이면 PC 이름 · 주소도 이것으로 맞춘다 — 순서가 바뀌어 늦게 닿은 알림(ts 가 마지막으로 맞춘 알림 · PC 정보의 ts 보다 앞섬)의 것은 쓰지 않는다. 휴대폰은 연결하지 않은 pcId 의 알림을 버린다.
 
 | kind | 언제 | 받는 휴대폰 | TTL |
 |---|---|---|---|
@@ -70,9 +70,9 @@
 
 ## 이름 함께 쓰기 (v0.8.0)
 
-PC 와 휴대폰은 기기마다 이름이 하나다 — PC 이름 · 휴대폰 이름 모두 어느 쪽에서 바꿔도 양쪽 화면과 알림에 보인다. 이름은 PC 가 갖고(`link.json`), 휴대폰은 PC 정보를 받을 때(`/api/v1/info` · 연결 직후) 맞춘다(`mobile/.../link/NameSync.kt`).
+PC 와 휴대폰은 기기마다 이름이 하나다 — PC 이름 · 휴대폰 이름 모두 어느 쪽에서 바꿔도 양쪽 화면과 알림에 보인다. 이름은 PC 가 갖고(`link.json`), 휴대폰은 PC 정보를 받을 때(`/api/v1/info` · 연결 직후 · 녹음 결과나 종류를 가져온 김에 10분에 한 번) 맞춘다(`mobile/.../link/NameSync.kt`).
 
-- **PC 이름**: PC 설정 › 휴대폰 연결 › '이 PC 이름', 또는 휴대폰 PC 탭의 '이름 바꾸기'(`POST /api/v1/names {pc}`). 비우면 컴퓨터 이름. 휴대폰에서 바꿀 때 PC 에 닿지 않으면 적어 두었다가 다음에 닿을 때 보낸다.
+- **PC 이름**: PC 설정 › 휴대폰 연결 › '이 PC 이름', 또는 휴대폰 PC 탭의 '이름 바꾸기'(`POST /api/v1/names {pc}`). 비우면 컴퓨터 이름. 휴대폰에서 바꿀 때 PC 에 닿지 않으면 그때의 PC 이름과 함께 적어 두었다가 다음에 닿을 때 보낸다 — 그사이 PC 이름이 바뀌었으면 보내지 않고 PC 를 따른다.
 - **휴대폰 이름**: 휴대폰은 이름 하나(`myName`)를 연결한 모든 PC 에 보낸다(`{device}`). PC 마다 그 PC 가 이 휴대폰을 부르던 이름을 적어 두고, 지금 부르는 이름과 다르면 PC 에서 바꾼 것으로 보고 받아서 다른 PC 들에도 보낸다.
 - **예전 판**: v0.8.0 전 PC 는 `deviceName` 이 없고 `/api/v1/names` 가 404 — 휴대폰은 v0.7 처럼 이 휴대폰에서만 쓰는 PC 별명을 둔다. v0.7 휴대폰에서 붙인 별명은 PC 에 이름이 없을 때만 PC 로 올리고, 있으면 PC 의 이름을 따른다.
 

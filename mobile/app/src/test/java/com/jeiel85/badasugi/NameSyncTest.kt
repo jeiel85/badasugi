@@ -1,10 +1,13 @@
 package com.jeiel85.badasugi
 
+import com.jeiel85.badasugi.link.HostOrder
 import com.jeiel85.badasugi.link.NamePlan
 import com.jeiel85.badasugi.link.NameSync
 import com.jeiel85.badasugi.link.PcJson
 import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.link.PcNames
+import com.jeiel85.badasugi.link.cleanAlias
+import com.jeiel85.badasugi.link.clipAlias
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -51,6 +54,56 @@ class NameSyncTest {
         // PC 가 이미 그 이름이면 적어 둔 것만 지운다
         val same = NameSync.plan(link(alias = "집 PC", selfName = model), names(model, pc = "집 PC"), null, model)
         assertEquals(null to true, same.sendPc to same.dropAlias)
+    }
+
+    /** 닿지 않을 때 적어 둔 이름이 그사이 PC 에서 바꾼 더 새 이름을 덮지 않는다 */
+    @Test
+    fun aNewerNameOnThePcWinsOverAPendingOne() {
+        val waiting = link(alias = "집 PC", selfName = model).copy(aliasBase = "DESKTOP-1")
+        assertEquals("그대로면 보낸다", "집 PC", NameSync.plan(waiting, names(model), null, model).sendPc)
+        val p = NameSync.plan(waiting, names(model, pc = "공부방"), null, model)
+        assertEquals("PC 에서 바꿨으면 PC 를 따른다", null to true, p.sendPc to p.dropAlias)
+        // 보내기 전에 그 PC 를 다시 등록했어도(이름을 맞춘 기록이 없음) 적어 둔 이름은 보낸다
+        val again = link(alias = "집 PC").copy(aliasBase = "공부방")
+        assertEquals("집 PC", NameSync.plan(again, names(model, pc = "공부방"), null, model).sendPc)
+    }
+
+    /** Codex 리뷰(PR #92): 순서가 바뀌어 늦게 닿은 옛 알림이 새 주소 · 이름을 덮지 않는다 */
+    @Test
+    fun aLateNoticeDoesNotBringBackTheOldAddress() {
+        val a = "100.64.0.1"
+        val b = "100.64.0.2"
+        val start = link(selfName = model).copy(hosts = listOf(a), lastHost = a, pcName = "DESKTOP-1")
+        val now = start.heard(2_000, "공부방", listOf(b))
+        assertEquals(listOf(b, a), now.hosts)
+        assertEquals("늦게 닿은 옛 알림", now, now.heard(1_000, "DESKTOP-1", listOf(a)))
+        assertEquals("그다음 알림", "거실", now.heard(3_000, "거실", listOf(b)).pcName)
+        assertEquals("이름을 함께 쓰지 않는 PC 는 주소만", "DESKTOP-1", link().copy(pcName = "DESKTOP-1").heard(1, "공부방", listOf(b)).pcName)
+        // PC 정보를 받은 뒤에 닿은, 그보다 먼저 보낸 알림도
+        assertEquals(5_000L, PcJson.names("""{"pcName":"A","pcHostName":"A","deviceName":"B","ts":5000}""")!!.ts)
+    }
+
+    @Test
+    fun longNamesFromThePcAreNotCutOnThePhone() {
+        val sixty = "가".repeat(60)
+        assertEquals(sixty, cleanAlias("  $sixty  ", "DESKTOP-1"))
+        assertEquals(sixty, cleanAlias(sixty + "나", "DESKTOP-1"))
+        // PC 처럼 글자로 센다 — 그림 문자 하나는 한 글자, 반으로 자르지 않는다
+        assertEquals("🏠".repeat(60), clipAlias("🏠".repeat(61)))
+    }
+
+    @Test
+    fun thePcTellsItsCurrentAddresses() {
+        val i = PcJson.info("""{"pcId":"a","pcName":"A","version":"0.9.8","hosts":["100.101.2.3"]}""")
+        assertEquals(listOf("100.101.2.3"), i.hosts)
+        assertEquals("예전 PC", emptyList<String>(), PcJson.info("""{"pcId":"a","pcName":"A"}""").hosts)
+        val old = listOf("192.168.0.5", "100.70.0.1")
+        // 바뀐 주소로 — 예전 Wi-Fi 주소는 빠지고, 마지막에 됐던 주소는 남는다
+        assertEquals(listOf("100.101.2.3"), HostOrder.refreshed(old, i.hosts, null))
+        assertEquals(listOf("100.101.2.3", "192.168.0.5"), HostOrder.refreshed(old, i.hosts, "192.168.0.5"))
+        // 알려 줄 것이 없거나 Tailscale 주소가 아니면 그대로
+        assertEquals(old, HostOrder.refreshed(old, emptyList(), null))
+        assertEquals(old, HostOrder.refreshed(old, listOf("8.8.8.8", "100.128.0.1", "evil.example", "100.64.0"), null))
     }
 
     @Test

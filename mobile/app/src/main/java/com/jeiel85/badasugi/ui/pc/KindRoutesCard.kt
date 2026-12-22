@@ -28,7 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeiel85.badasugi.link.KindRoutes
-import com.jeiel85.badasugi.link.MAX_ALIAS
+import com.jeiel85.badasugi.link.clipAlias
 import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.link.PcTemplate
 import com.jeiel85.badasugi.ui.BdCard
@@ -143,7 +143,7 @@ internal fun RenameDialog(l: PcLink, onSave: (String) -> Unit, onDismiss: () -> 
                 )
                 Gap(10.dp)
                 OutlinedTextField(
-                    value = text, onValueChange = { text = it.take(MAX_ALIAS) },
+                    value = text, onValueChange = { text = clipAlias(it) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("예: 집 PC · 회사 PC", color = bd.muted) },

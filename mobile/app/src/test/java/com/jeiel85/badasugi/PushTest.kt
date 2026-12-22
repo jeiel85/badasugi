@@ -115,4 +115,14 @@ class PushTest {
         assertFalse("같은 때", PcNotice.isStale(2_000L, 2_000L))
         assertFalse("때를 모르는 알림은 보인다", PcNotice.isStale(2_000L, 0L))
     }
+
+    /** 묵은 알림(하루까지)의 이름 · 주소로 새것을 덮지 않는다 */
+    @Test
+    fun onlyAFreshNoticeUpdatesThePc() {
+        val n = PcNotice.parse("""{"v":1,"pcId":"a","pcName":"공부방","title":"t","ts":1000000000000,"hosts":["100.101.2.3"]}""")
+        assertEquals(listOf("100.101.2.3"), n.hosts)
+        assertTrue(n.isFresh(1000000000000L + 60_000))
+        assertFalse(n.isFresh(1000000000000L + 3_600_000))
+        assertFalse("때를 모름", n.copy(ts = 0).isFresh(1000L))
+    }
 }

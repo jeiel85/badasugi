@@ -497,7 +497,7 @@ pub fn link_status(app: AppHandle) -> LinkStatus {
         running: i.running.is_some(),
         port,
         problem: i.problem.clone(),
-        addresses: hosts().iter().map(|h| h.to_string()).collect(),
+        addresses: host_strings(),
         devices: i
             .book
             .devices
@@ -546,7 +546,7 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
     if i.running.is_none() {
         return Err(i.problem.clone().unwrap_or_else(|| "휴대폰 연결이 꺼져 있어요".into()));
     }
-    let h: Vec<String> = hosts().iter().map(|h| h.to_string()).collect();
+    let h = host_strings();
     if h.is_empty() {
         return Err(NO_TAILSCALE.into());
     }
@@ -642,6 +642,10 @@ pub fn hosts() -> Vec<Ipv4Addr> {
     // 듣는 주소는 하나다 (listen_addr) — 듣지 않는 주소를 알리지 않는다
     v.truncate(1);
     v
+}
+
+fn host_strings() -> Vec<String> {
+    hosts().iter().map(Ipv4Addr::to_string).collect()
 }
 
 /// 포트를 열 주소 — 이 PC 의 Tailscale 주소 (QR 의 첫 주소와 같다). Tailscale 이 꺼져 있으면 None
@@ -847,14 +851,17 @@ fn info(app: &AppHandle, device: &Device) -> Resp {
     names["version"] = app.package_info().version.to_string().into();
     names["v"] = PROTOCOL.into();
     names["recording"] = recording.into();
+    // 지금 주소 — 휴대폰이 등록할 때 받은 주소를 새로 고친다 (Tailscale 주소가 바뀌었거나, 예전에 Wi-Fi 주소까지 받았거나)
+    names["hosts"] = host_strings().into();
     names["engineProblem"] = serde_json::to_value(crate::engine_problem(app)).unwrap_or_default();
     json(StatusCode::OK, &names)
 }
 
-/// 두 이름 — 이 PC 의 이름 · 컴퓨터 이름 · 이 PC 가 그 휴대폰을 부르는 이름 (`deviceName` 이 있으면 이름을 맞추는 PC)
+/// 두 이름 — 이 PC 의 이름 · 컴퓨터 이름 · 이 PC 가 그 휴대폰을 부르는 이름 (`deviceName` 이 있으면 이름을 맞추는 PC).
+/// ts = 답한 때(알림의 `ts` 와 같은 PC 시계) — 휴대폰이 그보다 먼저 보낸 알림의 옛 이름 · 주소로 되돌리지 않게
 fn names_json(book: &Book, device_id: &str) -> serde_json::Value {
     let device = book.devices.iter().find(|d| d.id == device_id).map(|d| d.label().to_string()).unwrap_or_default();
-    serde_json::json!({ "pcName": book.pc_label(), "pcHostName": host_name(), "deviceName": device })
+    serde_json::json!({ "pcName": book.pc_label(), "pcHostName": host_name(), "deviceName": device, "ts": chrono::Utc::now().timestamp_millis() })
 }
 
 /// 휴대폰이 이름을 바꾼다 — 이 PC 의 이름 · 그 휴대폰의 이름 (`NamesReq`)
@@ -1171,7 +1178,7 @@ pub fn tell_phones(app: &AppHandle, only: Option<&str>, kind: &str, title: &str,
     if subs.is_empty() {
         return;
     }
-    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body);
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body).with_hosts(host_strings());
     let app = app.clone();
     let _ = std::thread::Builder::new().name("bd-push".into()).spawn(move || {
         for (device_id, sub) in subs {
@@ -1260,7 +1267,7 @@ async fn push_test(app: &AppHandle, device: &Device) -> Resp {
     let Some((_, sub)) = subs.into_iter().next() else {
         return error(StatusCode::CONFLICT, "이 휴대폰은 PC 에 알림을 등록하지 않았어요");
     };
-    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요");
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요").with_hosts(host_strings());
     let sent = tokio::task::spawn_blocking(move || crate::push::send(&sub, &notice, Duration::from_secs(600))).await;
     match sent {
         Ok(crate::push::Sent::Ok) => json(StatusCode::OK, &serde_json::json!({ "ok": true })),
