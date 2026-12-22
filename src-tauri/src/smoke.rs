@@ -236,7 +236,7 @@ fn dictate_check(app: &AppHandle, c: &mut Checks, expect_first: Option<&str>) {
     if crate::start_recording_inner(app).is_ok() {
         // CPU 로만 받아 적는 판(GPU 를 가린 점검)은 회의 녹음과 말로 입력이 같은 CPU 로 받아 적어, 듣던 말을 마저 정리하고
         // 멈추기까지 오래 걸린다 (개발 PC v0.4.40: 54~67초 — 달궈지면 60초를 넘겼다). 멈추는지를 보는 점검이라 넉넉히
-        let cpu = badasugi_core::asr::local_device().is_some_and(|d| d == "CPU");
+        let cpu = badasugi_core::asr::local_device().is_some_and(|d| d.starts_with("CPU"));
         let limit = Duration::from_secs(if cpu { 120 } else { 60 });
         let stopped = wait_for(limit, || matches!(d.view(), View::Error { ref message } if message.contains("멈췄어요")));
         c.add(

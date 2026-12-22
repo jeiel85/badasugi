@@ -10,8 +10,8 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 use super::{AbortCheck, AsrRequest, Transcriber};
 use crate::SAMPLE_RATE;
 
-/// 불러온 모델 (경로, GPU 로 열었는지, 모델)
-static CACHE: Mutex<Option<(PathBuf, bool, Arc<WhisperContext>)>> = Mutex::new(None);
+/// 불러온 모델 (경로, 연 GPU 의 순번 — CPU 면 없음, 모델)
+static CACHE: Mutex<Option<(PathBuf, Option<i32>, Arc<WhisperContext>)>> = Mutex::new(None);
 /// 지금 불러온 모델이 도는 장치 — "GPU · Intel(R) Graphics (Vulkan0)" / "CPU"
 static DEVICE: Mutex<Option<String>> = Mutex::new(None);
 
@@ -20,68 +20,83 @@ pub fn device() -> Option<String> {
     DEVICE.lock().clone()
 }
 
-fn context_params(gpu: bool) -> WhisperContextParameters<'static> {
+fn context_params(gpu: Option<i32>) -> WhisperContextParameters<'static> {
     let mut params = WhisperContextParameters::default();
     // flash attention 은 끈다 (BADASUGI_FLASH_ATTN=1 로 켤 수 있음).
     // ggml 의 flash attention 은 KV 를 256 단위로 채워 계산하는데, 인코더 창을 줄여 256 의 배수가 아니게 되면
     // 채운 자리가 결과를 흐려 잡음 섞인 음성(m4a·실제 마이크)에서 엉뚱한 영어·반복이 나왔다.
     // 이 CPU 에서는 줄인 창 기준으로 끄는 쪽이 오히려 더 빨랐다 (384 프레임: 8.5초 → 5.0초).
     params.flash_attn(std::env::var("BADASUGI_FLASH_ATTN").map(|v| v == "1").unwrap_or(false));
-    params.use_gpu(gpu);
-    params.gpu_device(0);
+    params.use_gpu(gpu.is_some());
+    params.gpu_device(gpu.unwrap_or(0));
     params
 }
 
-/// 모델을 메모리에 올린다 (같은 모델이면 재사용). GPU 빌드면 시작할 때 장치를 확인해 GPU 로 열고,
-/// GPU 가 없거나 꺼 두었거나 열지 못하면 CPU 로 연다.
+/// 모델을 메모리에 올린다 (같은 모델이면 재사용). GPU 빌드면 열 때마다 장치와 남은 그래픽 메모리를 확인해 GPU 로 열고,
+/// GPU 가 없거나 꺼 두었거나 메모리가 모자라거나 열지 못하면 CPU 로 연다.
 pub fn load(path: &Path) -> Result<Arc<WhisperContext>> {
-    let gpu = super::gpu::should_try();
+    use super::gpu::{self, Choice};
+    let try_gpu = gpu::should_try();
     let mut cache = CACHE.lock();
-    if let Some((p, g, ctx)) = cache.as_ref() {
-        if p == path && *g == gpu {
+    let cached = cache.as_ref().filter(|(p, _, _)| p == path).map(|(_, g, ctx)| (*g, ctx.clone()));
+    if let Some((g, ctx)) = &cached {
+        // GPU 에 열려 있으면 자리를 이미 잡았으니 메모리를 다시 재지 않는다
+        if g.is_some() == try_gpu {
             return Ok(ctx.clone());
         }
     }
-    *cache = None;
-    if !path.exists() {
-        return Err(anyhow!("모델 파일이 없습니다: {}", path.display()));
-    }
+    let size = std::fs::metadata(path).map_err(|_| anyhow!("모델 파일이 없습니다: {}", path.display()))?.len();
     if std::env::var("BADASUGI_WHISPER_DEBUG").is_err() {
         whisper_rs::install_logging_hooks();
     }
-    if gpu {
-        match super::gpu::find() {
-            Some(dev) => match WhisperContext::new_with_params(path, context_params(true)) {
-                Ok(ctx) => {
-                    log::info!("음성 인식 장치: GPU · {dev}");
-                    *DEVICE.lock() = Some(format!("GPU · {dev}"));
-                    let ctx = Arc::new(ctx);
-                    *cache = Some((path.to_path_buf(), true, ctx.clone()));
-                    return Ok(ctx);
-                }
-                Err(e) => {
-                    log::warn!("GPU({dev})로 모델을 열지 못해 CPU 로 다시 엽니다: {e}");
-                    super::gpu::mark_broken();
-                }
-            },
-            None => {
-                // 이번 실행 동안 다시 찾지 않는다 — 다음에 열 때도 CPU 모델을 그대로 다시 쓴다
-                super::gpu::mark_no_device();
-                if super::gpu::loader_missing() {
-                    log::info!("Vulkan 이 없는 PC — CPU 로 받아 적습니다");
-                } else {
-                    log::info!("GPU 를 찾지 못해 CPU 로 받아 적습니다");
-                }
+    if cached.is_none() {
+        // 다른 모델이 차지한 메모리를 먼저 비우고 잰다
+        *cache = None;
+    }
+    let choice = if try_gpu { gpu::pick(size) } else { Choice::NoDevice };
+    // GPU 메모리가 모자라 CPU 로 열어 둔 모델 — 아직도 모자라면 그대로 쓴다
+    if let (Choice::Short(_), Some((None, ctx))) = (&choice, &cached) {
+        return Ok(ctx.clone());
+    }
+    drop(cached);
+    *cache = None;
+    let mut cpu = "CPU".to_string();
+    match choice {
+        Choice::Gpu(dev) => match WhisperContext::new_with_params(path, context_params(Some(dev.index))) {
+            Ok(ctx) => {
+                log::info!("음성 인식 장치: GPU · {} (남은 메모리 {})", dev.name, gpu::gb(dev.free));
+                *DEVICE.lock() = Some(format!("GPU · {}", dev.name));
+                let ctx = Arc::new(ctx);
+                *cache = Some((path.to_path_buf(), Some(dev.index), ctx.clone()));
+                return Ok(ctx);
+            }
+            Err(e) => {
+                log::warn!("GPU({})로 모델을 열지 못해 CPU 로 다시 엽니다: {e}", dev.name);
+                gpu::mark_broken();
+            }
+        },
+        Choice::Short(dev) => {
+            log::warn!("그래픽 메모리가 모자라 CPU 로 받아 적습니다: {} · 남은 메모리 {} · 모델 {}", dev.name, gpu::gb(dev.free), gpu::gb(size));
+            cpu = "CPU (그래픽 메모리가 모자람)".into();
+        }
+        Choice::NoDevice if try_gpu => {
+            // 이번 실행 동안 다시 찾지 않는다 — 다음에 열 때도 CPU 모델을 그대로 다시 쓴다
+            gpu::mark_no_device();
+            if gpu::loader_missing() {
+                log::info!("Vulkan 이 없는 PC — CPU 로 받아 적습니다");
+            } else {
+                log::info!("GPU 를 찾지 못해 CPU 로 받아 적습니다");
             }
         }
+        Choice::NoDevice => {}
     }
-    let ctx = WhisperContext::new_with_params(path, context_params(false)).map_err(|e| anyhow!("whisper 모델 로드 실패: {e}"))?;
-    if super::gpu::BUILT_WITH_GPU {
+    let ctx = WhisperContext::new_with_params(path, context_params(None)).map_err(|e| anyhow!("whisper 모델 로드 실패: {e}"))?;
+    if gpu::BUILT_WITH_GPU {
         log::info!("음성 인식 장치: CPU");
     }
-    *DEVICE.lock() = Some("CPU".into());
+    *DEVICE.lock() = Some(cpu);
     let ctx = Arc::new(ctx);
-    *cache = Some((path.to_path_buf(), false, ctx.clone()));
+    *cache = Some((path.to_path_buf(), None, ctx.clone()));
     Ok(ctx)
 }
 
@@ -149,7 +164,7 @@ fn fit_terms(terms: &[String], budget: usize, count: impl Fn(&str) -> usize) -> 
 
 /// 캐시에 있는 이 모델이 GPU 로 열렸는지
 fn is_gpu_ctx(path: &Path) -> bool {
-    CACHE.lock().as_ref().is_some_and(|(p, g, _)| p == path && *g)
+    CACHE.lock().as_ref().is_some_and(|(p, g, _)| p == path && g.is_some())
 }
 
 pub fn default_threads() -> usize {
@@ -507,7 +522,7 @@ mod tests {
         let Ok(path) = std::env::var("BADASUGI_TEST_MODEL") else {
             return;
         };
-        let ctx = WhisperContext::new_with_params(&path, context_params(false)).expect("모델");
+        let ctx = WhisperContext::new_with_params(&path, context_params(None)).expect("모델");
         assert_eq!(token_count(&ctx, ""), 0);
         assert_eq!(token_count(&ctx, "OKPOS"), 2);
         // 한도를 넘는 용어집 — 앞에서부터 한도 안쪽까지 넣고, 하나 더 넣으면 넘친다

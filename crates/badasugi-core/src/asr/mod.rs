@@ -330,12 +330,7 @@ pub fn create(cfg: &EngineConfig) -> Result<Box<dyn Transcriber>> {
         // Cohere Transcribe 2 (GGUF) — 다시 받아 적기 모델. 확장자로 whisper(ggml .bin)와 가른다
         #[cfg(feature = "cohere")]
         EngineConfig::Local { model_path, threads, .. } if cohere::is_model(model_path) => {
-            Ok(Box::new(cohere::CohereTranscriber::new(model_path, *threads, gpu::should_try())?))
-        }
-        // Cohere Transcribe 2 (GGUF) — 다시 받아 적기 모델. 확장자로 whisper(ggml .bin)와 가른다
-        #[cfg(feature = "cohere")]
-        EngineConfig::Local { model_path, threads, .. } if cohere::is_model(model_path) => {
-            Ok(Box::new(cohere::CohereTranscriber::new(model_path, *threads, gpu::should_try())?))
+            Ok(Box::new(cohere::CohereTranscriber::new(model_path, *threads, cohere::use_gpu(model_path))?))
         }
         #[cfg(feature = "local-whisper")]
         EngineConfig::Local {

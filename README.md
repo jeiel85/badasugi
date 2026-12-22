@@ -168,7 +168,7 @@ badasugi.exe 회의.m4a :: 녹음 파일 받아쓰기
 
 말이 끊임없이 이어지는 회의에서 CPU가 느리면 인식이 조금씩 밀릴 수 있습니다(앱이 알려줍니다). 그럴 땐 **Groq API**(초 단위 응답, 저렴)나 가벼운 모델을 권장합니다.
 
-**GPU 가속**: 배포본은 Vulkan 과 함께 빌드되어, 녹음을 시작할 때 GPU(내장 그래픽 포함)를 찾아 있으면 저절로 씁니다. GPU 가 없거나 · 그래픽 드라이버에 Vulkan 이 없거나 · 열거나 돌리다 실패하면 CPU 로 다시 열어요(설정 › 녹음 › **GPU 가속**에서 끌 수도 있고, 시작 알림에 어느 장치로 열었는지 나와요). 처음 계산할 때 GPU 연산을 준비하느라 몇 초 걸려, 모델을 열 때 1초 무음으로 미리 한 번 돌려 둡니다.
+**GPU 가속**: 배포본은 Vulkan 과 함께 빌드되어, 녹음을 시작할 때 GPU(내장 그래픽 포함, 외장이 있으면 외장 먼저)를 찾아 있으면 저절로 씁니다. GPU 가 없거나 · 그래픽 드라이버에 Vulkan 이 없거나 · 열거나 돌리다 실패하면 CPU 로 다시 열어요. 요약 AI(Ollama) 같은 다른 프로그램이 써서 그래픽 메모리가 모자라면, 쉬고 있는 요약 모델을 먼저 내려 보고 그래도 모자라면 그 녹음은 CPU 로 받아 적습니다(설정 › 녹음 › **GPU 가속**에서 끌 수도 있고, 시작 알림에 어느 장치로 열었는지 나와요). 처음 계산할 때 GPU 연산을 준비하느라 몇 초 걸려, 모델을 열 때 1초 무음으로 미리 한 번 돌려 둡니다.
 
 ## ✍️ AI 요약 고르기
 
@@ -322,7 +322,7 @@ mobile/                 Android 앱 (Kotlin · Compose) — 휴대폰에서 받�
 docs/                   홈페이지 (GitHub Pages)
 ```
 
-개발용 환경 변수: `BADASUGI_TEST_WAV=<wav>` (장치 대신 WAV를 실시간으로 흘려 넣기) · `BADASUGI_DEMO=1` (데모 화면) · `BADASUGI_GPU=0` (GPU 빌드에서 CPU 로) · `BADASUGI_THREADS` · `BADASUGI_FULL_CTX=1` · `BADASUGI_WHISPER_DEBUG=1`
+개발용 환경 변수: `BADASUGI_TEST_WAV=<wav>` (장치 대신 WAV를 실시간으로 흘려 넣기) · `BADASUGI_DEMO=1` (데모 화면) · `BADASUGI_GPU=0` (GPU 빌드에서 CPU 로) · `BADASUGI_GPU_FREE_MB=<MB>` (남은 그래픽 메모리를 이 값으로 보기) · `BADASUGI_THREADS` · `BADASUGI_FULL_CTX=1` · `BADASUGI_WHISPER_DEBUG=1`
 
 ## 🗺 로드맵
 

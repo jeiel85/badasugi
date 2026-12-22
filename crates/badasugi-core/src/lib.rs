@@ -16,6 +16,7 @@ pub mod pipeline;
 pub mod redo;
 pub mod resample;
 pub mod speaker;
+pub mod sysmem;
 pub mod text;
 pub mod usage;
 pub mod vad;
