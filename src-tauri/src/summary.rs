@@ -679,6 +679,9 @@ pub type Chat = Box<dyn FnMut(&str, &[Turn], &mut dyn FnMut(&str)) -> Result<Rep
 
 /// 설정에서 고른 제공자로 보내는 함수 → (사용량에 쓸 제공자 이름, 함수)
 pub fn chat_caller(cfg: &SummarySettings) -> Result<(String, Chat)> {
+    if crate::smoke::blocks_ai() {
+        bail!("자동 점검 중에는 AI 를 부르지 않아요");
+    }
     Ok(match cfg.provider.as_str() {
         "ollama" => {
             let c = cfg.clone();

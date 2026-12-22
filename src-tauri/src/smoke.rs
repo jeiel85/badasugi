@@ -86,11 +86,123 @@ pub fn smoke_probe(result: Probe) {
     }
 }
 
+/// 화면에서 `js` 를 돌리고, 그것이 `smoke_probe` 로 알려 주는 결과를 기다린다
+fn probe(app: &AppHandle, js: &str, timeout: Duration) -> Result<Probe, String> {
+    let w = app.get_webview_window("main").ok_or("창이 없어요")?;
+    *PROBE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    w.eval(js).map_err(|e| e.to_string())?;
+    let t = Instant::now();
+    while t.elapsed() < timeout {
+        if let Some(p) = PROBE.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            return Ok(p);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("화면이 응답하지 않아요".into())
+}
+
+/// 화면에서 `body`(async 함수 안 — 문제가 있으면 throw, 끝에 설명을 return)를 돌려 본다.
+/// `until(조건, 말)` 은 조건이 맞을 때까지 5초 기다린다
+fn probe_ui(app: &AppHandle, body: &str) -> Result<String, String> {
+    let js = format!(
+        r#"(async () => {{
+  const until = async (ok, what) => {{
+    for (let i = 0; i < 50; i++) {{ if (ok()) return; await new Promise((r) => setTimeout(r, 100)); }}
+    throw new Error(what);
+  }};
+  let r;
+  try {{ r = {{ ok: true, duration: 0, detail: String(await (async () => {{ {body} }})()) }}; }}
+  catch (e) {{ r = {{ ok: false, duration: 0, detail: String((e && e.message) || e) }}; }}
+  await window.__TAURI__.core.invoke('smoke_probe', {{ result: r }});
+}})();"#
+    );
+    let p = probe(app, &js, Duration::from_secs(30))?;
+    if p.ok { Ok(p.detail) } else { Err(p.detail) }
+}
+
+/// 설정 화면: 엔진이 로컬이 아닐 때의 '로컬 모델 받아 두기' 칸 · 이 PC 와 휴대폰의 이름 바꾸기.
+/// 화면이 들고 있는 설정만 잠깐 바꾸고 저장하지 않는다 (휴대폰 연결 서버도 켜지 않는다)
+fn settings_ui_check(app: &AppHandle, c: &mut Checks) {
+    let models = probe_ui(
+        app,
+        r#"
+    const was = S.settings.engine;
+    const inside = (id) => document.getElementById(id).contains(document.getElementById('model-list'));
+    const hidden = () => document.getElementById('models-elsewhere').hidden;
+    try {
+      S.settings.engine = 'openai'; renderSettings();
+      if (hidden() || !inside('models-elsewhere')) throw new Error('다른 엔진인데 모델 목록이 받아 두기 칸에 없어요');
+      S.settings.engine = 'local'; renderSettings();
+      if (!hidden() || !inside('models-local')) throw new Error('로컬 엔진인데 모델 목록이 엔진 설정 안에 없어요');
+    } finally { S.settings.engine = was; renderSettings(); }
+    return '엔진에 따라 모델 목록이 옮겨짐';"#,
+    );
+    let ok = models.is_ok();
+    c.add("설정: 로컬 모델 받아 두기 칸", ok, models.unwrap_or_else(|e| e));
+
+    crate::link::smoke_add_phone(app);
+    let names = probe_ui(
+        app,
+        r#"
+    const T = window.__TAURI__.core;
+    const el = (s) => document.querySelector(s);
+    const type = (row, name) => {
+      const inp = row.querySelector('input.link-rename');
+      if (!inp) throw new Error('이름 고치는 칸이 열리지 않았어요');
+      inp.value = name;
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    };
+    const was = S.settings.linkEnabled;
+    try {
+      S.settings.linkEnabled = true;
+      await renderLink();
+      await until(() => el('#link-devices [data-rename]'), '휴대폰 목록이 보이지 않아요');
+      el('#btn-link-pcname').click();
+      type(el('#link-pcname-row'), '점검 PC');
+      await until(() => el('#link-pcname').textContent === '점검 PC', '바꾼 PC 이름이 화면에 보이지 않아요');
+      el('#link-devices [data-rename]').click();
+      type(el('#link-devices .link-dev'), '점검 휴대폰');
+      await until(() => el('#link-devices .link-dev b')?.textContent === '점검 휴대폰', '바꾼 휴대폰 이름이 화면에 보이지 않아요');
+      const st = await T.invoke('link_status');
+      if (st.running) throw new Error('점검 중에 연결 서버가 켜졌어요');
+    } finally { S.settings.linkEnabled = was; await renderLink(); }
+    return 'PC · 휴대폰 이름을 화면에서 바꿈';"#,
+    );
+    // 화면만이 아니라 link.json 에도 남아야 한다
+    let saved = home().and_then(|h| std::fs::read_to_string(h.join("config").join("link.json")).ok()).unwrap_or_default();
+    let kept = saved.contains("점검 PC") && saved.contains("점검 휴대폰");
+    c.add(
+        "설정: PC · 휴대폰 이름 바꾸기",
+        names.is_ok() && kept,
+        names.map(|d| if kept { d } else { "이름이 link.json 에 남지 않았어요".into() }).unwrap_or_else(|e| e),
+    );
+}
+
+/// 점검 중에 AI 를 부르려 한 적이 있는지 ([`blocks_ai`])
+static AI_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 점검 모드에서는 요약 · 질문 · 번역 같은 AI 를 부르지 않는다 — 이 PC 의 실제 AI(Ollama 등)가 그래픽 메모리를 차지하거나
+/// 요금이 나가지 않게. 막은 것은 적어 두었다가 점검을 실패시킨다 (새 자동 동작을 [`tame`] 에 넣지 않은 것)
+pub fn blocks_ai() -> bool {
+    if enabled() {
+        AI_ASKED.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    enabled()
+}
+
+/// 점검에 맞춘 설정 — 저절로 바깥(AI · 휴대폰)과 닿는 동작은 모두 여기서 끈다
+pub fn tame(s: &mut crate::settings::Settings) {
+    s.save_audio = true;
+    s.mini_mode = false;
+    s.auto_summarize = false;
+    s.watch_summarize = false;
+    s.link_enabled = false;
+    s.link_summarize = false;
+}
+
 /// 화면(WebView2)이 기록의 녹음 파일을 다시 듣기와 같은 길(session_audio → asset 프로토콜 → <audio>)로
 /// 실제로 열어 길이(초)를 알아내는지 본다.
 fn probe_playback(app: &AppHandle, id: &str) -> Result<f64, String> {
-    let w = app.get_webview_window("main").ok_or("창이 없어요")?;
-    *PROBE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let js = format!(
         r#"(async () => {{
   const T = window.__TAURI__;
@@ -116,28 +228,18 @@ fn probe_playback(app: &AppHandle, id: &str) -> Result<f64, String> {
 }})();"#,
         id = serde_json::to_string(id).unwrap_or_default()
     );
-    w.eval(&js).map_err(|e| e.to_string())?;
-    let t = Instant::now();
-    while t.elapsed() < Duration::from_secs(15) {
-        let got = PROBE.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Some(p) = got {
-            return if p.ok && p.duration >= 0.0 {
-                Ok(p.duration)
-            } else if p.ok {
-                Err(format!("길이를 알 수 없어요 ({})", p.detail))
-            } else {
-                Err(p.detail)
-            };
-        }
-        std::thread::sleep(Duration::from_millis(100));
+    let p = probe(app, &js, Duration::from_secs(15))?;
+    if p.ok && p.duration >= 0.0 {
+        Ok(p.duration)
+    } else if p.ok {
+        Err(format!("길이를 알 수 없어요 ({})", p.detail))
+    } else {
+        Err(p.detail)
     }
-    Err("화면이 응답하지 않아요".into())
 }
 
 /// 화면의 PDF 저장(app.js `exportPdf` — 저장 메뉴의 PDF 와 같은 함수)으로 기록을 PDF 로 내고 파일 내용을 돌려준다
 fn probe_pdf(app: &AppHandle, id: &str, path: &Path) -> Result<Vec<u8>, String> {
-    let w = app.get_webview_window("main").ok_or("창이 없어요")?;
-    *PROBE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let js = format!(
         r#"(async () => {{
   let r;
@@ -153,16 +255,8 @@ fn probe_pdf(app: &AppHandle, id: &str, path: &Path) -> Result<Vec<u8>, String> 
         id = serde_json::to_string(id).unwrap_or_default(),
         path = serde_json::to_string(&path.to_string_lossy()).unwrap_or_default()
     );
-    w.eval(&js).map_err(|e| e.to_string())?;
-    let t = Instant::now();
-    while t.elapsed() < Duration::from_secs(60) {
-        let got = PROBE.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Some(p) = got {
-            return if p.ok { std::fs::read(path).map_err(|e| format!("PDF 파일을 읽을 수 없어요: {e}")) } else { Err(p.detail) };
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    Err("화면이 응답하지 않아요".into())
+    let p = probe(app, &js, Duration::from_secs(60))?;
+    if p.ok { std::fs::read(path).map_err(|e| format!("PDF 파일을 읽을 수 없어요: {e}")) } else { Err(p.detail) }
 }
 
 fn wait_idle(app: &AppHandle, timeout: Duration) -> bool {
@@ -316,7 +410,6 @@ fn watch_check(app: &AppHandle, c: &mut Checks, src: &Path, sessions: &Path) {
         let mut s = st.settings.lock();
         s.watch_folder = true;
         s.watch_dir = dir.display().to_string();
-        s.watch_summarize = false;
     }
     watch::spawn(app.clone());
     watch::wake(app);
@@ -401,9 +494,6 @@ fn run(app: &AppHandle, c: &mut Checks) {
             return;
         }
     };
-    // 점검은 요약을 보지 않는다 — 회의가 끝날 때 저절로 요약하면 이 PC 의 실제 AI(Ollama 등)를 불러
-    // 그래픽 메모리를 차지하고, 뒤이은 받아쓰기 점검이 그 상태에 따라 흔들린다
-    app.state::<AppState>().settings.lock().auto_summarize = false;
     let sessions = app.state::<AppState>().paths.sessions.clone();
 
     // ── 0. 화면: 스크립트 오류가 있으면 화면이 비고 이 신호가 오지 않는다 ──
@@ -702,6 +792,13 @@ fn run(app: &AppHandle, c: &mut Checks) {
 
     // ── 2-5. 일정(Outlook): 꺼져 있으면 띄우지 않고 건너뛴다 ──
     calendar_check(app, c);
+
+    // ── 2-6. 설정 화면 ──
+    settings_ui_check(app, c);
+
+    // ── 2-7. 여기까지 AI 를 부르지 않았는지 ──
+    let asked = AI_ASKED.load(std::sync::atomic::Ordering::SeqCst);
+    c.add("AI 를 부르지 않음", !asked, if asked { "점검 중에 AI 를 부르려 했어요 — 그 자동 동작을 smoke::tame 에서 꺼 주세요" } else { "요약 · 질문 · 번역 요청 없음" });
 
     // ── 3. 진단 로그가 남는지 ──
     let logs = crate::logging::log_dir();
