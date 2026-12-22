@@ -299,7 +299,7 @@ private fun StatusCard(r: Recording, linked: Boolean, onPhone: () -> Unit, onPc:
     }
 }
 
-/** 밑줄 탭 (요약 · 받아 적은 글) — 포인트색 밑줄 하나, 나머지는 회색 */
+/** 밑줄 탭 (요약 · 받아 적은 글) — 먹색 밑줄 하나, 나머지는 회색 */
 @Composable
 internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth()) {

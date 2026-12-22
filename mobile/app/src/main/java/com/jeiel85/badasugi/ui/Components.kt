@@ -56,10 +56,10 @@ import java.util.Locale
 /** 숫자(시각 · 타이머 · 크기)는 고정폭 숫자 */
 val Tabular = TextStyle(fontFeatureSettings = "tnum")
 
-/** 카드: 그림자 없이 1dp 테두리 + 12dp 모서리 */
+/** 카드: 그림자 없이 1dp 테두리 + 16dp 모서리 */
 @Composable
 fun BdCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     val border = BorderStroke(1.dp, bd.lineStrong)
     if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier, shape = shape, color = bd.surface, contentColor = bd.text, border = border) {
@@ -84,24 +84,24 @@ fun IconAction(@DrawableRes res: Int, label: String, onClick: () -> Unit, enable
     }
 }
 
-/** 주 버튼(포인트색) */
+/** 주 버튼(먹색 알약) */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier,
-        shape = RoundedCornerShape(9.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = bd.accent),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     ) { Text(text) }
 }
 
-/** 보조 버튼(테두리) */
+/** 보조 버튼(테두리 알약) */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false) {
     OutlinedButton(
         onClick = onClick, enabled = enabled, modifier = modifier,
-        shape = RoundedCornerShape(9.dp),
+        shape = CircleShape,
         border = BorderStroke(1.dp, bd.lineStrong),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) bd.rec else bd.text),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),

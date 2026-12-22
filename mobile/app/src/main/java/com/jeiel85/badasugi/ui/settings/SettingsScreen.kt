@@ -274,7 +274,7 @@ private fun KeyRow(name: String, present: Boolean, onSave: (String?) -> Unit) {
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 placeholder = { Text("$name API 키", color = bd.muted) },
-                shape = RoundedCornerShape(9.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = bd.accent, unfocusedBorderColor = bd.lineStrong,
                     focusedContainerColor = bd.sunken, unfocusedContainerColor = bd.sunken,

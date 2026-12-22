@@ -126,7 +126,7 @@ object Notifications {
     private const val SAMSUNG_NOWBAR_ALL_APPS = "enable_notification_nowbar_test"
 
     /** 녹음 알림의 강조색 — 화면의 녹음 빨강(rec)과 같다. 알림 아이콘 · 단추 글자에만 입힌다(배경을 칠하면 승격이 안 된다) */
-    const val REC_COLOR = 0xFFE5484D.toInt()
+    const val REC_COLOR = 0xFFDC2626.toInt()
 
     fun openApp(context: Context, recordingId: String? = null): PendingIntent {
         val i = Intent(context, MainActivity::class.java)

@@ -65,7 +65,7 @@ internal fun SelfNameDialog(myName: String?, onSave: (String) -> Unit, onDismiss
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("예: 내 폰 · 업무폰", color = bd.muted) },
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = bd.accent, unfocusedBorderColor = bd.lineStrong,
                         focusedContainerColor = bd.sunken, unfocusedContainerColor = bd.sunken,
