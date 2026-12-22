@@ -31,8 +31,9 @@ pub fn find() -> Option<PathBuf> {
     find_in(&dirs)
 }
 
+/// PATH 의 상대 경로(`.` · 빈 칸)는 보지 않는다 — 앱을 켠 폴더(내려받기 폴더 등)에 놓인 가짜 ant.exe 를 실행하지 않게
 fn find_in(dirs: &[PathBuf]) -> Option<PathBuf> {
-    dirs.iter().map(|d| d.join(EXE)).find(|p| p.is_file())
+    dirs.iter().filter(|d| d.is_absolute()).map(|d| d.join(EXE)).find(|p| p.is_file())
 }
 
 /// 로그인한 프로필의 액세스 토큰
@@ -158,6 +159,14 @@ mod tests {
         std::fs::create_dir_all(a.join(EXE)).unwrap();
         assert_eq!(find_in(&[a.clone(), b.clone(), c.clone()]), Some(b.join(EXE)));
         assert_eq!(find_in(&[a.clone(), root.join("none")]), None);
+        // PATH 의 상대 경로는 지금 폴더를 가리킨다 — 보지 않는다
+        let here = std::env::current_dir().unwrap();
+        let up: PathBuf = here.components().skip(2).map(|_| "..").collect();
+        if let Ok(rest) = b.strip_prefix(here.ancestors().last().unwrap()) {
+            let relative = up.join(rest);
+            assert!(relative.join(EXE).is_file(), "시험이 상대 경로로 파일을 찾지 못함");
+            assert_eq!(find_in(&[relative]), None);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
