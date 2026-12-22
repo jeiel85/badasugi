@@ -117,6 +117,23 @@ fn load() -> std::result::Result<Api, String> {
     }
 }
 
+/// GPU 로 열지 — 남은 그래픽 메모리가 모자라면 CPU 로 (모자란 채 열면 ggml 이 프로세스를 끝낼 수 있다)
+pub fn use_gpu(model_path: &Path) -> bool {
+    use super::gpu::{self, Choice};
+    if !gpu::should_try() {
+        return false;
+    }
+    let size = std::fs::metadata(model_path).map_or(0, |m| m.len());
+    match gpu::pick_for_cohere(size) {
+        Choice::Gpu(_) => true,
+        Choice::Short(d) => {
+            log::warn!("그래픽 메모리가 모자라 Cohere 를 CPU 로 엽니다: {} · 남은 메모리 {} · 모델 {}", d.name, gpu::gb(d.free), gpu::gb(size));
+            false
+        }
+        Choice::NoDevice => false,
+    }
+}
+
 pub struct CohereTranscriber {
     api: &'static Api,
     session: *mut Session,

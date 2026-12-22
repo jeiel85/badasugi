@@ -41,4 +41,6 @@ tungstenite = { version = "0.29", default-features = false, features = ["handsha
 env_logger = "0.11"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_Performance"] }
+# 그래픽 카드 이름 → LUID (카드별 메모리 사용량 카운터를 찾으려고, cpal 과 같은 판)
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dxgi"] }

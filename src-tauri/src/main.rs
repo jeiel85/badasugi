@@ -2657,6 +2657,8 @@ fn main() {
             let config_dir_for_usage = config_dir.clone();
             let mut settings = Settings::load(&settings_path);
             badasugi_core::asr::gpu::set_enabled(settings.gpu);
+            // 그래픽 메모리가 모자라면 쉬고 있는 요약 AI(Ollama)를 먼저 내린다
+            badasugi_core::asr::gpu::set_make_room(summary::release_ollama);
             // Cohere 엔진(crispasr.dll · ggml DLL)은 설치 폴더의 crispasr 아래 (release.ps1 이 넣는다)
             #[cfg(feature = "cohere")]
             if let Ok(dir) = path.resource_dir() {

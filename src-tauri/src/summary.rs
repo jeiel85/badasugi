@@ -10,9 +10,10 @@
 //! 긴 회의는 한 번에 보내면 로컬 모델 문맥(앞부분이 잘림)이나 무료 등급 분당 토큰 한도(거절)에 걸리므로,
 //! 제공자별 크기([`chunk_budget`])를 넘으면 녹취록을 구간으로 나눠 메모한 뒤 합친다.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
+use parking_lot::Mutex;
 use serde_json::{json, Value};
 
 use crate::prompts;
@@ -908,8 +909,96 @@ fn read_ollama_stream(r: impl std::io::Read, on_text: &mut dyn FnMut(&str)) -> R
 
 const OLLAMA_SLOW: &str = "Ollama 가 15분 넘게 답하지 못했어요. 더 가벼운 모델을 고르거나 Groq·Gemini 같은 API 를 써 보세요.";
 
+/// Ollama 는 답한 뒤 5분 동안 모델을 그래픽 메모리에 들고 있는다
+const OLLAMA_KEEP: Duration = Duration::from_secs(5 * 60);
+
+/// 이 PC 의 Ollama 를 쓰는 중인지 · 마지막으로 쓴 모델 — 받아쓰기 모델과 그래픽 메모리를 다투지 않게 (이슈 64)
+#[derive(Default)]
+struct OllamaUse {
+    active: usize,
+    /// (주소, 모델, 답이 끝난 때)
+    last: Option<(String, String, Instant)>,
+}
+
+static OLLAMA_USE: Mutex<OllamaUse> = Mutex::new(OllamaUse { active: 0, last: None });
+
+impl OllamaUse {
+    /// 이 모델이 아직 올라와 있을지
+    fn holds(&self, base: &str, model: &str, now: Instant) -> bool {
+        self.last.as_ref().is_some_and(|(b, m, at)| b == base && m == model && now.duration_since(*at) < OLLAMA_KEEP)
+    }
+}
+
+/// 이 PC 에서 도는 Ollama 인지 (다른 PC 의 것은 이 PC 의 그래픽 메모리와 상관없다)
+fn is_this_pc(base: &str) -> bool {
+    reqwest::Url::parse(base)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| matches!(h, "localhost" | "127.0.0.1" | "[::1]" | "0.0.0.0")))
+        .unwrap_or(false)
+}
+
+/// Ollama 에 묻는 동안 들고 있는다
+struct OllamaBusy {
+    base: String,
+    model: String,
+}
+
+impl OllamaBusy {
+    fn new(base: &str, model: &str) -> Self {
+        OLLAMA_USE.lock().active += 1;
+        Self { base: base.into(), model: model.into() }
+    }
+}
+
+impl Drop for OllamaBusy {
+    fn drop(&mut self) {
+        let mut u = OLLAMA_USE.lock();
+        u.active -= 1;
+        u.last = Some((std::mem::take(&mut self.base), std::mem::take(&mut self.model), Instant::now()));
+    }
+}
+
+/// 받아쓰기 모델을 올릴 그래픽 메모리가 모자랄 때: 우리가 쓴 뒤 쉬고 있는 Ollama 모델을 내려 달라고 한다 → 내렸으면 true.
+/// 요약 · 질문이 도는 중이면 건드리지 않는다. 내린 모델은 다음에 물을 때 Ollama 가 다시 올린다.
+pub fn release_ollama() -> bool {
+    let (base, model) = {
+        let mut u = OLLAMA_USE.lock();
+        if u.active > 0 {
+            return false;
+        }
+        match u.last.take() {
+            Some((b, m, at)) if at.elapsed() < OLLAMA_KEEP => (b, m),
+            _ => return false,
+        }
+    };
+    // reqwest 의 blocking 은 async 실행기 안에서 부르면 멈추므로 어디서 불러도 되게 따로
+    std::thread::spawn(move || {
+        let r = client(5).and_then(|c| {
+            let r = c.post(format!("{base}/api/generate")).json(&json!({ "model": model, "keep_alive": 0 })).send();
+            Ok(r?.error_for_status()?)
+        });
+        match r {
+            Ok(_) => log::info!("그래픽 메모리를 비우려고 쉬고 있는 Ollama 모델을 내림: {model}"),
+            Err(ref e) => log::warn!("Ollama 모델을 내리지 못함: {e}"),
+        }
+        r.is_ok()
+    })
+    .join()
+    .unwrap_or(false)
+}
+
 fn ollama_chat(cfg: &SummarySettings, system: &str, turns: &[Turn], on_text: &mut dyn FnMut(&str)) -> Result<Reply> {
-    let url = format!("{}/api/chat", cfg.ollama_url.trim().trim_end_matches('/'));
+    let base = cfg.ollama_url.trim().trim_end_matches('/');
+    let here = is_this_pc(base);
+    // 첫 글자가 오면 다 올린 것이다. 조금 전에 쓴 모델이면 이미 올라와 있다
+    let mut loading = (here && !OLLAMA_USE.lock().holds(base, &cfg.ollama_model, Instant::now()))
+        .then(badasugi_core::asr::gpu::other_ai_loading);
+    let _busy = here.then(|| OllamaBusy::new(base, &cfg.ollama_model));
+    let on_text = &mut |t: &str| {
+        loading = None;
+        on_text(t)
+    };
+    let url = format!("{base}/api/chat");
     let body = json!({
         "model": cfg.ollama_model,
         // 받는 대로 읽어 진행을 보여 준다
@@ -1360,6 +1449,50 @@ mod tests {
     /// 일반 회의 틀의 회의록 형식 (틀이 생기기 전과 같다)
     fn meeting() -> Format {
         Format::of(&templates::resolve(&SummarySettings::default(), None))
+    }
+
+    #[test]
+    fn only_the_ollama_on_this_pc_shares_its_gpu() {
+        for here in ["http://localhost:11434", "http://127.0.0.1:11434", "http://[::1]:11434"] {
+            assert!(is_this_pc(here), "{here}");
+        }
+        for other in ["http://192.168.0.5:11434", "https://ollama.example.com", "localhost", ""] {
+            assert!(!is_this_pc(other), "{other}");
+        }
+    }
+
+    /// 진짜 Ollama 로: 답한 모델이 올라와 있다가, 내려 달라고 하면 내려간다 (BADASUGI_TEST_OLLAMA = 모델 이름)
+    #[test]
+    #[ignore]
+    fn idle_ollama_model_is_unloaded_on_request() {
+        let model = std::env::var("BADASUGI_TEST_OLLAMA").unwrap();
+        let cfg = SummarySettings { provider: "ollama".into(), ollama_model: model.clone(), ..Default::default() };
+        let loaded = || {
+            let v: Value = client(5).unwrap().get(format!("{}/api/ps", cfg.ollama_url)).send().unwrap().json().unwrap();
+            v["models"].as_array().unwrap().iter().any(|m| m["name"] == model.as_str())
+        };
+        ollama_chat(&cfg, "한 낱말로만 답해.", &[Turn::user("안녕")], &mut |_| {}).unwrap();
+        assert!(loaded());
+        {
+            let _busy = OllamaBusy::new(&cfg.ollama_url, &model);
+            assert!(!release_ollama(), "쓰는 중에는 내리지 않는다");
+        }
+        assert!(release_ollama());
+        let until = Instant::now() + Duration::from_secs(3);
+        while loaded() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(!loaded());
+        assert!(!release_ollama(), "내릴 것이 없다");
+    }
+
+    #[test]
+    fn a_model_used_just_now_is_still_loaded() {
+        let t = Instant::now();
+        let u = OllamaUse { active: 0, last: Some(("http://localhost:11434".into(), "exaone".into(), t)) };
+        assert!(u.holds("http://localhost:11434", "exaone", t + Duration::from_secs(60)));
+        assert!(!u.holds("http://localhost:11434", "exaone", t + OLLAMA_KEEP));
+        assert!(!u.holds("http://localhost:11434", "llama", t));
     }
 
     #[test]
