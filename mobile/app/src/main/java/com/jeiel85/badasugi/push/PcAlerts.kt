@@ -48,13 +48,17 @@ object PcAlerts {
         }
     }
 
-    /** 이 PC 의 녹음 알림으로 보일지 — 보인 것 중 가장 늦은 때보다 오래되지 않았으면 그때를 적고 true */
+    /** 이 PC 의 녹음 알림으로 보일지 — 마지막으로 보인 것보다 오래되지 않았으면 그 순번과 때를 적고 true */
     @Synchronized
     private fun takeRecEvent(context: Context, n: PcNotice): Boolean {
         val prefs = context.getSharedPreferences("pc-alerts", Context.MODE_PRIVATE)
-        val last = prefs.getLong(n.pcId, 0L)
-        if (PcNotice.isStale(last, n.ts)) return false
-        if (n.ts > last) prefs.edit().putLong(n.pcId, n.ts).apply()
+        val seqKey = "seq:${n.pcId}"
+        if (n.isOlderThan(prefs.getLong(seqKey, 0L), prefs.getLong(n.pcId, 0L))) return false
+        prefs.edit().apply {
+            if (n.seq > 0) putLong(seqKey, n.seq)
+            // 순번으로 새것임을 알았으면 때가 뒤로 갔어도 적는다 — PC 시계를 바로잡은 것
+            if (n.ts > 0) putLong(n.pcId, n.ts)
+        }.apply()
         return true
     }
 

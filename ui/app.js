@@ -4672,7 +4672,7 @@ async function renderLink(freshQr = false) {
   else if (st.running) lines.push('휴대폰을 기다리는 중 — Windows 방화벽 창이 뜨면 <b>개인 네트워크</b>를 허용해 주세요');
   box.innerHTML = lines.join('<br>');
   box.hidden = !lines.length;
-  $('#link-addr').textContent = st.addresses.length ? `${st.addresses.join(' · ')} : ${st.port}` : '이 PC 의 Tailscale 주소를 찾지 못했어요 — Tailscale 을 켜고 로그인해 주세요';
+  $('#link-addr').textContent = st.addresses.length ? `${st.addresses.join(' · ')} : ${st.port}` : (st.addressProblem || '이 PC 의 Tailscale 주소를 찾지 못했어요');
   // 이 PC 의 이름 — 별명이면 컴퓨터 이름을 작게 함께
   const pcRow = $('#link-pcname-row');
   if (!pcRow.querySelector('input.link-rename')) {

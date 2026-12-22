@@ -2,6 +2,7 @@ package com.jeiel85.badasugi
 
 import com.jeiel85.badasugi.push.PcNotice
 import com.jeiel85.badasugi.push.PushReceiver
+import com.jeiel85.badasugi.push.PushRetry
 import com.jeiel85.badasugi.push.UnifiedPush
 import com.jeiel85.badasugi.push.WebPush
 import org.json.JSONException
@@ -124,5 +125,40 @@ class PushTest {
         assertTrue(n.isFresh(1000000000000L + 60_000))
         assertFalse(n.isFresh(1000000000000L + 3_600_000))
         assertFalse("때를 모름", n.copy(ts = 0).isFresh(1000L))
+    }
+
+    /** PC 시계가 뒤로 가도(NTP 보정 · 손으로 바꿈) 그 뒤의 녹음 알림을 버리지 않는다 */
+    @Test
+    fun recordingNoticesAreOrderedByNumberNotByClock() {
+        val n = PcNotice.parse("""{"v":1,"pcId":"a","title":"t","ts":1000,"seq":8}""")
+        assertFalse("시계는 뒤로 갔지만 순번은 새것", n.isOlderThan(lastSeq = 7, lastTs = 5_000))
+        assertTrue("시계는 앞서지만 순번은 옛것", n.copy(ts = 9_000).isOlderThan(lastSeq = 9, lastTs = 5_000))
+        assertTrue("예전 PC 는 때로", n.copy(seq = 0).isOlderThan(lastSeq = 7, lastTs = 5_000))
+        assertFalse("순번을 처음 받음", n.copy(ts = 6_000).isOlderThan(lastSeq = 0, lastTs = 5_000))
+    }
+
+    @Test
+    fun aPcThatIsOffIsNotAskedEveryTimeTheAppOpens() {
+        val min = 60_000L
+        val first = PushRetry.failed(null, "k", 0L)
+        assertTrue(first.waits("k", "0.9.8", min - 1, reached = false))
+        assertFalse("때가 됨", first.waits("k", "0.9.8", min, reached = false))
+        assertFalse("방금 PC 에 닿음", first.waits("k", "0.9.8", 1L, reached = true))
+        assertFalse("구독이 바뀜", first.waits("k2", "0.9.8", 1L, reached = false))
+        assertFalse("휴대폰 시계가 뒤로 감", first.waits("k", "0.9.8", -2 * PushRetry.DAY_MS, reached = false))
+        val second = PushRetry.failed(first, "k", 0L)
+        val fourth = PushRetry.failed(PushRetry.failed(second, "k", 0L), "k", 0L)
+        assertEquals(listOf(min, 5 * min, 30 * min), listOf(first.nextAt, second.nextAt, fourth.nextAt))
+        assertEquals("구독이 바뀌면 처음부터", min, PushRetry.failed(fourth, "k2", 0L).nextAt)
+    }
+
+    @Test
+    fun anOldPcIsAskedAgainOnlyAfterItsVersionChanges() {
+        val r = PushRetry.oldPc("k", "0.7.3", 0L)
+        assertTrue("닿아도 같은 판이면 모른다", r.waits("k", "0.7.3", 1L, reached = true))
+        assertFalse("PC 를 업데이트함", r.waits("k", "0.9.8", 1L, reached = false))
+        assertFalse("하루가 지남", r.waits("k", "0.7.3", PushRetry.DAY_MS, reached = false))
+        assertEquals(r, PushRetry.fromJson(r.toJson()))
+        assertNull(PushRetry.fromJson("망가짐"))
     }
 }

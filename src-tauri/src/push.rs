@@ -189,6 +189,8 @@ pub struct Notice {
     /// 이 PC 의 지금 주소 — 주소가 바뀌어 휴대폰이 닿지 못해도 알림은 닿으니 여기서 새 주소를 받는다
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hosts: Vec<String>,
+    /// 이 PC 가 보낸 알림의 순번 — 늘 커진다. 늦게 닿은 녹음 알림을 PC 시계(ts)가 아니라 이것으로 가린다
+    pub seq: i64,
 }
 
 /// 글자 수로 자른다 (UTF-8 바이트가 넘치지 않게 — 한글 한 자는 3바이트)
@@ -216,7 +218,13 @@ impl Notice {
             body: clip(body, 700),
             ts: chrono::Utc::now().timestamp_millis(),
             hosts: Vec::new(),
+            seq: 0,
         }
+    }
+
+    pub fn with_seq(mut self, seq: i64) -> Self {
+        self.seq = seq;
+        self
     }
 
     /// 주소는 네 개까지 (알림 크기를 넘기지 않게)
@@ -417,7 +425,7 @@ mod tests {
     #[test]
     fn long_notices_fit_in_one_record() {
         let long = "가".repeat(5000);
-        let n = Notice::new("pc", &long, "test", &long, &long).with_hosts(vec!["100.127.255.255".into(); 9]);
+        let n = Notice::new("pc", &long, "test", &long, &long).with_hosts(vec!["100.127.255.255".into(); 9]).with_seq(i64::MAX);
         assert_eq!(n.hosts.len(), 4);
         assert!(n.to_json().len() <= MAX_PLAINTEXT, "{}", n.to_json().len());
         assert!(n.body.ends_with('…'));

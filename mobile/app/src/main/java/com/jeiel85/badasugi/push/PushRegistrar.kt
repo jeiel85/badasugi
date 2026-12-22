@@ -35,26 +35,33 @@ object PushRegistrar {
 
     /**
      * 한 PC 에 구독을 맡긴다 — PC 마다 한 번에 하나씩. [force] 면 이미 보낸 것이어도 다시 (PC 가 404 · 410 을 받고
-     * 지웠을 수 있다). 결과는 [PushState.registeredPcs] 와 [PushState.lastError] 에 남는다.
+     * 지웠을 수 있다). 전에 실패했으면 [PushRetry] 만큼 기다렸다 하고, [reached] 면(방금 PC 에 닿음) 바로 한다. 결과는 [PushState.registeredPcs] 와 [PushState.lastError] 에 남는다.
      */
-    suspend fun ensure(context: Context, pc: PcLink, force: Boolean = false) {
+    suspend fun ensure(context: Context, pc: PcLink, force: Boolean = false, reached: Boolean = false) {
         val state = PushState(context)
         if (!state.enabled) return
         locks.getOrPut(pc.pcId) { Mutex() }.withLock {
             val s = state.subscription() ?: return
             val k = key(pc, s)
             if (!force && synced[pc.pcId] == k) return
+            // 인증 비밀은 빼고 (평문으로 저장된다)
+            val retryKey = "${pc.deviceId}|${s.endpoint}|${s.p256dh}"
+            val retry = state.retry(pc.pcId)
+            if (!force && retry?.waits(retryKey, pc.version, System.currentTimeMillis(), reached) == true) return
             try {
                 val ok = context.container.clientFor(pc).registerPush(s.endpoint, s.p256dh, s.auth)
                 if (ok) synced[pc.pcId] = k
                 state.markRegistered(pc.pcId, ok)
+                state.setRetry(pc.pcId, if (ok) null else PushRetry.oldPc(retryKey, pc.version, System.currentTimeMillis()))
                 if (!ok) Log.i(TAG, "${pc.label} 는 알림을 받지 못하는 판 — PC 를 업데이트해야 함")
             } catch (e: PcException) {
                 // 401(등록이 지워짐) · 400(사설망 알림 주소 등) — PC 가 알려 준 까닭을 그대로
                 state.markRegistered(pc.pcId, false)
                 state.lastError = "${pc.label}: ${e.message}"
+                state.setRetry(pc.pcId, PushRetry.failed(retry, retryKey, System.currentTimeMillis()))
             } catch (e: IOException) {
                 Log.i(TAG, "${pc.label} 에 알림 등록을 미룸: ${e.message}")
+                state.setRetry(pc.pcId, PushRetry.failed(retry, retryKey, System.currentTimeMillis()))
             }
         }
     }

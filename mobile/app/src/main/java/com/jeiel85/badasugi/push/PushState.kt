@@ -60,6 +60,8 @@ class PushState(context: Context) {
             remove(KEY_ENDPOINT)
             remove(KEY_ERROR)
             putStringSet(KEY_REGISTERED, emptySet())
+            // 알림을 새로 켰으면 전에 미룬 것을 기다리지 않는다
+            prefs.all.keys.filter { it.startsWith(KEY_RETRY) }.forEach { remove(it) }
         }
     }
 
@@ -79,6 +81,13 @@ class PushState(context: Context) {
         if (registered) set += pcId else set -= pcId
         edit { putStringSet(KEY_REGISTERED, set) }
     }
+
+    /** 이 PC 에 구독을 맡기지 못해 미뤄 둔 것 */
+    fun retry(pcId: String): PushRetry? = PushRetry.fromJson(prefs.getString(KEY_RETRY + pcId, null))
+
+    // 화면에 보이는 것이 아니라서 changes 는 올리지 않는다
+    fun setRetry(pcId: String, r: PushRetry?) =
+        prefs.edit().apply { if (r == null) remove(KEY_RETRY + pcId) else putString(KEY_RETRY + pcId, r.toJson()) }.apply()
 
     /** PC 에 줄 구독 — 엔드포인트가 없으면 null */
     fun subscription(): PushSubscription? {
@@ -134,6 +143,7 @@ class PushState(context: Context) {
         private const val KEY_ENABLED = "enabled"
         private const val KEY_ERROR = "lastError"
         private const val KEY_REGISTERED = "registeredPcs"
+        private const val KEY_RETRY = "retry."
         private const val KEY_PRIVATE = "privateKey"
         private const val KEY_PUBLIC = "publicKey"
         private const val KEY_AUTH = "authSecret"

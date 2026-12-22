@@ -93,6 +93,8 @@ struct Book {
     /// 이 PC 의 별명 — 비어 있으면 컴퓨터 이름. PC 설정에서도, 연결한 휴대폰에서도 바꾼다 (모든 휴대폰 · 알림이 같은 이름)
     pc_alias: String,
     devices: Vec<Device>,
+    /// 마지막으로 보낸 알림의 순번 — [`Book::next_seq`]
+    notice_seq: i64,
 }
 
 /// 이름을 바꾸는 요청 (휴대폰 → PC, `POST /api/v1/names`) — 없는 칸은 그대로, 빈 값은 별명을 지운다
@@ -109,6 +111,12 @@ impl Book {
     /// 휴대폰 · 알림에 보일 이 PC 의 이름
     fn pc_label(&self) -> String {
         if self.pc_alias.is_empty() { host_name() } else { self.pc_alias.clone() }
+    }
+
+    /// 다음 알림의 순번 — PC 시계가 뒤로 가도 늘 커진다. 시각에서 시작해, 저장하지 못한 채 다시 켜도 대개 이어서 커진다
+    fn next_seq(&mut self, now_ms: i64) -> i64 {
+        self.notice_seq = now_ms.max(self.notice_seq + 1);
+        self.notice_seq
     }
 
     /// 이 PC 의 별명을 바꾼다 — 컴퓨터 이름과 같으면 별명을 두지 않는다. 바뀌었으면 true
@@ -337,7 +345,10 @@ fn start(app: &AppHandle, cert_dir: &Path, port: u16) -> Result<tokio::sync::wat
             Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => None,
             Err(e) => return Err(bind_problem(port, &e)),
         },
-        None => None,
+        None => {
+            log::warn!("휴대폰 연결: {}", no_tailscale());
+            None
+        }
     };
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     let app = app.clone();
@@ -467,6 +478,8 @@ pub struct LinkStatus {
     port: u16,
     problem: Option<String>,
     addresses: Vec<String>,
+    /// 주소를 찾지 못한 까닭 (찾았으면 None)
+    address_problem: Option<String>,
     devices: Vec<DeviceView>,
     /// 휴대폰에 보일 이 PC 의 이름 (별명이 없으면 컴퓨터 이름)
     pc_name: String,
@@ -490,6 +503,8 @@ pub fn link_status(app: AppHandle) -> LinkStatus {
         let s = st.settings.lock();
         (s.link_enabled, s.link_port)
     };
+    let addresses = host_strings();
+    let address_problem = addresses.is_empty().then(no_tailscale);
     let link = app.state::<Link>();
     let i = link.inner.lock();
     LinkStatus {
@@ -497,7 +512,8 @@ pub fn link_status(app: AppHandle) -> LinkStatus {
         running: i.running.is_some(),
         port,
         problem: i.problem.clone(),
-        addresses: host_strings(),
+        addresses,
+        address_problem,
         devices: i
             .book
             .devices
@@ -548,7 +564,7 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
     }
     let h = host_strings();
     if h.is_empty() {
-        return Err(NO_TAILSCALE.into());
+        return Err(no_tailscale());
     }
     let code = random::<16>();
     i.pairing = Some(Pairing { code_sha256: sha256(&code), expires: Instant::now() + CODE_TTL });
@@ -622,22 +638,39 @@ fn host_name() -> String {
     std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "내 PC".into())
 }
 
-/// Tailscale 주소가 없을 때 — 설정 화면 · 새 QR 이 같은 말을 쓴다
-const NO_TAILSCALE: &str = "이 PC 의 Tailscale 주소를 찾지 못했어요 — Tailscale 을 켜고 로그인해 주세요";
+/// Tailscale 주소가 없을 때의 안내 — 설정 화면 · 새 QR · 로그가 같은 말을 쓴다
+fn no_tailscale() -> String {
+    no_tailscale_text(&ipv4_adapters())
+}
+
+/// 어댑터 이름을 바꿔 못 찾은 것 같으면 그 이름을 알려 준다 (통신사 CGNAT 일 수도 있어 단정하지 않는다)
+fn no_tailscale_text(adapters: &[(String, Ipv4Addr)]) -> String {
+    match adapters.iter().find(|(name, a)| in_tailnet(&IpAddr::V4(*a)) && !is_tailscale(name, a)) {
+        Some((name, _)) => format!(
+            "이 PC 의 Tailscale 주소를 찾지 못했어요 — 네트워크 어댑터 '{name}' 이 Tailscale 이라면 Windows 의 네트워크 연결에서 이름에 'Tailscale' 을 넣어 주세요"
+        ),
+        None => "이 PC 의 Tailscale 주소를 찾지 못했어요 — Tailscale 을 켜고 로그인해 주세요".into(),
+    }
+}
+
+/// 이 PC 의 네트워크 어댑터 이름과 IPv4 주소
+fn ipv4_adapters() -> Vec<(String, Ipv4Addr)> {
+    let Ok(ifs) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    ifs.into_iter()
+        .filter_map(|i| match i.ip() {
+            IpAddr::V4(a) => Some((i.name, a)),
+            _ => None,
+        })
+        .collect()
+}
 
 /// 휴대폰에 알릴 이 PC 의 주소 — Tailscale 어댑터의 IPv4(100.64.0.0/10)만.
 /// 같은 Wi-Fi · VMware · WSL 같은 다른 주소는 넣지 않는다 (밖에서 닿지 않는 주소를 차례로 기다리지 않게).
 pub fn hosts() -> Vec<Ipv4Addr> {
-    let Ok(ifs) = if_addrs::get_if_addrs() else {
-        return Vec::new();
-    };
-    let mut v: Vec<Ipv4Addr> = ifs
-        .into_iter()
-        .filter_map(|i| match i.ip() {
-            IpAddr::V4(a) if is_tailscale(&i.name, &a) => Some(a),
-            _ => None,
-        })
-        .collect();
+    let mut v: Vec<Ipv4Addr> =
+        ipv4_adapters().into_iter().filter(|(name, a)| is_tailscale(name, a)).map(|(_, a)| a).collect();
     v.sort_by_key(|a| a.octets());
     // 듣는 주소는 하나다 (listen_addr) — 듣지 않는 주소를 알리지 않는다
     v.truncate(1);
@@ -1153,6 +1186,15 @@ fn subscribers(app: &AppHandle, only: Option<&str>) -> (String, String, Vec<(Str
     (i.book.pc_id.clone(), i.book.pc_label(), subs)
 }
 
+/// 새 알림의 순번을 받아 적어 둔다
+fn next_seq(app: &AppHandle) -> i64 {
+    let link = app.state::<Link>();
+    let mut i = link.inner.lock();
+    let seq = i.book.next_seq(chrono::Utc::now().timestamp_millis());
+    i.book.save(&link.book_path);
+    seq
+}
+
 fn set_push(app: &AppHandle, device_id: &str, sub: Option<crate::push::PushSub>) {
     let link = app.state::<Link>();
     let mut i = link.inner.lock();
@@ -1178,7 +1220,7 @@ pub fn tell_phones(app: &AppHandle, only: Option<&str>, kind: &str, title: &str,
     if subs.is_empty() {
         return;
     }
-    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body).with_hosts(host_strings());
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, kind, title, body).with_hosts(host_strings()).with_seq(next_seq(app));
     let app = app.clone();
     let _ = std::thread::Builder::new().name("bd-push".into()).spawn(move || {
         for (device_id, sub) in subs {
@@ -1267,7 +1309,9 @@ async fn push_test(app: &AppHandle, device: &Device) -> Resp {
     let Some((_, sub)) = subs.into_iter().next() else {
         return error(StatusCode::CONFLICT, "이 휴대폰은 PC 에 알림을 등록하지 않았어요");
     };
-    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요").with_hosts(host_strings());
+    let notice = crate::push::Notice::new(&pc_id, &pc_name, "test", "시험 알림이에요", "PC 에서 보낸 알림이 잘 와요")
+        .with_hosts(host_strings())
+        .with_seq(next_seq(app));
     let sent = tokio::task::spawn_blocking(move || crate::push::send(&sub, &notice, Duration::from_secs(600))).await;
     match sent {
         Ok(crate::push::Sent::Ok) => json(StatusCode::OK, &serde_json::json!({ "ok": true })),
@@ -1425,6 +1469,28 @@ mod tests {
         assert!(same(b"abc", b"abc"));
         assert!(!same(b"abc", b"abd"));
         assert!(!same(b"abc", b"ab"));
+    }
+
+    #[test]
+    fn a_renamed_tailscale_adapter_is_named_in_the_hint() {
+        let wifi = ("Wi-Fi".to_string(), Ipv4Addr::new(192, 168, 0, 5));
+        assert!(no_tailscale_text(&[wifi.clone()]).contains("로그인해"));
+        let hint = no_tailscale_text(&[wifi, ("회사망".to_string(), Ipv4Addr::new(100, 101, 2, 3))]);
+        assert!(hint.contains("'회사망'") && !hint.contains("100.101"), "{hint}");
+    }
+
+    /// 시계가 뒤로 가도(NTP 보정 · 손으로 바꿈), 앱을 다시 켜도 순번은 커진다
+    #[test]
+    fn notice_numbers_grow_even_if_the_clock_goes_back() {
+        let mut b = Book::default();
+        assert_eq!(b.next_seq(5_000), 5_000);
+        assert_eq!(b.next_seq(5_000), 5_001);
+        assert_eq!(b.next_seq(1_000), 5_002);
+        let mut again: Book = serde_json::from_str(&serde_json::to_string(&b).unwrap()).unwrap();
+        assert_eq!(again.next_seq(1_000), 5_003);
+        assert_eq!(again.next_seq(9_000), 9_000);
+        // 순번이 없던 예전 link.json
+        assert_eq!(serde_json::from_str::<Book>(r#"{"pcId":"a"}"#).unwrap().next_seq(7), 7);
     }
 
     #[test]
