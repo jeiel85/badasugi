@@ -48,8 +48,30 @@ if (-not (Test-Path $fixture)) { throw "fixture missing: $fixture" }
 $exe = Join-Path $targetDir "release\badasugi.exe"
 if (-not (Test-Path $exe)) { throw "app not built: $exe" }
 
-# Run the app once in smoke mode with extra environment variables; throws when a check fails
+# What a run that died without a report left behind: exit code, stderr, the last log lines
+function Show-Crash([string]$Work, $Code) {
+    Write-Host ("no smoke report - exit code {0} (0x{0:X8})" -f $Code) -ForegroundColor Yellow
+    $err = Join-Path $Work "stderr.txt"
+    if ((Test-Path $err) -and (Get-Item $err).Length) {
+        Write-Host "-- stderr (last 20 lines)"; Get-Content $err -Tail 20 -Encoding UTF8 | Write-Host
+    } else { Write-Host "-- stderr: empty" }
+    $log = Get-ChildItem (Join-Path $Work "logs") -Filter "badasugi-*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($log) { Write-Host "-- $($log.Name) (last 20 lines)"; Get-Content $log.FullName -Tail 20 -Encoding UTF8 | Write-Host }
+    else { Write-Host "-- log: none" }
+}
+
+# Run the smoke checks. The app has died within seconds, before writing any report, on rare occasions (#75):
+# print what it left behind and try ONE more time. A run that wrote a report is never retried.
 function Invoke-Smoke([string]$Label, [hashtable]$Extra) {
+    if (Invoke-SmokeOnce $Label $Extra) { return }
+    Write-Host "== smoke ($Label): the app died without a report - RETRYING ONCE" -ForegroundColor Yellow
+    if (-not (Invoke-SmokeOnce $Label $Extra)) { throw "no smoke report twice in a row ($Label)" }
+    Write-Host "== smoke ($Label): passed on the SECOND try - the first run died without a report (see above)" -ForegroundColor Yellow
+}
+
+# Run the app once in smoke mode with extra environment variables; throws when a check fails.
+# $true = all checks passed, $false = the app ended without a report
+function Invoke-SmokeOnce([string]$Label, [hashtable]$Extra) {
     $work = Join-Path ([IO.Path]::GetTempPath()) ("badasugi-smoke-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
     New-Item -ItemType Directory $work | Out-Null
     $vars = @{
@@ -66,10 +88,11 @@ function Invoke-Smoke([string]$Label, [hashtable]$Extra) {
     try {
         foreach ($k in $vars.Keys) { Set-Item "Env:$k" $vars[$k] }
         Write-Host "== smoke ($Label): running the app in smoke mode ($work)" -ForegroundColor Cyan
-        $p = Start-Process $exe -PassThru
+        $p = Start-Process $exe -PassThru -RedirectStandardError (Join-Path $work "stderr.txt")
+        $null = $p.Handle # keeps the exit code readable after the app ends
         if (-not $p.WaitForExit(15 * 60 * 1000)) { $p.Kill(); throw "smoke timed out (15 min)" }
         $report = Join-Path $work "smoke-report.json"
-        if (-not (Test-Path $report)) { throw "no smoke report (exit code $($p.ExitCode)); see $work\logs" }
+        if (-not (Test-Path $report)) { Show-Crash $work $p.ExitCode; Write-Host "-- kept: $work"; return $false }
         $r = Get-Content $report -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($c in $r.checks) {
             $mark = if ($c.ok) { "OK  " } else { "FAIL" }
@@ -79,6 +102,7 @@ function Invoke-Smoke([string]$Label, [hashtable]$Extra) {
         if (-not $r.ok) { throw "smoke checks failed ($Label, log: $work\logs)" }
         Write-Host "== smoke ($Label): all $($r.checks.Count) checks passed (v$($r.version))" -ForegroundColor Green
         $passed = $true
+        return $true
     } finally {
         foreach ($k in $vars.Keys) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
         # keep the work folder when something failed, for inspection

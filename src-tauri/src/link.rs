@@ -633,6 +633,15 @@ pub fn link_rename_pc(app: AppHandle, alias: String) {
     let _ = app.emit("bd://link", serde_json::json!({ "kind": "renamed" }));
 }
 
+/// 자동 점검: 휴대폰이 하나 연결된 것처럼 — 화면의 이름 바꾸기를 보려고 (점검용 임시 폴더의 link.json 에만 남는다)
+pub fn smoke_add_phone(app: &AppHandle) {
+    if !crate::smoke::enabled() {
+        return;
+    }
+    let link = app.state::<Link>();
+    link.inner.lock().book.devices.push(Device { id: "smoke".into(), name: "점검 기종".into(), ..Default::default() });
+}
+
 /// 이 PC 의 컴퓨터 이름 (Windows 의 COMPUTERNAME)
 fn host_name() -> String {
     std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "내 PC".into())

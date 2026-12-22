@@ -2701,8 +2701,7 @@ fn main() {
                 badasugi_core::asr::cohere::set_lib_dir(dir.join("crispasr"));
             }
             if smoke {
-                settings.save_audio = true;
-                settings.mini_mode = false;
+                smoke::tame(&mut settings);
             }
             // 업데이트 직후 첫 실행인지 (안내 토스트용)
             let version = app.package_info().version.to_string();
