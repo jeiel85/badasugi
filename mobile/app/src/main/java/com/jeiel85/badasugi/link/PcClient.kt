@@ -74,7 +74,14 @@ class PcClient(
 
     suspend fun info(): PcInfo = call(quick, { authed("$it/api/v1/info").get().build() }, PcJson::info)
 
-    suspend fun uploads(): List<UploadJob> = call(quick, { authed("$it/api/v1/uploads").get().build() }, PcJson::uploads)
+    /**
+     * 기다리는 번호들의 진행. 새 판 PC 는 지운 기록 · 없어진 녹음도 알려 주고, 확실하지 않은 번호는 뺀다.
+     * v0.9.6 전 PC 는 `ids` 를 무시하고 받은 녹음을 모두 준다
+     */
+    suspend fun uploads(ids: List<String>): List<UploadJob> = ids.distinct().chunked(100).flatMap { part ->
+        val q = URLEncoder.encode(part.joinToString(","), "UTF-8")
+        call(quick, { authed("$it/api/v1/uploads?ids=$q").get().build() }, PcJson::uploads)
+    }
 
     suspend fun sessions(limit: Int = 50): List<PcSessionSummary> =
         call(quick, { authed("$it/api/v1/sessions?limit=$limit").get().build() }, PcJson::sessions)
