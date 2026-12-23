@@ -452,6 +452,18 @@ impl Inner {
     fn phone_working(&self) -> bool {
         self.job.as_ref().is_some_and(|j| !j.ended && j.phone.is_some())
     }
+
+    /// 이 파일을 받아 적기 시작한다 — 기다리는 수에서 바로 뺀다 (다음에 살펴볼 때까지 하나 많게 보이지 않게)
+    fn begin(&mut self, f: &Found) {
+        let n = if f.phone.is_some() { &mut self.phone_waiting } else { &mut self.waiting };
+        *n = n.saturating_sub(1);
+        self.job = Some(Job {
+            key: f.key(),
+            name: f.name.clone(),
+            phone: f.phone.is_some().then(|| f.path.clone()),
+            ..Default::default()
+        });
+    }
 }
 
 pub struct Watch {
@@ -849,12 +861,7 @@ fn tick(app: &AppHandle, can_start: bool) {
     let Some(f) = ready.into_iter().find(|f| writer_gone(&f.path)).cloned() else {
         return;
     };
-    i.job = Some(Job {
-        key: f.key(),
-        name: f.name.clone(),
-        phone: f.phone.is_some().then(|| f.path.clone()),
-        ..Default::default()
-    });
+    i.begin(&f);
     w.busy.store(true, Ordering::SeqCst);
     drop(i);
     start_job(app, &f);
@@ -1369,6 +1376,18 @@ mod tests {
         }
         let s = w.status();
         assert_eq!((s.phone_working, s.waiting, s.phone_waiting, s.done), (true, 1, 2, 2));
+    }
+
+    /// 받아 적기 시작한 녹음은 곧바로 기다리는 수에서 빠진다
+    #[test]
+    fn a_started_recording_is_no_longer_waiting() {
+        let mut i = Inner { waiting: 1, phone_waiting: 2, ..Default::default() };
+        let mut x = f("a.m4a", 1, 1);
+        i.begin(&x);
+        assert_eq!((i.waiting, i.phone_waiting, i.phone_working()), (0, 2, false));
+        x.phone = Some("20261224-090000-abcdef".into());
+        i.begin(&x);
+        assert_eq!((i.waiting, i.phone_waiting, i.phone_working()), (0, 1, true));
     }
 
     /// 휴대폰은 파일 이름에 쓸 수 없는 ':' 대신 '∶' 를 보낸다 — 화면 · 알림에는 ':' 로
