@@ -1,4 +1,4 @@
-# Badasugi release: preflight -> tag -> phone build -> smoke -> PC build -> sign -> latest.json -> GitHub release
+# Badasugi release: preflight -> phone build -> smoke -> PC build -> sign -> latest.json -> tag -> GitHub release
 #
 #   pwsh scripts/release.ps1 -NotesFile notes.md            # build + upload (PC + phone APK)
 #   pwsh scripts/release.ps1 -Notes "..." -NoUpload          # build only (dist/)
@@ -8,12 +8,16 @@
 # Flow
 #   1. Preflight before anything slow: signing key, tauri-cli, phone signing config, and when uploading:
 #      gh login, release does not exist yet, clean tree, HEAD is on origin/main.
-#   2. Tag: uploads are pinned to the local HEAD. An existing v<version> tag must point at HEAD; otherwise an
-#      annotated tag is created at HEAD and pushed (gh release create --verify-tag never makes its own tag).
-#   3. Phone (mobile/): unit tests + GitHub APK + Play AAB, then `gradlew --stop` (the daemon holds ~3 GB RAM).
+#      The release is pinned to this HEAD; an existing v<version> tag must already point at it.
+#   2. Phone (mobile/): unit tests + GitHub APK + Play AAB, one task at a time (the Gradle daemon vanished twice
+#      during R8 on a 16 GB PC), then `gradlew --stop` (the daemon holds ~3 GB RAM). Kotlin compiles inside the
+#      Gradle daemon: a separate Kotlin daemon would outlive `--stop` and overlap the PC build.
 #      The APK and its .sha256 ("<hash>  <file>") go into the release; the AAB is uploaded to Play separately.
-#   4. Smoke test and PC build. CARGO_BUILD_JOBS defaults to half the logical CPUs (min 2) when unset - full
+#   3. Smoke test and PC build. CARGO_BUILD_JOBS defaults to half the logical CPUs (min 2) when unset - full
 #      parallelism ran out of paging file (os error 1455) on a 16 GB PC.
+#   4. Tag: only when everything is built and signed, so a failed build leaves no tag without a release. An
+#      annotated tag is created at the HEAD from step 1 and pushed (gh release create --verify-tag never makes
+#      its own tag). If the upload itself fails, run again with -SkipBuild (same HEAD): the tag is reused.
 #
 # Requirements
 #   - Updater signing key: $HOME\.tauri\badasugi.key (cargo tauri signer generate)
@@ -111,17 +115,10 @@ if (-not $NoUpload) {
     git merge-base --is-ancestor $head origin/main
     if ($LASTEXITCODE -ne 0) { throw "HEAD ($head) is not on origin/main - merge and push first" }
 
-    # ---- Tag: pin the release to HEAD (gh release create without a tag would tag the remote main tip *at upload time*)
+    # The tag is pushed after the build, but a tag that points elsewhere must stop us now, not 30 minutes later
     $tagCommit = git rev-parse -q --verify "refs/tags/$tag^{commit}" 2>$null
-    if ($tagCommit) {
-        if ($tagCommit.Trim() -ne $head) { throw "tag $tag points at $($tagCommit.Trim()), not HEAD $head" }
-    } else {
-        git tag -a $tag $head -m "받아쓰기 $tag"
-        if ($LASTEXITCODE -ne 0) { throw "git tag failed" }
-    }
-    git push origin "refs/tags/$tag"
-    if ($LASTEXITCODE -ne 0) { throw "git push $tag failed" }
-    Write-Host "tag $tag -> $head" -ForegroundColor Cyan
+    if ($tagCommit -and $tagCommit.Trim() -ne $head) { throw "tag $tag points at $($tagCommit.Trim()), not HEAD $head" }
+    Write-Host "releasing $head" -ForegroundColor Cyan
 }
 
 if (-not $env:CARGO_BUILD_JOBS) {
@@ -135,7 +132,8 @@ if (-not $SkipPhone -and -not $SkipBuild) {
     Remove-Item $apkOut, $aabOut -ErrorAction SilentlyContinue
     Push-Location $mobile
     try {
-        .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubRelease :app:bundlePlayRelease "-Pbadasugi.version=$version"
+        .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubRelease :app:bundlePlayRelease "-Pbadasugi.version=$version" `
+            --max-workers=1 "-Pkotlin.compiler.execution.strategy=in-process"
         $phoneExit = $LASTEXITCODE
         .\gradlew.bat --stop | Out-Null
     } finally {
@@ -243,6 +241,16 @@ if ($NoUpload) { Write-Host "dist/ ready (upload skipped)"; exit 0 }
 $notesPath = Join-Path $dist "notes.md"
 [System.IO.File]::WriteAllText($notesPath, $Notes, (New-Object System.Text.UTF8Encoding($false)))
 $assets = Get-ChildItem $dist -File | Where-Object { $_.Name -ne "notes.md" } | ForEach-Object { $_.FullName }
+# ---- Tag: pin the release to the HEAD checked in the preflight, even if the branch moved during the build
+# (gh release create without a tag would tag the remote main tip *at upload time*)
+if (-not $tagCommit) {
+    git tag -a $tag $head -m "받아쓰기 $tag"
+    if ($LASTEXITCODE -ne 0) { throw "git tag failed" }
+}
+git push origin "refs/tags/$tag"
+if ($LASTEXITCODE -ne 0) { throw "git push $tag failed" }
+Write-Host "tag $tag -> $head" -ForegroundColor Cyan
+
 gh release create $tag @assets --repo $repo --title "받아쓰기 $tag" --notes-file $notesPath --latest --verify-tag
 if ($LASTEXITCODE -ne 0) { throw "gh release failed" }
 Write-Host "released: https://github.com/$repo/releases/tag/$tag" -ForegroundColor Green
