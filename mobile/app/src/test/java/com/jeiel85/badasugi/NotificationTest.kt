@@ -84,12 +84,13 @@ class NotificationTest {
     @Test
     fun promotionReportTellsWhyItWasNotPromoted() {
         fun report(allowed: Boolean, promotable: Boolean?, promoted: Boolean?) =
-            Notifications.promotionReport(NowBarRoute.SAMSUNG_AUTOMATION, allowed, promotable, promoted)
+            Notifications.promotionReport("PC 녹음 알림", NowBarRoute.SAMSUNG_AUTOMATION, allowed, promotable, promoted)
         assertTrue(report(true, true, true).contains("승격됨"))
         assertTrue(report(false, true, false).contains("꺼져 있거나"))
         assertTrue(report(true, false, false).contains("조건에 맞지 않음"))
         assertTrue(report(true, true, false).contains("시스템이 올리지 않음"))
         assertTrue(report(true, null, null).contains("떠 있지 않음"))
         assertTrue(report(true, true, true).contains("SAMSUNG_AUTOMATION"))
+        assertTrue(report(true, true, true).startsWith("PC 녹음 알림"))
     }
 }

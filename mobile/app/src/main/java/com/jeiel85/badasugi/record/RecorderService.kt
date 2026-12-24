@@ -127,7 +127,7 @@ class RecorderService : Service() {
         }
     }
 
-    private val promotionLog = Runnable { if (current != null) Notifications.logPromotion(this, NOTIF_ID) }
+    private val promotionLog = Runnable { if (current != null) Notifications.logPromotion(this, "녹음 알림", NOTIF_ID) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -193,7 +193,7 @@ class RecorderService : Service() {
         current = id to started
         c.recorder.set(RecorderState.Recording(id, started))
         handler.post(meter)
-        handler.postDelayed(promotionLog, PROMOTION_LOG_MS)
+        handler.postDelayed(promotionLog, Notifications.PROMOTION_SETTLE_MS)
         watchState()
         PcEvents.tell(this, PcEvents.REC_STARTED)
     }
@@ -240,7 +240,7 @@ class RecorderService : Service() {
                     notify(notification(st))
                     if (loggedRoute != null && loggedRoute != route) {
                         handler.removeCallbacks(promotionLog)
-                        handler.postDelayed(promotionLog, PROMOTION_LOG_MS)
+                        handler.postDelayed(promotionLog, Notifications.PROMOTION_SETTLE_MS)
                     }
                     loggedRoute = route
                 }
@@ -344,9 +344,6 @@ class RecorderService : Service() {
         const val ACTION_MARK = "com.jeiel85.badasugi.record.MARK"
         private const val METER_MS = 100L
         private const val NOTIF_ID = 1001
-
-        /** 알림을 띄우고 시스템이 승격 여부를 정할 때까지 */
-        private const val PROMOTION_LOG_MS = 1_500L
 
         /** 알림을 다시 만들어야 하는지 — 흐르는 시간은 알림의 시계가 스스로 센다 */
         internal fun notificationChanged(

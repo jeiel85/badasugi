@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.jeiel85.badasugi.R
 import com.jeiel85.badasugi.work.Notifications
 
@@ -40,7 +42,13 @@ object PcAlerts {
         // (늦게 닿은 '시작'이 끝난 녹음을 '녹음 중'으로 되살리지 않게)
         if ((n.kind == PcNotice.REC_STARTED || n.kind == PcNotice.REC_STOPPED) && !takeRecEvent(context, n)) return
         when (n.kind) {
-            PcNotice.REC_STARTED -> nm.notify(tag, ID_REC, recording(context, n, pcLabel))
+            PcNotice.REC_STARTED -> {
+                nm.notify(tag, ID_REC, recording(context, n, pcLabel))
+                val app = context.applicationContext
+                Handler(Looper.getMainLooper()).postDelayed(
+                    { Notifications.logPromotion(app, "PC 녹음 알림", ID_REC, tag) }, Notifications.PROMOTION_SETTLE_MS,
+                )
+            }
             PcNotice.REC_STOPPED -> nm.notify(tag, ID_REC, plain(context, CH_PC_REC, n.title, listOf(n.body, pcLabel)).setTimeoutAfter(3600_000L).build())
             PcNotice.MEETING -> nm.notify(tag, ID_MEETING, plain(context, CH_PC, n.title, listOf(n.body)).setTimeoutAfter(5 * 60_000L).build())
             // 받아 적기 결과 · 시험 · 모르는 종류 — 알림마다 따로 (여러 녹음이 겹쳐도 하나가 다른 것을 덮지 않게)

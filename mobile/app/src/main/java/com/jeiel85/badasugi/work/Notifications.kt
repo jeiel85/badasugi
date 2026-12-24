@@ -100,24 +100,27 @@ object Notifications {
     fun currentRoute(context: Context): NowBarRoute = route(context)
 
     /**
-     * 띄운 녹음 알림을 시스템이 정말 승격했는지 로그에 남긴다 — 삼성 extra 는 문서화되지 않은 값이라 One UI 가 바뀌면
-     * 조용히 안 뜰 수 있고, 앱은 결과를 따로 받지 못한다. 띄우고 잠시 뒤(시스템이 플래그를 붙인 다음)에 부른다.
+     * 띄운 녹음 알림([what])을 시스템이 정말 승격했는지 로그에 남긴다 — 삼성 extra 는 문서화되지 않은 값이라 One UI 가 바뀌면
+     * 조용히 안 뜰 수 있고, 앱은 결과를 따로 받지 못한다. 띄우고 [PROMOTION_SETTLE_MS] 뒤(시스템이 플래그를 붙인 다음)에 부른다.
      */
-    fun logPromotion(context: Context, id: Int) {
+    fun logPromotion(context: Context, what: String, id: Int, tag: String? = null) {
         if (Build.VERSION.SDK_INT < 36) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        val posted = nm.activeNotifications.firstOrNull { it.id == id && it.tag == null }?.notification
+        val posted = nm.activeNotifications.firstOrNull { it.id == id && it.tag == tag }?.notification
         Log.i(
             TAG,
             promotionReport(
-                route(context), nm.canPostPromotedNotifications(), posted?.hasPromotableCharacteristics(),
+                what, route(context), nm.canPostPromotedNotifications(), posted?.hasPromotableCharacteristics(),
                 posted?.let { it.flags and Notification.FLAG_PROMOTED_ONGOING != 0 },
             ),
         )
     }
 
+    /** 알림을 띄우고 시스템이 승격 여부를 정할 때까지 */
+    const val PROMOTION_SETTLE_MS = 1_500L
+
     /** 승격 결과 한 줄 — [promotable] · [promoted] 는 알림이 떠 있지 않으면 null */
-    fun promotionReport(route: NowBarRoute, allowed: Boolean, promotable: Boolean?, promoted: Boolean?): String {
+    fun promotionReport(what: String, route: NowBarRoute, allowed: Boolean, promotable: Boolean?, promoted: Boolean?): String {
         val result = when {
             promoted == null -> "알림이 떠 있지 않음"
             promoted -> "승격됨"
@@ -125,7 +128,7 @@ object Notifications {
             promotable == false -> "승격 안 됨 — 알림이 조건에 맞지 않음"
             else -> "승격 안 됨 — 시스템이 올리지 않음"
         }
-        return "녹음 알림 Live Update: $result (길 $route · 허용 $allowed · 조건 $promotable)"
+        return "$what Live Update: $result (길 $route · 허용 $allowed · 조건 $promotable)"
     }
 
     /** 갤럭시 Now Bar 에 "Gemini Intelligence" 이름으로 올라가는 길을 쓰는지 — 개발자 옵션이 꺼진 Android 16 갤럭시 */
