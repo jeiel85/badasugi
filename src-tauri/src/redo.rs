@@ -45,6 +45,8 @@ pub struct Status {
     pub queued: Vec<String>,
     /// 녹음 · 말로 입력이 도는 동안 쉬는 중
     pub waiting: bool,
+    /// 모델을 열고 첫 문장을 받아 적는 중 — 처음엔 그래픽 카드 준비(셰이더)로 20초쯤 걸려 멈춘 것처럼 보인다
+    pub preparing: bool,
 }
 
 #[derive(Default)]
@@ -52,6 +54,7 @@ struct Inner {
     queue: VecDeque<String>,
     running: Option<Progress>,
     waiting: bool,
+    preparing: bool,
     /// 일하는 스레드가 있다
     worker: bool,
     /// 다시 받아 적은 뒤 요약할 기록 (회의를 마치면 요약 — 고친 글로 요약하게 기다린다)
@@ -72,6 +75,7 @@ impl RedoQueue {
             running: i.running.clone(),
             queued: i.queue.iter().cloned().collect(),
             waiting: i.waiting,
+            preparing: i.preparing,
         }
     }
 }
@@ -416,6 +420,10 @@ fn run_one(app: &AppHandle, id: &str, used: &mut Option<PathBuf>) -> Result<Outc
         let busy = *st.rec.lock() != RecState::Idle || app.state::<crate::dictate::Dictate>().active();
         let changed = {
             let mut i = q.inner.lock();
+            if busy {
+                // 쉬는 동안 모델을 내린다 — 이어서 할 때 다시 준비한다
+                i.preparing = false;
+            }
             std::mem::replace(&mut i.waiting, busy) != busy
         };
         if changed {
@@ -443,7 +451,11 @@ fn run_one(app: &AppHandle, id: &str, used: &mut Option<PathBuf>) -> Result<Outc
         &audio,
         &spans,
         &req,
-        &mut || asr::create(&engine),
+        &mut || {
+            q.inner.lock().preparing = true;
+            emit_status(app);
+            asr::create(&engine)
+        },
         &hold,
         &mut |span, text| {
             if let (Some(new), Some(old)) = (text, seen.get(&span.id)) {
@@ -451,13 +463,18 @@ fn run_one(app: &AppHandle, id: &str, used: &mut Option<PathBuf>) -> Result<Outc
             }
             saver.last_start = Some(span.start_ms);
             done += 1;
+            q.inner.lock().preparing = false;
             set_progress(app, id, done, total);
             if saver.due() {
                 saver.save(false);
             }
         },
     );
-    q.inner.lock().waiting = false;
+    {
+        let mut i = q.inner.lock();
+        i.waiting = false;
+        i.preparing = false;
+    }
     match r {
         Ok(true) => {
             let changed = saver.save(true);

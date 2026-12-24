@@ -714,7 +714,7 @@ function renderSetup() {
       cards.push(`<div class="setup-card">
         <b>처음 한 번, 모델을 내려받아 주세요</b>
         <p>${m && !m.ready ? `음성 인식 ${esc(m.label)}` : ''}${m && !m.ready && needSpk ? ' + ' : ''}${needSpk ? '화자 구분' : ''} 모델 · 약 ${mb(total)}. 받고 나면 인터넷 없이 동작해요.</p>
-        ${dl ? `<div class="progress"><i style="width:${(dl.done / Math.max(dl.total, 1)) * 100}%"></i></div><p style="margin:6px 0 0">${mb(dl.done)} / ${mb(dl.total)}</p>`
+        ${dl ? `<div class="progress"><i data-dl-of="${active}" data-dl-as="bar" style="width:${dlPct(dl)}%"></i></div><p data-dl-of="${active}" data-dl-as="size" style="margin:6px 0 0">${dlSize(dl)}</p>`
           : `<div class="actions"><button class="btn sm" data-dl="${ids.join(',')}">내려받기</button><button class="link" data-open-settings>API로 쓰기</button></div>`}
       </div>`);
     } else if (!m && !custom) {
@@ -1037,9 +1037,24 @@ function onEvent(e) {
   }
 }
 
+const dlPct = (dl) => (dl.done / Math.max(dl.total, 1)) * 100;
+const dlSize = (dl) => `${mb(dl.done)} / ${mb(dl.total)}`;
+// 받는 동안은 진행률만 그 자리에서 고친다 — 1초에 몇 번씩 목록을 통째로 다시 그리면, 누르는 사이 단추가 바뀌어
+// '취소'가 눌리지 않을 수 있다. 아직 받는 중으로 그려진 곳이 없으면 false
+function paintDownload(id) {
+  const dl = S.downloads[id];
+  const at = $$('[data-dl-of]').filter((el) => el.dataset.dlOf === id);
+  for (const el of at) {
+    if (el.dataset.dlAs === 'bar') el.style.width = `${dlPct(dl)}%`;
+    else el.textContent = el.dataset.dlAs === 'pct' ? `${Math.round(dlPct(dl))}%` : dlSize(dl);
+  }
+  return at.length > 0;
+}
+
 function onDownload(e) {
   if (e.state === 'progress') {
     S.downloads[e.id] = { done: e.done, total: e.total };
+    if (paintDownload(e.id)) return;
   } else {
     delete S.downloads[e.id];
     if (e.state === 'error') { toast(e.message, 'error'); S.dlQueue = []; }
@@ -1379,7 +1394,8 @@ function redoLinks(d) {
   const run = st.running?.id === d.id ? st.running : null;
   if (run) {
     const pct = run.total ? Math.round((run.done / run.total) * 100) : 0;
-    const what = st.waiting ? `다시 받아 적기 ${pct}% — 녹음 · 말로 입력이 끝나면 이어서 해요` : `더 정확한 모델로 다시 받아 적는 중 ${pct}%`;
+    const what = st.waiting ? `다시 받아 적기 ${pct}% — 녹음 · 말로 입력이 끝나면 이어서 해요`
+      : st.preparing ? `더 정확한 모델을 준비하는 중 — ${pct ? `${pct}%부터 이어서 해요` : '처음엔 조금 걸려요'}` : `더 정확한 모델로 다시 받아 적는 중 ${pct}%`;
     return `<span class="redo-st">${what}<button class="link" data-redo="stop" title="다시 받아 적은 데까지는 남기고 멈춰요 — 나중에 이어서 할 수 있어요">멈추기</button></span>`;
   }
   if (st.queued?.includes(d.id)) {
@@ -5014,7 +5030,7 @@ function renderModels() {
       <span class="radio"></span>
       <div><b>${esc(m.label)}</b><small>${esc(m.note)}</small></div>
       <div class="m-act">${act}</div>
-      ${dl ? `<div class="progress"><i style="width:${(dl.done / Math.max(dl.total, 1)) * 100}%"></i></div>` : ''}
+      ${dl ? `<div class="progress"><i data-dl-of="${m.id}" data-dl-as="bar" style="width:${dlPct(dl)}%"></i></div>` : ''}
     </div>`;
   };
   const rows = S.app.models.filter((m) => m.kind === 'whisper').map((m) => row(m, true));
@@ -5032,7 +5048,7 @@ function renderModels() {
   const sdl = S.downloads['campplus-zh-en'];
   sm.innerHTML = `<span>화자 인식 모델 <small style="color:var(--muted)">3D-Speaker CAM++ · 28MB</small></span>${
     S.app.speakerModelReady ? '<span class="badge ok">설치됨</span>'
-      : sdl ? `<span class="badge">${Math.round((sdl.done / Math.max(sdl.total, 1)) * 100)}%</span>`
+      : sdl ? `<span class="badge" data-dl-of="campplus-zh-en" data-dl-as="pct">${Math.round(dlPct(sdl))}%</span>`
         : '<button class="btn sm" data-dl="campplus-zh-en">받기</button>'}`;
   // 설치된 모델 · 녹음 모델이 바뀌면 다시 받아 적을 모델 목록도
   renderRedoSetting();
@@ -5369,7 +5385,11 @@ $('#btn-quit').addEventListener('click', () => call('quit_app'));
   api.invoke('ui_ready').catch(() => {});
   if (S.app.updatedFrom) toast(`v${S.app.version}(으)로 업데이트했어요`);
   if (S.app.demo) loadDemo();
-  if (S.app.downloading) S.downloads[S.app.downloading] = { done: 0, total: 1 };
+  if (S.app.downloading) {
+    S.downloads[S.app.downloading] = { done: 0, total: 1 };
+    renderSetup();
+    renderModels();
+  }
   renderDock();
   renderDoc();
   if (!$('#empty').hidden) renderRecent();

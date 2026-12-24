@@ -72,7 +72,8 @@ struct Api {
     n_segments: unsafe extern "C" fn(*mut SessionResult) -> c_int,
     segment_text: unsafe extern "C" fn(*mut SessionResult, c_int) -> *const c_char,
     result_free: unsafe extern "C" fn(*mut SessionResult),
-    _lib: Library,
+    /// 시험용 가짜 함수면 없다
+    _lib: Option<Library>,
 }
 
 static API: OnceLock<std::result::Result<Api, String>> = OnceLock::new();
@@ -112,7 +113,7 @@ fn load() -> std::result::Result<Api, String> {
             n_segments: sym!("crispasr_session_result_n_segments"),
             segment_text: sym!("crispasr_session_result_segment_text"),
             result_free: sym!("crispasr_session_result_free"),
-            _lib: lib,
+            _lib: Some(lib),
         })
     }
 }
@@ -136,11 +137,27 @@ pub fn use_gpu(model_path: &Path) -> bool {
 
 pub struct CohereTranscriber {
     api: &'static Api,
+    /// CPU 로 다시 여는 데 실패했으면 null
     session: *mut Session,
+    path: PathBuf,
+    threads: usize,
+    on_gpu: bool,
 }
 
 // 세션은 한 번에 한 스레드만 쓴다 (&mut self) — 만든 스레드와 다른 스레드에서 써도 된다
 unsafe impl Send for CohereTranscriber {}
+
+/// GPU 로 열어 보고 안 되면 CPU 로 — (연 것, GPU 로 열었는지).
+/// 그래픽 메모리는 잠깐 모자랄 수도 있어 whisper 와 달리 이번 실행 동안 GPU 를 접지는 않는다 (다음에 열 때 다시 재 본다)
+fn gpu_or_cpu<T>(gpu: bool, mut open: impl FnMut(bool) -> Result<T>) -> Result<(T, bool)> {
+    if gpu {
+        match open(true) {
+            Ok(s) => return Ok((s, true)),
+            Err(e) => log::warn!("GPU 로 Cohere 를 열지 못해 CPU 로 다시 엽니다: {e}"),
+        }
+    }
+    open(false).map(|s| (s, false))
+}
 
 impl CohereTranscriber {
     pub fn new(model_path: &Path, threads: usize, use_gpu: bool) -> Result<Self> {
@@ -148,6 +165,11 @@ impl CohereTranscriber {
         if !model_path.is_file() {
             bail!("모델 파일이 없습니다: {}", model_path.display());
         }
+        let (session, on_gpu) = gpu_or_cpu(use_gpu, |gpu| Self::open(api, model_path, threads, gpu))?;
+        Ok(Self { api, session, path: model_path.to_path_buf(), threads, on_gpu })
+    }
+
+    fn open(api: &Api, model_path: &Path, threads: usize, use_gpu: bool) -> Result<*mut Session> {
         // ggml 은 Windows 에서 경로를 UTF-8 로 받아 넓은 문자로 바꿔 연다 (한글 사용자 폴더도 됨)
         let path = CString::new(model_path.to_string_lossy().as_bytes()).map_err(|_| anyhow!("모델 경로가 올바르지 않습니다"))?;
         let threads = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) } else { threads };
@@ -165,13 +187,37 @@ impl CohereTranscriber {
             bail!("Cohere 모델을 열지 못했습니다. 파일이 손상됐을 수 있으니 다시 내려받아 주세요.");
         }
         log::info!("Cohere 모델 열기 {}ms ({}, GPU {use_gpu})", t.elapsed().as_millis(), model_path.display());
-        Ok(Self { api, session })
+        Ok(session)
+    }
+
+    /// 한 번 받아 적는다 — 실패하면 null
+    fn run(&mut self, samples: &[f32], n: c_int, lang: &Option<CString>) -> *mut SessionResult {
+        if self.session.is_null() {
+            return std::ptr::null_mut();
+        }
+        unsafe { (self.api.transcribe)(self.session, samples.as_ptr(), n, lang.as_ref().map_or(std::ptr::null(), |l| l.as_ptr())) }
+    }
+
+    /// GPU 에서 받아 적지 못했다 (그래픽 메모리가 모자람 등) → 그래픽 메모리를 비우고 CPU 로 다시 연다
+    fn fall_back_to_cpu(&mut self) -> Result<()> {
+        log::warn!("GPU 에서 Cohere 가 받아 적지 못해 CPU 로 다시 엽니다");
+        self.on_gpu = false;
+        self.close();
+        self.session = Self::open(self.api, &self.path, self.threads, false)?;
+        Ok(())
+    }
+
+    fn close(&mut self) {
+        let s = std::mem::replace(&mut self.session, std::ptr::null_mut());
+        if !s.is_null() {
+            unsafe { (self.api.close)(s) }
+        }
     }
 }
 
 impl Drop for CohereTranscriber {
     fn drop(&mut self) {
-        unsafe { (self.api.close)(self.session) }
+        self.close();
     }
 }
 
@@ -198,9 +244,15 @@ impl Transcriber for CohereTranscriber {
         }
         let lang = language(req.language)?;
         let n = c_int::try_from(req.samples.len()).map_err(|_| anyhow!("소리가 너무 깁니다"))?;
-        let r = unsafe {
-            (self.api.transcribe)(self.session, req.samples.as_ptr(), n, lang.as_ref().map_or(std::ptr::null(), |l| l.as_ptr()))
-        };
+        let mut r = self.run(req.samples, n, &lang);
+        if r.is_null() && self.on_gpu {
+            // 그 사이 멈추라고 했으면 CPU 로 다시 하지 않는다
+            if req.abort.is_some_and(|a| a()) {
+                bail!("다시 받아 적기를 멈췄습니다");
+            }
+            self.fall_back_to_cpu()?;
+            r = self.run(req.samples, n, &lang);
+        }
         if r.is_null() {
             bail!("Cohere 모델이 받아 적지 못했습니다");
         }
@@ -239,6 +291,78 @@ mod tests {
         assert!(is_model(Path::new("C:/m/cohere-transcribe-2-nano-q8_0.GGUF")));
         assert!(!is_model(Path::new("C:/m/ggml-large-v3-turbo-q5_0.bin")));
         assert!(!is_model(Path::new("C:/m/gguf")));
+    }
+
+    #[test]
+    fn a_gpu_that_cannot_open_the_model_falls_back_to_the_cpu() {
+        let tried = std::cell::RefCell::new(Vec::new());
+        let open = |ok_gpu: bool, ok_cpu: bool| {
+            let tried = &tried;
+            tried.borrow_mut().clear();
+            move |gpu: bool| {
+                tried.borrow_mut().push(gpu);
+                if if gpu { ok_gpu } else { ok_cpu } { Ok(gpu) } else { bail!("열지 못함 (GPU {gpu})") }
+            }
+        };
+        assert_eq!(gpu_or_cpu(true, open(true, true)).unwrap(), (true, true));
+        assert_eq!(*tried.borrow(), [true]);
+        assert_eq!(gpu_or_cpu(true, open(false, true)).unwrap(), (false, false));
+        assert_eq!(*tried.borrow(), [true, false]);
+        // GPU 를 쓰지 않기로 했으면 해 보지도 않는다
+        assert_eq!(gpu_or_cpu(false, open(true, true)).unwrap(), (false, false));
+        assert_eq!(*tried.borrow(), [false]);
+        // 파일이 손상돼 어디서도 못 열면 CPU 쪽 오류를 알린다
+        assert_eq!(gpu_or_cpu(true, open(false, false)).unwrap_err().to_string(), "열지 못함 (GPU false)");
+    }
+
+    /// 가짜 엔진: GPU 세션은 1, CPU 세션은 2. GPU 로는 열리지만 받아 적지 못한다 (그래픽 메모리가 모자랄 때처럼)
+    mod fake {
+        use super::*;
+        pub static CALLS: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
+        fn log(s: String) {
+            CALLS.lock().push(s);
+        }
+        unsafe extern "C" fn open(_: *const c_char, _: *const c_char, p: *const OpenParams) -> *mut Session {
+            let gpu = unsafe { (*p).use_gpu } != 0;
+            log(format!("open gpu={gpu}"));
+            (if gpu { 1usize } else { 2 }) as *mut Session
+        }
+        unsafe extern "C" fn close(s: *mut Session) {
+            log(format!("close {}", s as usize));
+        }
+        unsafe extern "C" fn transcribe(s: *mut Session, _: *const c_float, _: c_int, _: *const c_char) -> *mut SessionResult {
+            log(format!("transcribe {}", s as usize));
+            (if s as usize == 2 { 3usize } else { 0 }) as *mut SessionResult
+        }
+        unsafe extern "C" fn n_segments(_: *mut SessionResult) -> c_int {
+            1
+        }
+        unsafe extern "C" fn segment_text(_: *mut SessionResult, _: c_int) -> *const c_char {
+            c" 안녕하세요 ".as_ptr()
+        }
+        unsafe extern "C" fn result_free(_: *mut SessionResult) {}
+        pub static API: Api = Api { open, close, transcribe, n_segments, segment_text, result_free, _lib: None };
+    }
+
+    #[test]
+    fn a_gpu_that_cannot_transcribe_is_closed_and_the_sentence_done_on_the_cpu() {
+        let path = Path::new("m.gguf");
+        let session = CohereTranscriber::open(&fake::API, path, 1, true).unwrap();
+        let mut t = CohereTranscriber { api: &fake::API, session, path: path.into(), threads: 1, on_gpu: true };
+        let stopped = std::sync::atomic::AtomicBool::new(false);
+        let abort = || stopped.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let req = AsrRequest { samples: &[0.1; 16], language: "ko", prompt: "", keywords: &[], context: "", preview: None, abort: None };
+        // 받아 적는 사이 멈추라고 했으면 CPU 로 다시 열지 않는다
+        assert!(t.transcribe(&AsrRequest { abort: Some(&abort), ..req }).is_err());
+        assert_eq!(std::mem::take(&mut *fake::CALLS.lock()), ["open gpu=true", "transcribe 1"]);
+        // GPU 를 먼저 닫아 메모리를 비우고, 같은 문장을 CPU 로 — 그 뒤로는 CPU 로만
+        assert_eq!(t.transcribe(&req).unwrap(), "안녕하세요");
+        assert_eq!(t.transcribe(&req).unwrap(), "안녕하세요");
+        drop(t);
+        assert_eq!(
+            *fake::CALLS.lock(),
+            ["transcribe 1", "close 1", "open gpu=false", "transcribe 2", "transcribe 2", "close 2"]
+        );
     }
 
     #[test]

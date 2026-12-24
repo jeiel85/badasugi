@@ -134,8 +134,25 @@ fn settings_ui_check(app: &AppHandle, c: &mut Checks) {
       if (hidden() || !inside('models-elsewhere')) throw new Error('다른 엔진인데 모델 목록이 받아 두기 칸에 없어요');
       S.settings.engine = 'local'; renderSettings();
       if (!hidden() || !inside('models-local')) throw new Error('로컬 엔진인데 모델 목록이 엔진 설정 안에 없어요');
-    } finally { S.settings.engine = was; renderSettings(); }
-    return '엔진에 따라 모델 목록이 옮겨짐';"#,
+      // 받는 도중 엔진을 바꿔도 진행률 · 취소 단추가 이어지고, 진행률이 바뀔 때 단추를 새로 만들지 않는다
+      // (실제로 받지는 않고 화면에만 받는 중으로 해 둔다)
+      const id = S.app.models[0].id;
+      const list = document.getElementById('model-list');
+      const bar = () => list.querySelector('.progress i')?.style.width;
+      const stop = () => list.querySelector('[data-cancel]');
+      try {
+        S.downloads[id] = { done: 25, total: 100 }; renderModels();
+        S.settings.engine = 'openai'; renderSettings();
+        const b = stop();
+        if (bar() !== '25%' || !b) throw new Error('받는 도중 다른 엔진으로 바꾸니 진행 표시가 끊겼어요');
+        onDownload({ id, state: 'progress', done: 50, total: 100 });
+        if (bar() !== '50%') throw new Error(`진행률이 따라오지 않아요: ${bar()}`);
+        if (stop() !== b) throw new Error('진행률이 바뀔 때마다 취소 단추를 새로 만들어요');
+        S.settings.engine = 'local'; renderSettings();
+        if (bar() !== '50%' || !stop() || !inside('models-local')) throw new Error('받는 도중 로컬 엔진으로 바꾸니 진행 표시가 끊겼어요');
+      } finally { delete S.downloads[id]; }
+    } finally { S.settings.engine = was; renderSettings(); renderSetup(); }
+    return '엔진에 따라 모델 목록이 옮겨지고 받는 중 표시도 이어짐';"#,
     );
     let ok = models.is_ok();
     c.add("설정: 로컬 모델 받아 두기 칸", ok, models.unwrap_or_else(|e| e));
@@ -519,6 +536,14 @@ fn run(app: &AppHandle, c: &mut Checks) {
         Err(e) => c.add("회의 알림 창", false, e),
     };
 
+    // 다시 받아 적기가 모델을 여는 동안 '준비 중'을 화면에 알리는지
+    let prepared = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = prepared.clone();
+    let listener = tauri::Listener::listen(app, "bd://redo-status", move |e| {
+        if e.payload().contains(r#""preparing":true"#) {
+            seen.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
     // 녹음 뒤 다시 받아 적기: 녹음 모델 말고 설치된 모델이 있으면 그 모델로 (녹음이 끝나면 저절로 시작한다)
     let redo_with = {
         let st = app.state::<AppState>();
@@ -667,6 +692,12 @@ fn run(app: &AppHandle, c: &mut Checks) {
                             if started { "" } else { " — 시작하지 않았어요" }
                         ),
                     );
+                    let (told, left) = (prepared.load(std::sync::atomic::Ordering::SeqCst), q.status().preparing);
+                    c.add(
+                        "다시 받아 적기: 준비 중 표시",
+                        told && !left,
+                        format!("모델을 여는 동안 알림 {told} · 끝난 뒤 남음 {left}"),
+                    );
                     check_doc(c, "다시 받아 적은 녹음", &doc, &expect);
                 }
                 None => {
@@ -675,6 +706,8 @@ fn run(app: &AppHandle, c: &mut Checks) {
             }
         }
     }
+
+    tauri::Listener::unlisten(app, listener);
 
     // ── 1-1. 회의록 내보내기: Word(.docx) 는 앱이 직접, PDF 는 화면과 같은 길(인쇄용 칸 → PrintToPdf)로 ──
     let out = home().unwrap_or_else(std::env::temp_dir);
