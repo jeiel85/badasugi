@@ -6,6 +6,7 @@
 #   target dir>:\crisp) and built in ...\b with Ninja and Vulkan. Keep the folder short: ggml's Vulkan shader
 #   generator is a nested CMake project with very deep paths (same as the app's own Vulkan build).
 # - -j 1: the shader generator runs out of memory with parallel jobs on a 16 GB PC.
+# - Moving to a newer version: docs/CRISPASR.md
 # - GGML_NATIVE=OFF: ggml-cpu is built for the AVX2 baseline, not for the CPU of the build PC (the DLL ships to
 #   other PCs, and ggml-cpu is loaded even when the GPU does the work).
 # Needs the Visual Studio developer environment and the Vulkan SDK (Use-BuildEnv -Gpu sets both up).
@@ -50,7 +51,22 @@ function Build-CrispAsr {
     foreach ($f in $CrispAsrFiles) {
         if (-not (Test-Path (Join-Path $bin $f))) { throw "CrispASR build did not produce $f in $bin" }
     }
+    Assert-CrispAsrExports $bin
     return $bin
+}
+
+# The app looks its functions up by name at run time, so a renamed one would only show up on the user's PC as
+# "engine file does not match". Compare the names in cohere.rs with what the built DLL exports.
+function Assert-CrispAsrExports([string]$Bin) {
+    $rs = Get-Content (Join-Path $PSScriptRoot "..\crates\badasugi-core\src\asr\cohere.rs") -Raw
+    $want = [regex]::Matches($rs, 'sym!\("(\w+)"\)') | ForEach-Object { $_.Groups[1].Value }
+    if (-not $want) { throw "no CrispASR function names found in cohere.rs" }
+    $out = dumpbin /nologo /exports (Join-Path $Bin "crispasr.dll")
+    if ($LASTEXITCODE -ne 0) { throw "dumpbin failed on crispasr.dll" }
+    $have = [System.Collections.Generic.HashSet[string]]::new([string[]]($out | ForEach-Object { if ($_ -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\w+)') { $Matches[1] } }))
+    $missing = $want | Where-Object { -not $have.Contains($_) }
+    if ($missing) { throw "crispasr.dll does not export: $($missing -join ', ') - see docs/CRISPASR.md" }
+    Write-Host "crispasr.dll exports all $(@($want).Count) functions the app uses"
 }
 
 # Copies the DLLs next to a non-bundled build (target\release\crispasr) - the app looks in <exe dir>\crispasr
