@@ -22,6 +22,7 @@ import com.jeiel85.badasugi.push.PushRegistrar
 import com.jeiel85.badasugi.push.PushState
 import com.jeiel85.badasugi.ui.AppRoot
 import com.jeiel85.badasugi.ui.theme.BadasugiTheme
+import com.jeiel85.badasugi.work.Notifications
 
 class MainActivity : ComponentActivity() {
     /** 알림에서 눌러 들어온 녹음 */
@@ -54,6 +55,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // 녹음 중에 개발자 옵션('모든 앱의 실시간 알림')을 바꾸고 돌아왔으면 녹음 알림도 바로 바뀌게
+        container.recorder.nowBarRoute.value = Notifications.currentRoute(this)
         // 앱을 켤 때 닿지 않던 PC 도, 앞으로 돌아올 때마다 알림 구독을 다시 맡겨 본다 (이미 받아 준 PC 는 건너뛴다)
         if (PushState(this).enabled) PushRegistrar.ensureAllAsync(this)
     }

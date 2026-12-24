@@ -88,18 +88,13 @@ import com.jeiel85.badasugi.ui.fmtDuration
 import com.jeiel85.badasugi.ui.fmtTime
 import com.jeiel85.badasugi.ui.send.SendToPcSheet
 import com.jeiel85.badasugi.ui.theme.bd
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.IOException
-
-/** 목록에 쓸 받아 적은 글: 미리보기 한 줄 · 찾기용 글(소문자) */
-internal data class RowText(val preview: String?, val search: String)
 
 /** 연결한 PC 의 회의 기록 하나 — 어느 PC 의 것인지와 함께 */
 data class PcRecord(val pcId: String, val pcLabel: String, val s: PcSessionSummary)
@@ -122,11 +117,11 @@ internal fun matches(r: Recording, filter: String, preferred: String?): Boolean 
     else -> true
 }
 
-/** 찾는 말이 제목 · 녹음 종류 · 받아 적은 글 · 요약 어디에든 있으면 */
-internal fun matchesQuery(r: Recording, text: RowText?, query: String): Boolean {
+/** 찾는 말이 제목 · 녹음 종류 · 받아 적은 글 · 요약([text], 소문자) 어디에든 있으면 */
+internal fun matchesQuery(r: Recording, text: String?, query: String): Boolean {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return true
-    return r.title.lowercase().contains(q) || r.templateName?.lowercase()?.contains(q) == true || text?.search?.contains(q) == true
+    return r.title.lowercase().contains(q) || r.templateName?.lowercase()?.contains(q) == true || text?.contains(q) == true
 }
 
 /**
@@ -158,39 +153,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val routes = c.pc.routes
     val defaultPc = c.pc.defaultId
 
-    /** 녹음 id → 받아 적은 글(미리보기 · 찾기용). 다 된 녹음만, 받아 적은 글 파일이 바뀌면 다시 읽는다 */
-    internal val texts = MutableStateFlow<Map<String, RowText>>(emptyMap())
-    private val textKeys = HashMap<String, String>()
+    internal val texts = RowTexts(stamp = c.recordings::transcriptStamp, read = c.recordings::transcript)
 
     val pcRecords = MutableStateFlow<List<PcRecord>>(emptyList())
     val pcRecordsError = MutableStateFlow<String?>(null)
     val loadingPc = MutableStateFlow(false)
-
-    init {
-        viewModelScope.launch {
-            recordings.collect { list -> loadTexts(list) }
-        }
-    }
-
-    private suspend fun loadTexts(list: List<Recording>) {
-        val ids = list.map { it.id }.toSet()
-        texts.update { m -> m.filterKeys { it in ids } }
-        textKeys.keys.retainAll(ids)
-        for (r in list) {
-            if (r.state != RecordingState.DONE) { textKeys.remove(r.id); continue }
-            // 다시 받아 적어도 상태 · 메시지 · 보낸 번호는 같을 수 있어 파일을 고친 시각까지 본다
-            val stamp = withContext(Dispatchers.IO) { c.recordings.transcriptStamp(r.id) }
-            val key = "${r.message}|${r.uploadId}|$stamp"
-            if (textKeys[r.id] == key) continue
-            textKeys[r.id] = key
-            val t = withContext(Dispatchers.IO) { c.recordings.transcript(r.id) } ?: continue
-            val text = RowText(
-                preview = previewOf(t.summary, t.lines.take(3).map { it.text }),
-                search = ((t.summary ?: "") + "\n" + t.plainText).lowercase(),
-            )
-            texts.update { it + (r.id to text) }
-        }
-    }
 
     fun chooseKind(id: String, name: String) = c.chooseKind(id, name)
     fun refreshKinds() = viewModelScope.launch { c.refreshKinds() }
@@ -249,7 +216,9 @@ fun HomeScreen(
     val ask by vm.ask.collectAsState()
     val links by vm.pcLinks.collectAsState()
     val error by vm.recorderError.collectAsState()
-    val texts by vm.texts.collectAsState()
+    val previews by vm.texts.previews.collectAsState()
+    val searchTexts by vm.texts.search.collectAsState()
+    val searching by vm.texts.searching.collectAsState()
     val pcRecords by vm.pcRecords.collectAsState()
     val pcError by vm.pcRecordsError.collectAsState()
     val loadingPc by vm.loadingPc.collectAsState()
@@ -300,6 +269,9 @@ fun HomeScreen(
         }
     }
 
+    val inSearch = query.isNotBlank()
+    LaunchedEffect(inSearch, list) { vm.texts.search(list, inSearch) }
+
     Column(Modifier.fillMaxSize()) {
         TopBar("받아쓰기") {
             PcChip(links, preferred, onSettings)
@@ -313,7 +285,7 @@ fun HomeScreen(
             if (filter == Filter.PC_RECORDS) {
                 PcRecordList(pcRecords, query, loadingPc, pcError, onRefresh = vm::loadPcRecords, onOpen = onOpenPcRecord)
             } else {
-                val shown = list.filter { matches(it, filter, preferred) && matchesQuery(it, texts[it.id], query) }
+                val shown = list.filter { matches(it, filter, preferred) && matchesQuery(it, searchTexts[it.id], query) }
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -324,6 +296,7 @@ fun HomeScreen(
                             Gap(6.dp)
                             Text(
                                 when {
+                                    searching -> "찾는 중이에요…"
                                     query.isNotBlank() -> "'${query.trim()}' 이(가) 들어간 녹음이 없어요"
                                     list.isEmpty() -> "아직 녹음이 없어요. 아래 버튼을 눌러 회의 · 대화 · 모임을 녹음해 보세요."
                                     else -> "여기에 해당하는 녹음이 없어요"
@@ -340,9 +313,11 @@ fun HomeScreen(
                             SectionLabel(day)
                         }
                         items(rs, key = { it.id }) { r ->
+                            // 보이는 줄만 읽는다. 목록이 바뀔 때마다 파일이 그대로인지 다시 본다
+                            LaunchedEffect(r.id, list) { vm.texts.preview(r) }
                             RecordingRow(
                                 r,
-                                preview = texts[r.id]?.preview,
+                                preview = previews[r.id].takeIf { r.state == RecordingState.DONE },
                                 pcLabel = sentTo(r, preferred)?.let { id -> links.firstOrNull { it.pcId == id }?.label },
                                 onRetry = if (r.state == RecordingState.FAILED) {
                                     { if (links.isNotEmpty()) sendId = r.id else vm.transcribe(r.id) }
