@@ -39,13 +39,14 @@ import com.jeiel85.badasugi.ui.theme.bd
 
 /**
  * 녹음이 끝나면 (설정이 '물어봐요'일 때): PC 로 보내기(연결했으면 먼저) · 휴대폰에서 받아 적기 · 나중에.
+ * 휴대폰에서 받아 적을 준비가 안 됐으면([phoneProblem]) 까닭을 보이고 설정으로 보낸다.
  * '다음부터 묻지 않고 이대로 해요'를 켜고 고르면 설정의 '녹음이 끝나면'을 그 방법으로 바꾼다
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AfterRecordSheet(
-    r: Recording, linked: Boolean,
-    onPc: (always: Boolean) -> Unit, onPhone: (always: Boolean) -> Unit, onLater: () -> Unit,
+    r: Recording, linked: Boolean, phoneProblem: String?,
+    onPc: (always: Boolean) -> Unit, onPhone: (always: Boolean) -> Unit, onSetup: () -> Unit, onLater: () -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var always by rememberSaveable { mutableStateOf(false) }
@@ -69,8 +70,8 @@ internal fun AfterRecordSheet(
                 Gap(10.dp)
             }
             Choice(
-                R.drawable.ic_phone, "휴대폰에서 받아 적기", "PC 없이 바로 · 요약은 없어요",
-                primary = !linked, onClick = { onPhone(always) },
+                R.drawable.ic_phone, "휴대폰에서 받아 적기", phoneProblem?.let { "$it — 눌러서 설정 열기" } ?: "PC 없이 바로 · 요약은 없어요",
+                primary = !linked, onClick = { if (phoneProblem == null) onPhone(always) else onSetup() },
             )
             if (!linked) {
                 Gap(8.dp)

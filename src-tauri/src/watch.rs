@@ -279,6 +279,7 @@ fn scan_phone(inbox: &Path) -> Vec<Found> {
         };
         if let Some(mut f) = files.into_iter().next() {
             f.phone = Some(id);
+            f.name = crate::session::shown_name(&f.name);
             out.push(f);
         }
     }
@@ -418,6 +419,10 @@ pub struct WatchStatus {
     pub working: Option<String>,
     /// 받아 적기를 기다리는 파일 (아직 쓰는 중 · 녹음이 끝나기를 기다리는 중)
     pub waiting: usize,
+    /// 지금 받아 적는 것이 휴대폰이 보낸 녹음이다
+    pub phone_working: bool,
+    /// 휴대폰이 보낸 녹음 가운데 받아 적기를 기다리는 것 (휴대폰 연결 칸에 보인다)
+    pub phone_waiting: usize,
     pub done: usize,
     pub skipped: usize,
     pub stopped: usize,
@@ -438,8 +443,27 @@ struct Inner {
     on: bool,
     problem: Option<String>,
     waiting: usize,
+    phone_waiting: usize,
     /// 받아 적고 나서 요약하는 중인 기록 id — 휴대폰에는 아직 끝나지 않은 것으로 알린다
     summarizing: HashSet<String>,
+}
+
+impl Inner {
+    fn phone_working(&self) -> bool {
+        self.job.as_ref().is_some_and(|j| !j.ended && j.phone.is_some())
+    }
+
+    /// 이 파일을 받아 적기 시작한다 — 기다리는 수에서 바로 뺀다 (다음에 살펴볼 때까지 하나 많게 보이지 않게)
+    fn begin(&mut self, f: &Found) {
+        let n = if f.phone.is_some() { &mut self.phone_waiting } else { &mut self.waiting };
+        *n = n.saturating_sub(1);
+        self.job = Some(Job {
+            key: f.key(),
+            name: f.name.clone(),
+            phone: f.phone.is_some().then(|| f.path.clone()),
+            ..Default::default()
+        });
+    }
 }
 
 pub struct Watch {
@@ -477,6 +501,8 @@ impl Watch {
             problem: i.problem.clone(),
             working: i.job.as_ref().filter(|j| !j.ended).map(|j| j.name.clone()),
             waiting: i.waiting,
+            phone_working: i.phone_working(),
+            phone_waiting: i.phone_waiting,
             ..Default::default()
         };
         // 휴대폰이 보낸 녹음은 녹음 폴더 지켜보기 숫자에 넣지 않는다 (휴대폰 연결 쪽에서 따로 보인다)
@@ -513,6 +539,19 @@ pub fn job_name(app: &AppHandle) -> Option<String> {
     let w = app.try_state::<Watch>()?;
     let i = w.inner.lock();
     i.job.as_ref().filter(|j| !j.ended).map(|j| j.name.clone())
+}
+
+/// 지금 받아 적는 것이 휴대폰이 보낸 녹음인가
+pub fn phone_working(app: &AppHandle) -> bool {
+    app.try_state::<Watch>().is_some_and(|w| w.inner.lock().phone_working())
+}
+
+/// 받아 적기를 기다리는 녹음 수 (녹음 폴더 · 휴대폰)
+pub fn waiting(app: &AppHandle) -> usize {
+    app.try_state::<Watch>().map_or(0, |w| {
+        let i = w.inner.lock();
+        i.waiting + i.phone_waiting
+    })
 }
 
 /// 설정을 저장했다 — 곧바로 다시 본다 (켜자마자 기준점을 잡게)
@@ -659,6 +698,7 @@ fn run(app: AppHandle, rx: Receiver<()>) {
     recover(&app);
     let started = Instant::now();
     let mut idle_since: Option<Instant> = None;
+    let mut told = 0;
     loop {
         let on = {
             let st = app.state::<AppState>();
@@ -679,6 +719,11 @@ fn run(app: AppHandle, rx: Receiver<()>) {
         }
         let can_start = started.elapsed() >= wait(START_DELAY) && idle_since.is_some_and(|t| t.elapsed() >= wait(IDLE_GAP));
         tick(&app, can_start);
+        let n = waiting(&app);
+        if n != told {
+            told = n;
+            let _ = app.emit("bd://watch", serde_json::json!({ "kind": "queue", "waiting": n }));
+        }
     }
 }
 
@@ -735,6 +780,7 @@ fn tick(app: &AppHandle, can_start: bool) {
             crate::stop_recording_inner(app);
         }
         if inbox.is_none() {
+            w.inner.lock().phone_waiting = 0;
             return;
         }
     }
@@ -760,6 +806,8 @@ fn tick(app: &AppHandle, can_start: bool) {
         let mut i = w.inner.lock();
         i.on = true;
         i.problem = folder_problem;
+        i.waiting = 0;
+        i.phone_waiting = 0;
         return;
     }
     let now = Instant::now();
@@ -789,6 +837,7 @@ fn tick(app: &AppHandle, can_start: bool) {
     let folder_todo: Vec<&Found> = folder.iter().filter(wants).collect();
     let phone_todo: Vec<&Found> = phone.iter().filter(wants).collect();
     i.waiting = folder_todo.len();
+    i.phone_waiting = phone_todo.len();
     // 폴더 파일은 다 쓸 때까지 기다리고, 휴대폰이 보낸 녹음은 다 받은 뒤에 놓이므로 바로
     let mut ready = i.settle.settled(&folder_todo, now, wait(STABLE_FOR));
     ready.extend(phone_todo);
@@ -812,12 +861,7 @@ fn tick(app: &AppHandle, can_start: bool) {
     let Some(f) = ready.into_iter().find(|f| writer_gone(&f.path)).cloned() else {
         return;
     };
-    i.job = Some(Job {
-        key: f.key(),
-        name: f.name.clone(),
-        phone: f.phone.is_some().then(|| f.path.clone()),
-        ..Default::default()
-    });
+    i.begin(&f);
     w.busy.store(true, Ordering::SeqCst);
     drop(i);
     start_job(app, &f);
@@ -1322,5 +1366,41 @@ mod tests {
         assert_eq!((s.done, s.skipped, s.stopped, s.failed), (2, 2, 1, 1));
         assert_eq!(s.working.as_deref(), Some("g.m4a"));
         assert_eq!(s.last.map(|e| e.name), Some("c.m4a".into()));
+        assert!(!s.phone_working);
+        // 휴대폰이 보낸 녹음은 폴더 숫자와 따로 센다
+        {
+            let mut i = w.inner.lock();
+            i.waiting = 1;
+            i.phone_waiting = 2;
+            i.job = Some(Job { name: "h.m4a".into(), phone: Some("h.m4a".into()), ..Default::default() });
+        }
+        let s = w.status();
+        assert_eq!((s.phone_working, s.waiting, s.phone_waiting, s.done), (true, 1, 2, 2));
+    }
+
+    /// 받아 적기 시작한 녹음은 곧바로 기다리는 수에서 빠진다
+    #[test]
+    fn a_started_recording_is_no_longer_waiting() {
+        let mut i = Inner { waiting: 1, phone_waiting: 2, ..Default::default() };
+        let mut x = f("a.m4a", 1, 1);
+        i.begin(&x);
+        assert_eq!((i.waiting, i.phone_waiting, i.phone_working()), (0, 2, false));
+        x.phone = Some("20261224-090000-abcdef".into());
+        i.begin(&x);
+        assert_eq!((i.waiting, i.phone_waiting, i.phone_working()), (0, 1, true));
+    }
+
+    /// 휴대폰은 파일 이름에 쓸 수 없는 ':' 대신 '∶' 를 보낸다 — 화면 · 알림에는 ':' 로
+    #[test]
+    fn phone_file_names_are_shown_with_a_real_colon() {
+        let root = std::env::temp_dir().join(format!("bd-colon-{}", std::process::id()));
+        let dir = root.join("20261222-150000-abcdef");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("오후 3\u{2236}00 녹음.m4a"), b"x").unwrap();
+        let f = scan_phone(&root);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].name, "오후 3:00 녹음.m4a");
+        assert!(f[0].path.is_file());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

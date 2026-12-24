@@ -380,6 +380,11 @@ pub fn fmt_dur(ms: u64) -> String {
     }
 }
 
+/// 파일 이름을 화면 · 제목에 보일 모양으로 — 휴대폰은 파일 이름에 못 쓰는 ':' 를 비슷한 '∶'(U+2236)로 바꿔 보낸다
+pub fn shown_name(name: &str) -> String {
+    name.replace('\u{2236}', ":")
+}
+
 /// 요약이 제안한 제목을 자동 제목 뒤에 붙인다: "12월 03일 15:33 회의" + "MIS 개발 회의"
 /// → "12월 03일 15:33 회의 - MIS 개발 회의". 날짜(언제 한 회의인지)는 남기고 무슨 회의인지를 더한다.
 /// 모델이 자동 제목까지 되풀이해 적었으면 한 번만, 자동 제목이 비어 있으면 제안한 제목만
@@ -1535,7 +1540,7 @@ impl SessionStore {
 
     /// 제목·녹취록 전체에서 찾기 (대소문자 무시)
     pub fn search(&self, query: &str) -> Vec<SearchHit> {
-        let q = query.trim().to_lowercase();
+        let q = shown_name(&query.trim().to_lowercase());
         if q.is_empty() {
             return Vec::new();
         }
@@ -1547,7 +1552,7 @@ impl SessionStore {
             .filter_map(|e| std::fs::read_to_string(e.path()).ok())
             .filter_map(|s| serde_json::from_str::<SessionDoc>(&s).ok())
             .filter_map(|d| {
-                let in_title = d.title.to_lowercase().contains(&q);
+                let in_title = shown_name(&d.title.to_lowercase()).contains(&q);
                 let mut hits = 0;
                 let mut snippet = String::new();
                 for u in &d.utterances {
@@ -1680,6 +1685,22 @@ fn write_md(dir: &Path, doc: &SessionDoc) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 예전에 '∶' 로 남은 제목도 ':' 로 찾는다 (휴대폰이 보낸 녹음)
+    #[test]
+    fn titles_from_the_phone_are_found_with_a_real_colon() {
+        assert_eq!(shown_name("오후 3\u{2236}00 녹음.m4a"), "오후 3:00 녹음.m4a");
+        let dir = std::env::temp_dir().join(format!("bd-colon-search-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut d = SessionDoc::new("x".into());
+        d.title = "12월 22일 오후 3\u{2236}00 녹음".into();
+        std::fs::write(dir.join("a.json"), serde_json::to_string(&d).unwrap()).unwrap();
+        let s = SessionStore::new(dir.clone());
+        assert_eq!(s.search("3:00").len(), 1);
+        assert_eq!(s.search("3\u{2236}00").len(), 1);
+        assert_eq!(s.search("4:00").len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn ai_title_goes_after_the_date_title() {

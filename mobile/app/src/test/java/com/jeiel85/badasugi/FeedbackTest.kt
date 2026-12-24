@@ -1,7 +1,11 @@
 package com.jeiel85.badasugi
 
+import com.jeiel85.badasugi.data.Engine
 import com.jeiel85.badasugi.data.Recording
 import com.jeiel85.badasugi.data.RecordingState
+import com.jeiel85.badasugi.data.Settings
+import com.jeiel85.badasugi.engine.WhisperModel
+import com.jeiel85.badasugi.engine.phoneEngineProblem
 import com.jeiel85.badasugi.link.PcJson
 import com.jeiel85.badasugi.link.PcSync
 import com.jeiel85.badasugi.link.PcTemplate
@@ -49,6 +53,22 @@ class FeedbackTest {
         // PC 제목은 보낸 파일 이름("∶")으로 시작한다 — 휴대폰 제목의 ":" 로 되돌린다
         assertEquals("12월 8일 오후 3:00 녹음 - 목장 모임", PcSync.titleFromPc("12월 8일 오후 3:00 녹음", "12월 8일 오후 3∶00 녹음 - 목장 모임"))
         assertEquals("목장 모임", aiTitle("12월 8일 오후 3∶00 녹음 - 목장 모임"))
+        // 새 PC 는 ":" 로 돌려준다 — 보낼 때 뺀 글자('/')도 휴대폰의 원래 제목대로
+        assertEquals("A/B 3:00 - 요약", PcSync.titleFromPc("A/B 3:00", "AB 3:00 - 요약"))
+        assertEquals("A/B 3:00 - 요약", PcSync.titleFromPc("A/B 3:00", "AB 3∶00 - 요약"))
+    }
+
+    /** 모델 · API 키가 없으면 녹음이 끝난 뒤에야 실패하지 않게 미리 안다 */
+    @Test
+    fun phoneTranscriptionNeedsAModelOrAKey() {
+        val s = Settings()
+        assertNull(phoneEngineProblem(s.copy(engine = Engine.LOCAL), { true }, { false }))
+        assertEquals("받아 적기 모델을 먼저 받아야 해요", phoneEngineProblem(s.copy(engine = Engine.LOCAL), { false }, { true }))
+        // 고른 모델만 본다
+        assertEquals("받아 적기 모델을 먼저 받아야 해요",
+            phoneEngineProblem(s.copy(engine = Engine.LOCAL, localModel = WhisperModel.SMALL.id), { it == WhisperModel.BASE }, { true }))
+        assertNull(phoneEngineProblem(s.copy(engine = Engine.GROQ), { false }, { it == Engine.GROQ }))
+        assertEquals("OpenAI API 키를 먼저 넣어야 해요", phoneEngineProblem(s.copy(engine = Engine.OPENAI), { true }, { it == Engine.GROQ }))
     }
 
     /** PC 에서 기록을 지우면 'PC 로 보냈어요' 에 멈추지 않고, 실패로 바뀌어 다시 보낼 수 있다 */

@@ -96,6 +96,8 @@ const S = {
   fileMode: false,
   // 지금 받아 적는 녹음 폴더 파일 이름 (녹음 폴더 지켜보기 — 뒤에서 하는 일이라 녹음 단추는 '녹음 시작')
   watchJob: null,
+  watchPhone: false,
+  watchWaiting: 0,
   progress: null,
   update: null,
   updateDismissed: false,
@@ -763,8 +765,9 @@ function renderDock() {
   $('#btn-pin').classList.toggle('on', !!S.settings?.alwaysOnTop);
   $('#hotkey-hint').textContent = S.settings?.hotkey || '단축키 없음';
   const lbl = S.rec === 'stopping' ? '남은 발화를 정리하는 중…' : S.rec === 'starting' ? '준비하는 중…'
-    : S.fileMode && S.rec === 'recording' ? `${bg ? '녹음 폴더 받아 적는 중' : '파일 받아쓰기'} · ${engineLabel()}` : engineLabel();
-  $('#engine-label').textContent = lbl;
+    : S.fileMode && S.rec === 'recording' ? `${bg ? `${S.watchPhone ? '휴대폰 녹음' : '녹음 폴더'} 받아 적는 중` : '파일 받아쓰기'} · ${engineLabel()}` : engineLabel();
+  // 녹음 폴더 · 휴대폰에서 온 녹음 가운데 차례를 기다리는 것
+  $('#engine-label').textContent = S.watchWaiting ? `기다리는 녹음 ${S.watchWaiting}개 · ${lbl}` : lbl;
   tickTimer();
 }
 
@@ -833,6 +836,8 @@ async function refreshState() {
   setMini(!!S.settings.miniMode);
   S.fileMode = !!S.app.fileMode;
   S.watchJob = S.app.watchJob || null;
+  S.watchPhone = !!S.app.watchPhone;
+  S.watchWaiting = S.app.watchWaiting || 0;
   S.recSource = S.app.recSource || null;
   if (S.app.update) S.update = S.app.update;
   applyTheme();
@@ -1124,7 +1129,11 @@ function onWatch(e) {
   switch (e.kind) {
     case 'start':
       S.watchJob = e.file;
+      S.watchPhone = !!e.phone;
       S.fileMode = true;
+      break;
+    case 'queue':
+      S.watchWaiting = e.waiting || 0;
       break;
     case 'yield':
       toast(`녹음을 먼저 할게요 — 받아 적던 '${e.file}'은(는) 녹음을 마친 뒤 다시 받아 적어요`, '', 5000);
@@ -4639,7 +4648,7 @@ async function renderWatch() {
   if (!st.on) { box.textContent = '폴더를 살펴보는 중…'; return; }
   const lines = [];
   if (st.problem) lines.push(`<span class="warn">${esc(st.problem)}</span>`);
-  if (st.working) lines.push(`지금 받아 적는 중: <b>${esc(st.working)}</b>`);
+  if (st.working && !st.phoneWorking) lines.push(`지금 받아 적는 중: <b>${esc(st.working)}</b>`);
   if (st.waiting) lines.push(`기다리는 파일 ${st.waiting}개 — 다 내려받아지고 녹음 중이 아닐 때 받아 적어요`);
   const tally = [`받아 적은 파일 ${st.done}개`];
   if (st.skipped) tally.push(`켤 때 있던 ${st.skipped}개는 건너뜀`);
@@ -4665,11 +4674,14 @@ async function renderLink(freshQr = false) {
   const my = ++linkReq;
   if (!on) { box.hidden = true; clearTimeout(linkQrTimer); return; }
   let st = null;
-  try { st = await api.invoke('link_status'); } catch { /* 비움 */ }
+  let jobs = null;
+  try { [st, jobs] = await Promise.all([api.invoke('link_status'), api.invoke('watch_status')]); } catch { /* 비움 */ }
   if (my !== linkReq || !st) return;
   const lines = [];
   if (st.problem) lines.push(`<span class="warn">${esc(st.problem)}</span>`);
   else if (st.running) lines.push('휴대폰을 기다리는 중 — Windows 방화벽 창이 뜨면 <b>개인 네트워크</b>를 허용해 주세요');
+  if (jobs?.phoneWorking) lines.push(`휴대폰 녹음을 받아 적는 중: <b>${esc(jobs.working)}</b>`);
+  if (jobs?.phoneWaiting) lines.push(`기다리는 휴대폰 녹음 ${jobs.phoneWaiting}개`);
   box.innerHTML = lines.join('<br>');
   box.hidden = !lines.length;
   $('#link-addr').textContent = st.addresses.length ? `${st.addresses.join(' · ')} : ${st.port}` : (st.addressProblem || '이 PC 의 Tailscale 주소를 찾지 못했어요');
@@ -5570,7 +5582,7 @@ function createMock() {
       if (cmd === 'session_audio') return demoWavUrl();
       if (cmd === 'list_voices') return mockVoices;
       if (cmd === 'calendar_status') return { kind: 'ready', trusted: true, now: { subject: '주간 개발 회의', start: '2026-11-20 14:00', end: '2026-11-20 15:00', attendees: ['김 팀장', '이 개발', '박 디자인'] }, next: { subject: '고객사 미팅', start: '2026-11-20 16:00', end: '2026-11-20 17:00', attendees: [] } };
-      if (cmd === 'watch_status') return { on: st.settings.watchFolder, problem: null, working: null, waiting: 1, done: 3, skipped: 12, stopped: 0, failed: 0, last: { state: 'done', name: '음성 메모 2026-11-20 0930.m4a', at: '2026-11-20 10:02', doc: 's4' } };
+      if (cmd === 'watch_status') return { on: st.settings.watchFolder, problem: null, working: null, waiting: 1, phoneWorking: false, phoneWaiting: 2, done: 3, skipped: 12, stopped: 0, failed: 0, last: { state: 'done', name: '음성 메모 2026-11-20 0930.m4a', at: '2026-11-20 10:02', doc: 's4' } };
       if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', alias: st.linkAlias || '', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02', alerts: true }], pcName: st.pcAlias || 'DESKTOP-DEMO', pcHostName: 'DESKTOP-DEMO' };
       if (cmd === 'link_rename') { const a = String(args.alias || '').trim().slice(0, 60); st.linkAlias = a === 'Galaxy S24' ? '' : a; return; }
       if (cmd === 'link_rename_pc') { const a = String(args.alias || '').trim().slice(0, 60); st.pcAlias = a === 'DESKTOP-DEMO' ? '' : a; return; }
