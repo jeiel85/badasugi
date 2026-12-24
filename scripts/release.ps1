@@ -11,7 +11,8 @@
 #      The release is pinned to this HEAD; an existing v<version> tag must already point at it.
 #   2. Phone (mobile/): unit tests + GitHub APK + Play AAB, one task at a time (the Gradle daemon vanished twice
 #      during R8 on a 16 GB PC), then `gradlew --stop` (the daemon holds ~3 GB RAM). Kotlin compiles inside the
-#      Gradle daemon: a separate Kotlin daemon would outlive `--stop` and overlap the PC build.
+#      Gradle daemon: a separate Kotlin daemon would outlive `--stop` and overlap the PC build. Incremental
+#      compilation is off there: the state an in-process build leaves broke the next normal compile on that PC.
 #      The APK and its .sha256 ("<hash>  <file>") go into the release; the AAB is uploaded to Play separately.
 #   3. Smoke test and PC build. CARGO_BUILD_JOBS defaults to half the logical CPUs (min 2) when unset - full
 #      parallelism ran out of paging file (os error 1455) on a 16 GB PC.
@@ -133,7 +134,7 @@ if (-not $SkipPhone -and -not $SkipBuild) {
     Push-Location $mobile
     try {
         .\gradlew.bat :app:testGithubDebugUnitTest :app:assembleGithubRelease :app:bundlePlayRelease "-Pbadasugi.version=$version" `
-            --max-workers=1 "-Pkotlin.compiler.execution.strategy=in-process"
+            --max-workers=1 "-Pkotlin.compiler.execution.strategy=in-process" "-Pkotlin.incremental=false"
         $phoneExit = $LASTEXITCODE
         .\gradlew.bat --stop | Out-Null
     } finally {

@@ -27,8 +27,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -64,6 +64,9 @@ class RecorderController {
 
     /** 마지막 실패 문구 — 화면이 한 번 보여 주고 지운다 */
     val error = MutableStateFlow<String?>(null)
+
+    /** 녹음 알림을 Now Bar 에 올리는 길 — 앱으로 돌아올 때마다 다시 본다. 바뀌면 [RecorderService] 가 알림을 다시 만든다 */
+    internal val nowBarRoute = MutableStateFlow<Notifications.NowBarRoute?>(null)
 
     /** 마이크 소리 크기 0~1 — 녹음 중 화면의 파형용 (멈춘 동안 0) */
     val level = MutableStateFlow(0f)
@@ -111,6 +114,7 @@ class RecorderService : Service() {
     private var startedWall = System.currentTimeMillis()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
+    private var loggedRoute: Notifications.NowBarRoute? = null
 
     /** 0.1초마다 마이크 소리 크기를 화면에 알린다 */
     private val meter = object : Runnable {
@@ -122,6 +126,8 @@ class RecorderService : Service() {
             handler.postDelayed(this, METER_MS)
         }
     }
+
+    private val promotionLog = Runnable { if (current != null) Notifications.logPromotion(this, "녹음 알림", NOTIF_ID) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -142,6 +148,7 @@ class RecorderService : Service() {
     private fun start() {
         if (current != null) return
         val c = container
+        c.recorder.nowBarRoute.value = Notifications.currentRoute(this)
         val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val f = c.recordings.prepare(id)
         startedWall = System.currentTimeMillis()
@@ -186,6 +193,7 @@ class RecorderService : Service() {
         current = id to started
         c.recorder.set(RecorderState.Recording(id, started))
         handler.post(meter)
+        handler.postDelayed(promotionLog, Notifications.PROMOTION_SETTLE_MS)
         watchState()
         PcEvents.tell(this, PcEvents.REC_STARTED)
     }
@@ -218,15 +226,23 @@ class RecorderService : Service() {
         getSystemService(android.app.NotificationManager::class.java).notify(NOTIF_ID, n)
     }
 
-    /** 멈춤 · 이어서 · 중요 표시가 바뀌면 알림을 다시 그린다 — 화면에서 누른 것도 알림에 바로 보이게 */
+    /**
+     * 멈춤 · 이어서 · 중요 표시가 바뀌면 알림을 다시 그린다 — 화면에서 누른 것도 알림에 바로 보이게.
+     * 녹음 중에 갤럭시 개발자 옵션을 켜거나 끄고 돌아왔을 때(올리는 길이 바뀜)도 다시 만들어 이름이 바로 바뀌게 한다
+     */
     private fun watchState() {
         scope.launch {
-            container.recorder.state
-                .map { it as? RecorderState.Recording }
-                .distinctUntilChanged { a, b -> a?.paused == b?.paused && a?.marks?.size == b?.marks?.size }
-                .collect { st ->
+            combine(container.recorder.state, container.recorder.nowBarRoute) { st, route -> (st as? RecorderState.Recording) to route }
+                .distinctUntilChanged { a, b -> !notificationChanged(a, b) }
+                .collect { (st, route) ->
                     // 녹음이 끝난 뒤(current == null)에는 다시 띄우지 않는다
-                    if (st != null && current != null) notify(notification(st))
+                    if (st == null || current == null) return@collect
+                    notify(notification(st))
+                    if (loggedRoute != null && loggedRoute != route) {
+                        handler.removeCallbacks(promotionLog)
+                        handler.postDelayed(promotionLog, Notifications.PROMOTION_SETTLE_MS)
+                    }
+                    loggedRoute = route
                 }
         }
     }
@@ -235,6 +251,7 @@ class RecorderService : Service() {
         val (id, _) = current ?: run { stopSelf(); return }
         val c = container
         handler.removeCallbacks(meter)
+        handler.removeCallbacks(promotionLog)
         c.recorder.level.value = 0f
         val st = c.recorder.state.value as? RecorderState.Recording
         val ok = runCatching { recorder?.stop() }.isSuccess
@@ -327,6 +344,12 @@ class RecorderService : Service() {
         const val ACTION_MARK = "com.jeiel85.badasugi.record.MARK"
         private const val METER_MS = 100L
         private const val NOTIF_ID = 1001
+
+        /** 알림을 다시 만들어야 하는지 — 흐르는 시간은 알림의 시계가 스스로 센다 */
+        internal fun notificationChanged(
+            a: Pair<RecorderState.Recording?, Notifications.NowBarRoute?>,
+            b: Pair<RecorderState.Recording?, Notifications.NowBarRoute?>,
+        ): Boolean = a.first?.paused != b.first?.paused || a.first?.marks?.size != b.first?.marks?.size || a.second != b.second
         private const val TAG = "RecorderService"
 
         /** MediaRecorder 의 최대 진폭(0~32767)을 화면용 0~1 로 — 작은 소리도 보이게 dB 로 */

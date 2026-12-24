@@ -9,7 +9,6 @@ import com.jeiel85.badasugi.record.RecorderService
 import com.jeiel85.badasugi.record.RecorderState
 import com.jeiel85.badasugi.ui.detail.speedLabel
 import com.jeiel85.badasugi.ui.home.Filter
-import com.jeiel85.badasugi.ui.home.RowText
 import com.jeiel85.badasugi.ui.home.autoSendFor
 import com.jeiel85.badasugi.ui.home.matches
 import com.jeiel85.badasugi.ui.home.matchesQuery
@@ -113,7 +112,7 @@ class RedesignTest {
     @Test
     fun searchLooksAtTitleKindAndText() {
         val r = rec("a").copy(templateName = "교회 소그룹")
-        val text = RowText("미리보기", "로마서 8장 나눔\n기도 제목")
+        val text = "로마서 8장 나눔\n기도 제목"
         assertTrue(matchesQuery(r, null, ""))
         assertTrue(matchesQuery(r, null, "주간"))
         assertTrue(matchesQuery(r, null, "소그룹"))

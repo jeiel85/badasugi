@@ -7,6 +7,7 @@ import com.jeiel85.badasugi.work.Notifications
 import com.jeiel85.badasugi.work.Notifications.NowBarRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 녹음 알림: 제목 · 본문 · 단추, 끝난 뒤 늦게 닿은 단추, Now Bar 로 올리는 길 */
@@ -67,5 +68,29 @@ class NotificationTest {
         // 꺼졌거나 못 읽으면 삼성 extra 까지 (Gemini 이름이지만 Now Bar 에는 뜬다)
         assertEquals(NowBarRoute.SAMSUNG_AUTOMATION, Notifications.nowBarRoute(36, "samsung") { false })
         assertEquals(NowBarRoute.SAMSUNG_AUTOMATION, Notifications.nowBarRoute(36, "samsung") { null })
+    }
+
+    @Test
+    fun notificationIsRebuiltWhenTheNowBarRouteChanges() {
+        val st = RecorderState.Recording("a", startedAtElapsed = 0)
+        val gemini = st to NowBarRoute.SAMSUNG_AUTOMATION
+        assertFalse(RecorderService.notificationChanged(gemini, st.copy(pausedTotal = 5) to NowBarRoute.SAMSUNG_AUTOMATION))
+        // 녹음 중에 '모든 앱의 실시간 알림'을 켜고 돌아옴
+        assertTrue(RecorderService.notificationChanged(gemini, st to NowBarRoute.STANDARD))
+        assertTrue(RecorderService.notificationChanged(gemini, st.copy(pausedAt = 9) to NowBarRoute.SAMSUNG_AUTOMATION))
+        assertTrue(RecorderService.notificationChanged(gemini, st.copy(marks = listOf(1)) to NowBarRoute.SAMSUNG_AUTOMATION))
+    }
+
+    @Test
+    fun promotionReportTellsWhyItWasNotPromoted() {
+        fun report(allowed: Boolean, promotable: Boolean?, promoted: Boolean?) =
+            Notifications.promotionReport("PC 녹음 알림", NowBarRoute.SAMSUNG_AUTOMATION, allowed, promotable, promoted)
+        assertTrue(report(true, true, true).contains("승격됨"))
+        assertTrue(report(false, true, false).contains("꺼져 있거나"))
+        assertTrue(report(true, false, false).contains("조건에 맞지 않음"))
+        assertTrue(report(true, true, false).contains("시스템이 올리지 않음"))
+        assertTrue(report(true, null, null).contains("떠 있지 않음"))
+        assertTrue(report(true, true, true).contains("SAMSUNG_AUTOMATION"))
+        assertTrue(report(true, true, true).startsWith("PC 녹음 알림"))
     }
 }
