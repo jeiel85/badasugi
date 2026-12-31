@@ -61,6 +61,14 @@ fun HomeLight() = Screen(false) { HomeSample() }
 @Composable
 fun HomeDark() = Screen(true) { HomeSample() }
 
+/** 아직 녹음이 없을 때 */
+@Preview(name = "empty-light", widthDp = 380, heightDp = 640)
+@Composable
+fun EmptyLight() = Screen(false) {
+    Board("말하면,\n받아 적어요.", "아래 버튼을 눌러 회의 · 대화 · 모임을 녹음해 보세요.")
+    RecordDock(RecorderState.Idle, {})
+}
+
 private const val SAMPLE_SUMMARY = """### 한 줄 요약
 로마서 8장 말씀 나눔 · 기도 제목 · 다음 모임 장소
 

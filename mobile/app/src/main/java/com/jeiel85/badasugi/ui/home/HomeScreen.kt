@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,13 +28,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -69,14 +71,14 @@ import com.jeiel85.badasugi.link.PcLink
 import com.jeiel85.badasugi.link.PcSessionSummary
 import com.jeiel85.badasugi.link.PcTemplate
 import com.jeiel85.badasugi.record.RecorderState
-import com.jeiel85.badasugi.ui.BdCard
 import com.jeiel85.badasugi.ui.BdIcon
+import com.jeiel85.badasugi.ui.Board
 import com.jeiel85.badasugi.ui.Gap
 import com.jeiel85.badasugi.ui.HGap
 import com.jeiel85.badasugi.ui.IconAction
 import com.jeiel85.badasugi.ui.ProgressLine
 import com.jeiel85.badasugi.ui.QuietButton
-import com.jeiel85.badasugi.ui.RecordButton
+import com.jeiel85.badasugi.ui.RecordSlab
 import com.jeiel85.badasugi.ui.SectionLabel
 import com.jeiel85.badasugi.ui.StateText
 import com.jeiel85.badasugi.ui.Tabular
@@ -289,28 +291,29 @@ fun HomeScreen(
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                    ) {
                     if (shown.isEmpty()) {
                         item {
                             Gap(6.dp)
-                            Text(
+                            if (list.isEmpty() && query.isBlank()) Board(
+                                "말하면,\n받아 적어요.", "아래 버튼을 눌러 회의 · 대화 · 모임을 녹음해 보세요.",
+                                Modifier.widthIn(max = 560.dp),
+                            ) else Text(
                                 when {
                                     searching -> "찾는 중이에요…"
                                     query.isNotBlank() -> "'${query.trim()}' 이(가) 들어간 녹음이 없어요"
-                                    list.isEmpty() -> "아직 녹음이 없어요. 아래 버튼을 눌러 회의 · 대화 · 모임을 녹음해 보세요."
                                     else -> "여기에 해당하는 녹음이 없어요"
                                 },
                                 style = MaterialTheme.typography.bodyMedium, color = bd.muted,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(vertical = 8.dp),
                             )
                         }
                     }
                     // 날짜별로 묶는다 — 줄에는 시각만
                     shown.groupBy { dayLabel(it.createdAt) }.forEach { (day, rs) ->
                         item(key = "day-$day") {
-                            Gap(6.dp)
-                            SectionLabel(day)
+                            Gap(10.dp)
+                            DayHead(day)
                         }
                         items(rs, key = { it.id }) { r ->
                             // 보이는 줄만 읽는다. 목록이 바뀔 때마다 파일이 그대로인지 다시 본다
@@ -380,7 +383,7 @@ private fun PcChip(links: List<PcLink>, preferred: String?, onClick: () -> Unit)
         Modifier
             .padding(end = 2.dp)
             .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(bd.surface)
             .clickable(onClick = onClick)
             .semantics { contentDescription = "$text — PC 연결 설정" }
@@ -399,7 +402,7 @@ private fun PcChip(links: List<PcLink>, preferred: String?, onClick: () -> Unit)
 @Composable
 private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(999.dp)).background(bd.sunken).padding(start = 14.dp, end = 4.dp),
+        modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(bd.sunken).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BdIcon(R.drawable.ic_search, null, tint = bd.muted, size = 18.dp)
@@ -436,7 +439,7 @@ private fun FilterChips(links: List<PcLink>, selected: String, onSelect: (String
             val on = id == selected
             Surface(
                 onClick = { onSelect(id) },
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (on) bd.accentSoft else bd.surface,
                 border = BorderStroke(1.dp, if (on) bd.accent else bd.lineStrong),
                 modifier = Modifier.heightIn(min = 36.dp),
@@ -460,29 +463,28 @@ private fun PcRecordList(
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "연결한 PC 에서 받아 적은 기록이에요",
-                    style = MaterialTheme.typography.bodySmall, color = bd.muted, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = bd.muted, modifier = Modifier.weight(1f),
                 )
                 IconAction(R.drawable.ic_refresh, "새로 고침", onRefresh, enabled = !loading)
             }
             if (loading && records.isEmpty()) ProgressLine(null)
             error?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn, modifier = Modifier.padding(4.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn, modifier = Modifier.padding(vertical = 4.dp))
             }
             if (!loading && shown.isEmpty()) {
                 Text(
                     if (q.isNotEmpty()) "'${query.trim()}' 이(가) 들어간 기록이 없어요" else "PC 에 받아 적은 기록이 없어요",
-                    style = MaterialTheme.typography.bodyMedium, color = bd.muted, modifier = Modifier.padding(4.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = bd.muted, modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
         }
         items(shown, key = { "${it.pcId}/${it.s.id}" }) { p ->
-            BdCard(Modifier.fillMaxWidth(), onClick = { onOpen(p.pcId, p.s.id) }) {
+            ListRow({ onOpen(p.pcId, p.s.id) }) {
                 Text(p.s.title.ifEmpty { p.s.startedAt }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Gap(4.dp)
                 Text(
@@ -501,6 +503,22 @@ private fun PcRecordList(
     }
 }
 
+/** 날짜 묶음 머리 — 짧은 제목 아래 굵은 선 하나 */
+@Composable
+private fun DayHead(day: String) {
+    SectionLabel(day)
+    HorizontalDivider(thickness = 2.dp, color = bd.text)
+}
+
+/** 목록의 한 줄: 카드로 띄우지 않고 가는 선으로 나눈다 */
+@Composable
+private fun ListRow(onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), content = content)
+        HorizontalDivider(color = bd.line)
+    }
+}
+
 @Composable
 internal fun RecordingRow(
     r: Recording,
@@ -511,7 +529,7 @@ internal fun RecordingRow(
     onClick: () -> Unit,
 ) {
     val named = aiTitle(r.title)
-    BdCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    ListRow(onClick) {
         Text(
             named ?: "${fmtTime(r.createdAt)} 녹음",
             style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -529,7 +547,7 @@ internal fun RecordingRow(
                 modifier = Modifier.weight(1f),
             )
             if (r.marks.isNotEmpty()) {
-                BdIcon(R.drawable.ic_star_filled, "중요 표시 ${r.marks.size}곳", tint = bd.warn, size = 13.dp)
+                BdIcon(R.drawable.ic_star_filled, "중요 표시 ${r.marks.size}곳", tint = bd.star, size = 14.dp)
                 Text(" ${r.marks.size}", style = MaterialTheme.typography.labelSmall.merge(Tabular), color = bd.warn)
                 HGap(8.dp)
             }
@@ -549,14 +567,14 @@ internal fun RecordingRow(
         }
         onRetry?.let {
             Gap(2.dp)
-            QuietButton(retryLabel, it)
+            QuietButton(retryLabel, it, flush = true)
         }
     }
 }
 
 /**
- * 아래 녹음 자리: 쉴 때는 녹음 버튼(과 PC 로 저절로 보낼 때 녹음 종류),
- * 녹음 중 화면을 접어 두었으면 '녹음 중' 줄 — 누르면 녹음 화면을 다시 편다
+ * 아래 녹음 자리: 쉴 때는 '녹음하기' 종이띠(와 PC 로 저절로 보낼 때 녹음 종류),
+ * 녹음 중 화면을 접어 두었으면 '녹음 중' 빨간 종이띠 — 누르면 녹음 화면을 다시 편다
  */
 @Composable
 internal fun RecordDock(
@@ -566,7 +584,8 @@ internal fun RecordDock(
 ) {
     Surface(color = bd.bg) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider(color = bd.line)
+            HorizontalDivider(color = bd.lineStrong)
+            val slab = Modifier.padding(top = 12.dp, bottom = 16.dp)
             if (rec is RecorderState.Recording) {
                 var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
                 LaunchedEffect(rec.id) {
@@ -575,29 +594,24 @@ internal fun RecordDock(
                         delay(250)
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(horizontal = 20.dp, vertical = 14.dp)
-                        .semantics { contentDescription = "녹음 화면 펼치기" },
-                    verticalAlignment = Alignment.CenterVertically,
+                RecordSlab(
+                    if (rec.paused) bd.mark else bd.recPaper, if (rec.paused) bd.onMark else Color.White, "녹음 화면 펼치기", onExpand,
+                    slab.widthIn(max = 420.dp).fillMaxWidth(0.9f),
                 ) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (rec.paused) bd.muted else bd.rec))
+                    Text(if (rec.paused) "잠시 멈췄어요" else "녹음 중이에요", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(fmtClock(rec.elapsed(now)), style = MaterialTheme.typography.headlineMedium)
                     HGap(10.dp)
-                    Text(
-                        if (rec.paused) "잠시 멈췄어요" else "녹음 중이에요",
-                        style = MaterialTheme.typography.titleSmall, color = if (rec.paused) bd.text2 else bd.rec,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(fmtClock(rec.elapsed(now)), style = MaterialTheme.typography.titleMedium.merge(Tabular), color = bd.text)
-                    HGap(6.dp)
-                    BdIcon(R.drawable.ic_chevron_up, null, tint = bd.muted, size = 18.dp)
+                    BdIcon(R.drawable.ic_chevron_up, null, tint = LocalContentColor.current)
                 }
             } else {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    auto?.let { a ->
-                        AutoSendLine(a, onKind)
-                        Gap(6.dp)
-                    }
-                    RecordButton(false, onRecord)
+                auto?.let { a ->
+                    Gap(8.dp)
+                    AutoSendLine(a, onKind, Modifier.padding(start = 10.dp))
+                }
+                RecordSlab(bd.accent, bd.onAccent, "녹음하기", onRecord, slab.widthIn(max = 320.dp).fillMaxWidth(0.72f)) {
+                    BdIcon(R.drawable.ic_mic, null, tint = LocalContentColor.current, size = 28.dp)
+                    HGap(14.dp)
+                    Text("녹음하기", style = MaterialTheme.typography.headlineMedium)
                 }
             }
         }
@@ -606,15 +620,15 @@ internal fun RecordDock(
 
 /** 녹음 종류 고르기 + 끝나면 보낼 PC — 녹음 중에도 바꿀 수 있다(끝날 때 고른 종류로 보낸다) */
 @Composable
-internal fun AutoSendLine(a: AutoSend, onKind: (String, String) -> Unit) {
+internal fun AutoSendLine(a: AutoSend, onKind: (String, String) -> Unit, modifier: Modifier = Modifier, color: Color = bd.accent) {
     var open by remember { mutableStateOf(false) }
     val current = a.kinds.firstOrNull { it.id == a.kindId }?.name ?: a.kindName
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier) {
         if (a.kinds.isNotEmpty()) {
             Box {
                 Text(
                     "녹음 종류 · ${current ?: "PC 의 기본 종류"} ▾",
-                    style = MaterialTheme.typography.bodyMedium, color = bd.accent,
+                    style = MaterialTheme.typography.labelLarge, color = color,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 )
@@ -629,7 +643,7 @@ internal fun AutoSendLine(a: AutoSend, onKind: (String, String) -> Unit) {
             }
         }
         a.pcLabel?.let {
-            Text("끝나면 $it 로 보내요", style = MaterialTheme.typography.bodySmall, color = bd.muted)
+            Text("끝나면 $it 로 보내요", style = MaterialTheme.typography.bodySmall, color = bd.muted, modifier = Modifier.padding(horizontal = 10.dp))
         }
     }
 }

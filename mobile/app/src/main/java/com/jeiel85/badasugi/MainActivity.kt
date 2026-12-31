@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AColor
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -42,8 +43,10 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(dark) {
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(AColor.TRANSPARENT, AColor.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LightBd.bg.toArgb(), DarkBd.bg.toArgb()) { dark },
                 )
+                // 3버튼 내비게이션에서 시스템이 덧칠하는 흰 띠를 빼고 종이 색이 끝까지 이어지게
+                if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
                 window.setBackgroundDrawable(ColorDrawable((if (dark) DarkBd else LightBd).bg.toArgb()))
                 onDispose {}
             }
@@ -77,9 +80,5 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RECORDING = "recording"
-
-        /** enableEdgeToEdge 기본값과 같은 내비게이션 막대 덧칠 (3버튼 내비게이션일 때만 보인다) */
-        private val LIGHT_SCRIM = AColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
-        private val DARK_SCRIM = AColor.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

@@ -584,7 +584,7 @@ pub fn link_pair_qr(app: AppHandle) -> Result<PairQr, String> {
         .render::<qrcode::render::svg::Color>()
         .min_dimensions(220, 220)
         .quiet_zone(true)
-        .dark_color(qrcode::render::svg::Color("#1c1917"))
+        .dark_color(qrcode::render::svg::Color("#10261d"))
         .light_color(qrcode::render::svg::Color("#ffffff"))
         .build();
     Ok(PairQr { svg, url, expires_in: CODE_TTL.as_secs() })

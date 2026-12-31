@@ -13,7 +13,7 @@
 
 녹음 중에는 잠시 멈추고 이어서 녹음할 수 있고(`RecorderService` 의 PAUSE · RESUME, 녹음 길이에서 멈춘 시간은 뺀다), 중요한 곳을 표시하면 녹음에 시각이 남는다(`Recording.marks` — 상세 화면 재생 막대의 눈금).
 
-디자인은 저장소 루트의 [`DESIGN.md`](../DESIGN.md)(조용한 지면)를 따른다. 밝은 · 어두운 테마는 설정 › 화면에서 고른다(`Settings.theme`, 기본은 휴대폰 설정 따라).
+디자인은 저장소 루트의 [`DESIGN.md`](../DESIGN.md)(색종이)를 따른다. 밝은 · 어두운 테마는 설정 › 화면에서 고른다(`Settings.theme`, 기본은 휴대폰 설정 따라).
 
 ## 빌드
 
@@ -102,4 +102,4 @@ src/main/cpp/           whisper_jni.cpp(JNI 다리) · CMakeLists.txt(whisper.cp
 
 ## 아이콘
 
-`app/src/main/res/drawable/ic_launcher_foreground.xml` · `ic_launcher_monochrome.xml` · `mipmap-anydpi-v26/ic_launcher.xml` — 지금은 벡터로 그린 임시 아이콘(잉크 블루 바탕 + 흰 기호)이다. 바꿀 때는 같은 파일 이름으로 덮어쓴다.
+`app/src/main/res/drawable/ic_launcher_foreground.xml` · `ic_launcher_monochrome.xml` · `mipmap-anydpi-v26/ic_launcher.xml` — 칠판 초록 바탕에 소리(선 막대)가 글(누운 줄)이 되는 기호다. 원본은 `assets/brand/android-foreground.svg` · `android-monochrome.svg`, 바꿀 때는 같은 파일 이름으로 덮어쓴다.

@@ -108,7 +108,7 @@ private fun Choice(@DrawableRes icon: Int, title: String, note: String, primary:
     val fg = if (primary) onAccent else bd.text
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (primary) bd.accent else bd.surface,
         border = if (primary) null else BorderStroke(1.dp, bd.lineStrong),
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),

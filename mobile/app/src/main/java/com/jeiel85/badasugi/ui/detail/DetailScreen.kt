@@ -50,12 +50,11 @@ import com.jeiel85.badasugi.ui.BdCard
 import com.jeiel85.badasugi.ui.Gap
 import com.jeiel85.badasugi.ui.HGap
 import com.jeiel85.badasugi.ui.IconAction
-import com.jeiel85.badasugi.ui.NoteBox
 import com.jeiel85.badasugi.ui.ProgressLine
 import com.jeiel85.badasugi.ui.QuietButton
 import com.jeiel85.badasugi.ui.SecondaryButton
 import com.jeiel85.badasugi.ui.SectionLabel
-import com.jeiel85.badasugi.ui.SpeakerDot
+import com.jeiel85.badasugi.ui.SpeakerTag
 import com.jeiel85.badasugi.ui.StateText
 import com.jeiel85.badasugi.ui.Tabular
 import com.jeiel85.badasugi.ui.TopBar
@@ -100,11 +99,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import com.jeiel85.badasugi.ui.fmtDate
 import com.jeiel85.badasugi.ui.fmtDuration
 import com.jeiel85.badasugi.ui.theme.bd
-import com.jeiel85.badasugi.ui.theme.speakerColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -299,7 +298,7 @@ private fun StatusCard(r: Recording, linked: Boolean, onPhone: () -> Unit, onPc:
     }
 }
 
-/** 밑줄 탭 (요약 · 받아 적은 글) — 먹색 밑줄 하나, 나머지는 회색 */
+/** 밑줄 탭 (요약 · 받아 적은 글) — accent 밑줄 하나, 나머지는 흐리게 */
 @Composable
 internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
@@ -312,7 +311,7 @@ internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) 
                         color = if (i == selected) bd.text else bd.muted,
                         modifier = Modifier.padding(vertical = 10.dp),
                     )
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (i == selected) bd.accent else Color.Transparent))
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(if (i == selected) bd.accent else Color.Transparent))
                 }
             }
         }
@@ -322,20 +321,20 @@ internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) 
 
 @Composable
 internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean, active: Boolean = false, onClick: (() -> Unit)? = null) {
+    val soft = bd.accentSoft
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(if (active) bd.accentSoft else Color.Transparent)
+        // 글은 화면 제목과 같은 선에 두고, 듣는 중인 줄의 바탕만 양옆으로 8dp 넓힌다
+        Modifier.fillMaxWidth()
+            .drawBehind {
+                if (active) drawRoundRect(soft, Offset(-8.dp.toPx(), 0f), Size(size.width + 16.dp.toPx(), size.height), CornerRadius(8.dp.toPx()))
+            }
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "여기부터 듣기", onClick = onClick) else Modifier)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
     ) {
         if (showSpeaker) {
             Gap(6.dp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SpeakerDot(speakerColor(l.speakerNo))
-                HGap(6.dp)
-                Text(l.speaker.orEmpty(), style = MaterialTheme.typography.labelLarge, color = bd.text)
-            }
-            Gap(2.dp)
+            SpeakerTag(l.speaker.orEmpty(), l.speakerNo)
+            Gap(4.dp)
         }
         Row {
             Text(fmtClock(l.startMs), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = if (active) bd.accent else bd.muted, modifier = Modifier.width(52.dp).padding(top = 4.dp))
@@ -446,19 +445,19 @@ internal fun PlayerBar(p: PlayerState, marks: List<Long>, fallbackDur: Long) {
                 TextAction("−10", "10초 뒤로", enabled = p.available) { p.skip(-10_000) }
                 HGap(4.dp)
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(if (p.available) bd.text else bd.muted)
+                    Modifier.size(52.dp).clip(CircleShape).background(if (p.available) bd.accent else bd.muted)
                         .clickable(enabled = p.available) { p.toggle() }
                         .semantics { contentDescription = if (p.playing) "멈춤" else "재생" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    BdIcon(if (p.playing) R.drawable.ic_pause else R.drawable.ic_play, null, tint = bd.bg, size = 22.dp)
+                    BdIcon(if (p.playing) R.drawable.ic_pause else R.drawable.ic_play, null, tint = if (p.available) bd.onAccent else bd.bg, size = 22.dp)
                 }
                 HGap(4.dp)
                 TextAction("+10", "10초 앞으로", enabled = p.available) { p.skip(10_000) }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     Surface(
                         onClick = { p.nextSpeed() }, enabled = p.available,
-                        shape = RoundedCornerShape(999.dp), color = bd.surface, border = BorderStroke(1.dp, bd.lineStrong),
+                        shape = RoundedCornerShape(8.dp), color = bd.surface, border = BorderStroke(1.dp, bd.lineStrong),
                         modifier = Modifier.semantics { contentDescription = "재생 속도 ${speedLabel(p.speed)}" },
                     ) {
                         Text(speedLabel(p.speed), style = MaterialTheme.typography.labelMedium.merge(Tabular), color = bd.text,
@@ -497,7 +496,8 @@ private fun SeekBar(
 ) {
     val track = bd.lineStrong
     val fill = bd.accent
-    val mark = bd.warn
+    val mark = bd.star
+    val knob = bd.text
     val now = fraction.coerceIn(0f, 1f)
     Canvas(
         modifier.height(28.dp)
@@ -531,15 +531,16 @@ private fun SeekBar(
             },
     ) {
         val cy = size.height / 2
-        val h = 4.dp.toPx()
+        val h = 8.dp.toPx()
         val f = fraction.coerceIn(0f, 1f)
-        drawRoundRect(track, Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h / 2))
-        drawRoundRect(fill, Offset(0f, cy - h / 2), Size(size.width * f, h), CornerRadius(h / 2))
+        drawRect(track, Offset(0f, cy - h / 2), Size(size.width, h))
+        drawRect(fill, Offset(0f, cy - h / 2), Size(size.width * f, h))
         marks.forEach { m ->
             val x = size.width * m.coerceIn(0f, 1f)
-            drawRoundRect(mark, Offset(x - 1.5.dp.toPx(), cy - 5.dp.toPx()), Size(3.dp.toPx(), 10.dp.toPx()), CornerRadius(1.dp.toPx()))
+            drawRect(mark, Offset(x - 2.dp.toPx(), cy - 10.dp.toPx()), Size(4.dp.toPx(), 20.dp.toPx()))
         }
-        drawCircle(fill, 7.dp.toPx(), Offset(size.width * f, cy))
+        val k = 8.dp.toPx()
+        drawRoundRect(knob, Offset((size.width * f - k / 2).coerceIn(0f, size.width - k), cy - 11.dp.toPx()), Size(k, 22.dp.toPx()), CornerRadius(2.dp.toPx()))
     }
 }
 
