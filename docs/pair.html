@@ -11,9 +11,11 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#0f231c; --surface:#173027; --line:rgba(239,245,239,.24); --text:#eff5ef; --text2:#c5d3c9; --muted:#93a89b; --accent:#ffd84a; --on-accent:#10261d; } }
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text); font-family:Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; line-height:1.65; word-break:keep-all; }
-  main { width:min(420px, 100% - 40px); padding:32px 0; }
-  .logo { display:block; width:56px; height:56px; }
-  h1 { font-family:"Paperlogy", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-size:34px; font-weight:800; letter-spacing:-.015em; line-height:1.2; margin:22px 0 12px; }
+  main { width:min(420px, 100% - 40px); padding:24px 0; }
+  .brand { display:flex; align-items:center; gap:10px; font-family:"Paperlogy", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-weight:800; font-size:19px; }
+  .logo { display:block; width:32px; height:32px; }
+  .art { display:block; width:100%; height:auto; margin-top:16px; border-radius:10px; }
+  h1 { font-family:"Paperlogy", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-size:34px; font-weight:800; letter-spacing:-.015em; line-height:1.2; margin:20px 0 10px; }
   p { color:var(--text2); font-size:16px; margin:0 0 20px; }
   .pc { display:inline-block; padding:8px 34px 10px 16px; margin-bottom:20px; background:#ffd84a; color:#10261d; font-size:18px; clip-path:polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
   .pc[hidden] { display:none; }
@@ -28,7 +30,8 @@
 </head>
 <body>
 <main>
-  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f5c43"/><rect x="12" y="25" width="7" height="14" rx="1" fill="#fff"/><rect x="23" y="16" width="7" height="32" rx="1" fill="#ffd84a"/><path d="M34 20h18l-3 9H34z" fill="#fff"/><path d="M34 35h13l-3 9H34z" fill="#ff7a2f"/></svg>
+  <div class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f5c43"/><rect x="12" y="25" width="7" height="14" rx="1" fill="#fff"/><rect x="23" y="16" width="7" height="32" rx="1" fill="#ffd84a"/><path d="M34 20h18l-3 9H34z" fill="#fff"/><path d="M34 35h13l-3 9H34z" fill="#ff7a2f"/></svg><span>받아쓰기</span></div>
+  <img class="art" src="assets/art-phone.webp" width="960" height="535" alt="">
   <h1>휴대폰을 PC 와 연결해요</h1>
   <p>받아쓰기 휴대폰 앱이 있으면 아래 단추로 바로 연결돼요. 앱이 없으면 먼저 설치한 뒤 PC 의 QR 을 앱에서 다시 찍어 주세요.</p>
   <div class="pc" id="pc" hidden></div>
