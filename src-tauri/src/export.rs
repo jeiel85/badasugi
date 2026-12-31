@@ -14,8 +14,8 @@ use std::io::Write as _;
 use crate::session::{fmt_dur, fmt_time, star_note, SessionDoc, TrMode};
 use crate::share::{self, Kind};
 
-/// 화자 색 (화면 ui/app.js 의 `COLORS` 와 같은 차례)
-const COLORS: [&str; 10] = ["5b74d6", "2f9a8c", "c08a3e", "b0628c", "6f9440", "8a6fc6", "3f8cbf", "c46b4f", "7d8291", "9c8a3a"];
+/// 화자 색 (화면 ui/style.css 의 --p0…--p9 와 같은 차례 — 흰 종이 위 글자라 밝은 색은 짙게)
+const COLORS: [&str; 10] = ["2b63f0", "b34700", "c2326f", "4b7a12", "6a48d8", "0b6f9e", "0c7f72", "8a6200", "b0256b", "8f5a31"];
 /// 화자가 없는 문단의 색
 const NO_SPEAKER: &str = "8a8a99";
 

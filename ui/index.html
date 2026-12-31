@@ -11,7 +11,7 @@
     <!-- 타이틀바 (창 끌기 영역) -->
     <header class="titlebar" data-tauri-drag-region>
       <div class="brand" data-tauri-drag-region>
-        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#3358d4"/><g fill="#fff"><rect x="14" y="26" width="6" height="12" rx="3"/><rect x="24" y="20" width="6" height="24" rx="3"/><rect x="34" y="22" width="16" height="6" rx="3"/><rect x="34" y="36" width="12" height="6" rx="3"/></g></svg>
+        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f5c43"/><rect x="12" y="25" width="7" height="14" rx="1" fill="#fff"/><rect x="23" y="16" width="7" height="32" rx="1" fill="#ffd84a"/><path d="M34 20h18l-3 9H34z" fill="#fff"/><path d="M34 35h13l-3 9H34z" fill="#ff7a2f"/></svg>
         <span data-tauri-drag-region>받아쓰기</span>
       </div>
       <div class="tb-actions">
@@ -105,16 +105,18 @@
       </div>
 
       <div class="empty" id="empty">
-        <div class="empty-art" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span>
+        <!-- 칠판: 선 종이띠(소리)가 오른쪽에서 누워 글줄이 된다 -->
+        <div class="board">
+          <h2>말하면,<br />받아 적어요.</h2>
+          <svg class="strips" viewBox="0 0 400 128" aria-hidden="true"><rect class="b" style="--i:0" x="0.0" y="89.6" width="7" height="38.4" fill="#2b63f0"/><rect class="b" style="--i:1" x="11.0" y="50.6" width="7" height="77.4" fill="#2b63f0"/><rect class="b" style="--i:2" x="22.0" y="45.0" width="7" height="83.0" fill="#2b63f0"/><rect class="b" style="--i:3" x="33.0" y="80.9" width="7" height="47.1" fill="#2b63f0"/><rect class="b" style="--i:4" x="44.0" y="86.2" width="7" height="41.8" fill="#2b63f0"/><rect class="b" style="--i:5" x="55.0" y="68.9" width="7" height="59.1" fill="#ff7a2f"/><rect class="b" style="--i:6" x="66.0" y="49.6" width="7" height="78.4" fill="#ff7a2f"/><rect class="b" style="--i:7" x="77.0" y="54.6" width="7" height="73.4" fill="#ff7a2f"/><rect class="b" style="--i:8" x="88.0" y="76.2" width="7" height="51.8" fill="#ff7a2f"/><rect class="b" style="--i:9" x="99.0" y="22.7" width="7" height="105.3" fill="#ff7a2f"/><rect class="b" style="--i:10" x="110.0" y="25.1" width="7" height="102.9" fill="#ff7a2f"/><rect class="b" style="--i:11" x="121.0" y="66.5" width="7" height="61.5" fill="#ff9cc2"/><rect class="b" style="--i:12" x="132.0" y="70.8" width="7" height="57.2" fill="#ff9cc2"/><rect class="b" style="--i:13" x="143.0" y="56.4" width="7" height="71.6" fill="#ff9cc2"/><rect class="b" style="--i:14" x="154.0" y="87.0" width="7" height="41.0" fill="#ff9cc2"/><rect class="b" style="--i:15" x="165.0" y="86.0" width="7" height="42.0" fill="#ff9cc2" transform="rotate(5 172.0 128)"/><rect class="b" style="--i:16" x="176.0" y="67.3" width="7" height="60.7" fill="#8ccb3f" transform="rotate(14 183.0 128)"/><rect class="b" style="--i:17" x="187.0" y="27.5" width="7" height="100.5" fill="#8ccb3f" transform="rotate(26 194.0 128)"/><rect class="b" style="--i:18" x="198.0" y="29.1" width="7" height="98.9" fill="#8ccb3f" transform="rotate(40 205.0 128)"/><rect class="b" style="--i:19" x="209.0" y="74.7" width="7" height="53.3" fill="#8ccb3f" transform="rotate(56 216.0 128)"/><path class="l" style="--i:0" d="M303.4 14.7h90.8l-5.5 17.3h-85.3z" fill="#ffd84a"/><path class="l" style="--i:1" d="M303.4 46.7h75.4l-5.5 17.3h-69.8z" fill="#ffffff"/><path class="l" style="--i:2" d="M303.4 78.7h87.0l-5.5 17.3h-81.4z" fill="#ffffff"/><path class="l" style="--i:3" d="M303.4 110.7h50.3l-5.5 17.3h-44.7z" fill="#ffffff"/></svg>
         </div>
-        <h2>회의를 받아 적을 준비가 됐어요</h2>
-        <p class="hint">아래 버튼이나 <kbd id="hotkey-hint">Ctrl+Alt+R</kbd> 로 시작하세요.<br />말하는 사람을 구분해서 바로 글로 옮겨 드려요.</p>
-        <p class="hint file-hint">녹음 파일은 창에 끌어다 놓거나 <button class="link" id="btn-open-file">파일 불러오기</button></p>
+        <div class="empty-in">
+        <p class="hint">아래 버튼이나 <kbd id="hotkey-hint">Ctrl+Alt+R</kbd> 로 시작하세요. 말하는 사람을 구분해서 바로 글로 옮겨 드려요. 녹음 파일은 창에 끌어다 놓거나 <button class="link" id="btn-open-file">파일 불러오기</button></p>
         <div class="setup" id="setup"></div>
         <div class="recent" id="recent" hidden>
           <div class="recent-head"><span>최근 회의</span><button class="link" id="btn-recent-all">전체 보기</button></div>
           <div class="recent-list" id="recent-list"></div>
+        </div>
         </div>
       </div>
 
@@ -186,12 +188,13 @@
 
     <!-- 하단 도크 -->
     <footer class="dock">
-      <button class="rec" id="btn-rec" title="녹음 시작/중지">
-        <span class="ring" id="rec-ring"></span>
-        <svg class="ic-mic"><use href="#i-mic"/></svg>
-        <span class="ic-stop"></span>
-      </button>
-      <div class="dock-mid">
+      <!-- 녹음 자리: 창 왼쪽 끝에서 나온 종이띠 하나 — 단추 · 시간 · 소리 크기가 같이 있다 -->
+      <div class="rec-slab" id="rec-slab">
+        <button class="rec" id="btn-rec" title="녹음 시작/중지">
+          <svg class="ic-mic"><use href="#i-mic"/></svg>
+          <span class="ic-stop"></span>
+          <span class="rec-label" id="rec-label">받아쓰기 시작</span>
+        </button>
         <div class="dock-row">
           <span class="timer" id="timer">00:00</span>
           <span class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -199,10 +202,14 @@
           <span class="fprog" id="fprog" hidden><i id="fprog-bar"></i></span>
           <button class="link watch-stop" id="btn-watch-stop" hidden title="이 파일 받아쓰기를 멈춰요 — 받아 적은 데까지 기록에 남기고 다시 받아 적지 않아요">멈추기</button>
         </div>
-        <button class="source" id="btn-source" title="입력 소리 선택">
-          <svg><use href="#i-mic"/></svg><span id="source-label">마이크</span><svg class="chev"><use href="#i-chevron"/></svg>
-        </button>
       </div>
+      <div class="dock-ctl">
+        <button class="icon-btn" id="btn-pause" title="일시정지 · 이어서" hidden><svg><use href="#i-pause"/></svg></button>
+        <button class="icon-btn star-btn" id="btn-star" title="중요 표시 ⭐ — 지금 말하는 곳" hidden><i class="star-ic" aria-hidden="true">⭐</i></button>
+      </div>
+      <button class="source" id="btn-source" title="입력 소리 선택">
+        <svg><use href="#i-mic"/></svg><span id="source-label">마이크</span><svg class="chev"><use href="#i-chevron"/></svg>
+      </button>
       <!-- 다시 듣기: 막대를 옮기면 녹취록의 그 문장이 표시되고, 문장을 누르면 막대가 그 자리로 간다 -->
       <div class="player dock-play" id="player" hidden>
         <button class="icon-btn sm" id="pl-play" title="재생 · 멈춤 (Space)"><svg><use href="#i-play"/></svg></button>
@@ -223,8 +230,6 @@
         <svg><use href="#i-play"/></svg><span>녹음 파일이 없는 회의라 다시 들을 수 없어요</span><b>켜는 곳</b>
       </button>
       <div class="dock-actions">
-        <button class="icon-btn" id="btn-pause" title="일시정지 · 이어서" hidden><svg><use href="#i-pause"/></svg></button>
-        <button class="icon-btn star-btn" id="btn-star" title="중요 표시 ⭐ — 지금 말하는 곳" hidden><i class="star-ic" aria-hidden="true">⭐</i></button>
         <button class="icon-btn" id="btn-copy" title="전체 복사"><svg><use href="#i-copy"/></svg></button>
         <button class="icon-btn" id="btn-save" title="파일로 저장"><svg><use href="#i-download"/></svg></button>
         <button class="icon-btn" id="btn-ask" title="회의에 묻기 — AI 에게 이 회의 내용을 물어봐요"><svg><use href="#i-ask"/></svg></button>
@@ -561,7 +566,7 @@
             <h4>녹음 · 창</h4>
             <div class="set-group">
               <div class="row"><span>녹음 단축키<small id="hotkey-desc">어디서든 녹음을 시작하고 멈춰요</small></span><button type="button" class="keycap" id="opt-hotkey" title="눌러서 바꾸기"></button></div>
-              <div class="row"><span>중요 표시 단축키 ⭐<small id="star-hotkey-desc">지금 말하는 곳에 ⭐ · 요약이 꼭 다뤄요</small></span><button type="button" class="keycap" id="opt-star-hotkey" title="눌러서 바꾸기"></button></div>
+              <div class="row"><span>중요 표시 단축키<small id="star-hotkey-desc">지금 말하는 곳에 별표 · 요약이 꼭 다뤄요</small></span><button type="button" class="keycap" id="opt-star-hotkey" title="눌러서 바꾸기"></button></div>
               <label class="row"><span>항상 위에 표시<small>회의 화면 옆에 띄워 둘 때</small></span><input type="checkbox" class="switch" id="opt-top" /></label>
               <label class="row"><span>녹음 파일도 저장<small>문장을 눌러 다시 듣기 · 1시간 약 11MB</small></span><input type="checkbox" class="switch" id="opt-audio" /></label>
             </div>
@@ -665,7 +670,7 @@
 
           <section class="about">
             <div class="about-card">
-              <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#3358d4"/><g fill="#fff"><rect x="14" y="26" width="6" height="12" rx="3"/><rect x="24" y="20" width="6" height="24" rx="3"/><rect x="34" y="22" width="16" height="6" rx="3"/><rect x="34" y="36" width="12" height="6" rx="3"/></g></svg>
+              <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f5c43"/><rect x="12" y="25" width="7" height="14" rx="1" fill="#fff"/><rect x="23" y="16" width="7" height="32" rx="1" fill="#ffd84a"/><path d="M34 20h18l-3 9H34z" fill="#fff"/><path d="M34 35h13l-3 9H34z" fill="#ff7a2f"/></svg>
               <div class="about-text"><b>받아쓰기 <span id="app-version"></span></b><small id="about-update"></small></div>
               <button class="btn ghost sm" id="btn-check-update">업데이트 확인</button>
             </div>

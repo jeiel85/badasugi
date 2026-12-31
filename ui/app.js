@@ -37,8 +37,12 @@ const api = T ? {
 } : createMock();
 
 // 화자 색: 채도를 낮춘 차분한 색 — 이름 앞 점 · 칩 · 재생 막대의 표지로만 쓴다 (밝은 · 어두운 테마 모두에서 구분되게)
-const COLORS = ['#5b74d6', '#2f9a8c', '#c08a3e', '#b0628c', '#6f9440', '#8a6fc6', '#3f8cbf', '#c46b4f', '#7d8291', '#9c8a3a'];
-const spkColor = (s) => (s == null ? 'var(--muted)' : COLORS[s % COLORS.length]);
+// 화자의 색종이 — 색은 style.css 의 --p0…--p9 (밝은 · 어두운 테마가 다르다), 그 위의 글자색은 --pi0…--pi9
+const PAPERS = 10;
+const spkColor = (s) => (s == null ? 'var(--muted)' : `var(--p${s % PAPERS})`);
+const spkInk = (s) => (s == null ? 'var(--bg)' : `var(--pi${s % PAPERS})`);
+const spkVars = (s) => `--c:${spkColor(s)};--ci:${spkInk(s)}`;
+const setSpkVars = (el, s) => { el.style.setProperty('--c', spkColor(s)); el.style.setProperty('--ci', spkInk(s)); };
 const SOURCE_LABEL = { mic: '마이크', system: '시스템 소리', both: '마이크 + 시스템' };
 // 회의 시작 알림이 지켜볼 수 있는 앱 (meeting.rs 의 MATCHERS 와 같은 id)
 const MEET_APPS = [['zoom', 'Zoom'], ['teams', 'Teams'], ['browser', '브라우저'], ['webex', 'Webex'], ['slack', 'Slack'], ['discord', 'Discord'], ['kakaotalk', '카카오톡']];
@@ -282,8 +286,9 @@ function debounce(fn, ms) {
   return f;
 }
 
+const STAR_IC = '<i class="star-ic">⭐</i>';
 function md(src) {
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+  const inline = (s) => esc(s).replace(/⭐\uFE0F?/g, STAR_IC).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
   let html = '', list = false;
   for (const raw of String(src).split('\n')) {
     const line = raw.trimEnd();
@@ -380,7 +385,8 @@ function renderDoc() {
   const hasContent = items.length > 0;
   const showEmpty = !hasContent && S.rec === 'idle' && S.live;
   // 첫 화면이 다시 보일 때마다 최근 회의를 새로 읽는다 (방금 마친 회의 · 바꾼 제목이 들어가게)
-  if (showEmpty && $('#empty').hidden) renderRecent();
+  const emptyOpened = showEmpty && $('#empty').hidden;
+  if (emptyOpened) renderRecent();
   $('#empty').hidden = !showEmpty;
   $('#meta').hidden = !d || (!hasContent && S.rec === 'idle');
   renderSetup();
@@ -399,7 +405,7 @@ function renderDoc() {
     }
   }
   patchTranscript(tr, groups.map((g) => `
-    <div class="group" data-spk="${g.speaker ?? ''}" style="--c:${spkColor(g.speaker)}">
+    <div class="group" data-spk="${g.speaker ?? ''}" style="${spkVars(g.speaker)}">
       <div class="g-head"><span class="g-name" data-spk="${g.speaker ?? ''}" data-ids="${g.items.filter((x) => x.kind === 'u').map((x) => x.id).join(',')}" title="이름 바꾸기 · 화자 바꾸기">${esc(speakerName(d, g.speaker))}</span><span class="g-time">${fmt(g.startMs)}</span></div>
       ${g.items.map((it) => it.kind === 'u'
         ? `${uHtml(it, cms.byU.get(it.id))}${commentHtml(cms.byU.get(it.id))}`
@@ -422,7 +428,8 @@ function renderDoc() {
   renderPlLane();
   markPlaying(false);
   if (S.findQ) { updateFind(false); return; }
-  if (stick) pinBottom();
+  if (showEmpty) { if (emptyOpened) body.scrollTop = 0; } // 첫 화면은 칠판이 보이게 맨 위에서
+  else if (stick) pinBottom();
   else if (S.live && S.rec === 'recording') $('#jump').hidden = false;
 }
 
@@ -459,7 +466,7 @@ function renderMeta() {
       const x = showStats ? by.get(s) : null;
       const pct = x ? Math.round(x.share * 100) : null;
       const tip = x ? `${durLabel(x.ms)} 말함 (${pct}%) · 발언 ${x.turns}번 — 눌러서 말한 곳 표시 · 이름 바꾸기 · 합치기` : '말한 곳 표시 · 이름 바꾸기 · 다른 화자와 합치기';
-      return `<button class="spk-chip${s === S.spkSel ? ' sel' : ''}${x ? ' has-share' : ''}" data-spk="${s}" style="--c:${spkColor(s)};--share:${x ? (x.share * 100).toFixed(1) : 0}%" title="${esc(tip)}"><i></i>${esc(speakerName(d, s))}${x ? `<small class="spk-pct">${pct}%</small>` : ''}</button>`;
+      return `<button class="spk-chip${s === S.spkSel ? ' sel' : ''}" data-spk="${s}" style="${spkVars(s)}" title="${esc(tip)}"><i></i>${esc(speakerName(d, s))}${x ? `<small class="spk-pct">${pct}%</small>` : ''}</button>`;
     })
     .join('')
     + (showStats ? '<button class="link spk-stats-btn" id="btn-spk-stats" title="화자마다 말한 시간 · 비율 · 발언 수 · 가장 긴 발언">발언 통계</button>' : '')
@@ -514,7 +521,7 @@ function showStats(anchor) {
   const st = speakerStats(d);
   if (!d || !st.list.length) return;
   const rows = st.list.map((x) => `
-    <div class="st-row" style="--c:${spkColor(x.spk)}">
+    <div class="st-row" style="${spkVars(x.spk)}">
       <div class="st-name"><i></i><b>${esc(speakerName(d, x.spk))}</b><span>${Math.round(x.share * 100)}%</span></div>
       <div class="st-bar"><span style="width:${(x.share * 100).toFixed(1)}%"></span></div>
       <div class="st-nums"><span>${durLabel(x.ms)}</span><span>발언 ${x.turns}번</span>
@@ -642,11 +649,12 @@ function renderBanners(has) {
     const dur = S.liveDoc?.durationMs ? ` · ${durLabel(S.liveDoc.durationMs)}` : '';
     $('#ended-label').textContent = `${S.liveDoc?.sourceFile ? '파일 받아쓰기를' : '회의를'} 마쳤어요${dur} · 기록에 저장됨`;
   }
-  // 회의를 다시 보는 중(지난 회의 · 마친 회의)에는 녹음 도크를 한 줄로 줄인다
+  // 회의를 다시 보는 중(지난 회의 · 마친 회의)에는 녹음 자리를 작게 줄인다
   const review = S.rec === 'idle' && (!!v || ended);
   $('#app').classList.toggle('review', review);
   $('#btn-rec').title = watching() ? '녹음 시작 — 받아 적던 녹음 폴더 파일은 녹음을 마친 뒤 다시 받아 적어요'
     : review ? '새 회의 녹음 시작' : '녹음 시작/중지';
+  $('#rec-label').textContent = review ? '새 회의' : S.mini ? '받아쓰기' : '받아쓰기 시작';
   renderNoAudio();
 }
 
@@ -804,7 +812,6 @@ function tickTimer() {
 setInterval(() => { if (S.rec === 'recording' && !document.hidden) tickTimer(); }, 250);
 
 const meterBars = $$('#meter i');
-const ring = $('#rec-ring');
 function setLevel(rms) {
   const db = 20 * Math.log10(rms + 1e-6);
   const v = Math.min(1, Math.max(0, (db + 58) / 46));
@@ -813,11 +820,9 @@ function setLevel(rms) {
     const jitter = 0.75 + Math.random() * 0.5;
     b.style.height = `${4 + v * 16 * shape[i] * jitter}px`;
   });
-  ring.style.setProperty('--lv', (1 + v * 0.14).toFixed(3));
 }
 function resetLevel() {
   meterBars.forEach((b) => (b.style.height = '4px'));
-  ring.style.setProperty('--lv', 1);
 }
 
 /* ───────────── 이벤트 (백엔드) ───────────── */
@@ -1292,7 +1297,7 @@ function speakerMenu(anchor, spk, ids) {
   spk = +spk;
   const others = knownSpeakers(d).filter((s) => s !== spk);
   const pop = $('#pop-spk');
-  const item = (s, action) => `<button data-act="${action}" data-to="${s}"><i style="--c:${spkColor(s)}"></i>${esc(speakerName(d, s))}</button>`;
+  const item = (s, action) => `<button data-act="${action}" data-to="${s}"><i style="${spkVars(s)}"></i>${esc(speakerName(d, s))}</button>`;
   let html = `<button data-act="rename"><svg><use href="#i-pencil"/></svg>이름 바꾸기</button>`;
   // 칩에서 열면 맨 위에 그 화자의 발언 통계 (화자가 둘 이상일 때)
   const st = ids ? null : speakerStats(d);
@@ -1608,7 +1613,7 @@ function renderSpkbar() {
   if (bar.hidden) return;
   const gs = spkGroups();
   const i = gs.indexOf(spkCurEl()?.closest('.group'));
-  bar.style.setProperty('--c', spkColor(S.spkSel));
+  setSpkVars(bar, S.spkSel);
   $('#spkbar-name').textContent = speakerName(doc(), S.spkSel);
   $('#spkbar-count').textContent = i >= 0 ? `${i + 1}/${gs.length}` : `${gs.length}곳`;
 }
@@ -1864,12 +1869,12 @@ function memoComments(d) {
   return { list, byU };
 }
 
-// 녹취록의 문장 하나 — 중요 표시 ⭐ 가 붙어 있으면 앞에 ⭐ (고치기를 시작하면 글자만 남는다)
+// 녹취록의 문장 하나 — 중요 표시 ⭐ 가 붙어 있으면 앞에 ⭐, 글에는 형광펜 (고치기를 시작하면 글자만 남는다)
 function uHtml(it, cs) {
   const star = cs?.find(isStar);
   const mark = star ? `<span class="u-star" title="중요 표시 ${fmt(star.ms)} — 문장 도구의 ⭐ 로 뗄 수 있어요">⭐</span>` : '';
   const lat = it.latencyMs != null ? `<span class="lat">${(it.latencyMs / 1000).toFixed(1)}초</span>` : '';
-  return `<div class="u${star ? ' star' : ''}" data-id="${it.id}">${mark}${hl(it.text)}${lat}</div>`;
+  return `<div class="u${star ? ' star' : ''}" data-id="${it.id}">${mark}${star ? `<span class="hlt">${hl(it.text)}</span>` : hl(it.text)}${lat}</div>`;
 }
 // 문장 아래 코멘트 카드 — ⭐ 만 있는 중요 표시는 카드 없이 문장의 ⭐ 로만, ⭐ 뒤에 글이 있으면 ⭐ 코멘트로
 function commentHtml(cs) {
@@ -2013,14 +2018,15 @@ function renderCommentList(d) {
   const html = items.length
     ? items.map(({ u, ms, text: raw }) => {
       const note = starNote(raw);
-      const text = note == null ? raw : `⭐ ${note || '중요 표시'}`;
+      const text = note == null ? raw : note || '중요 표시';
+      const ic = note == null ? '' : `${STAR_IC} `;
       if (!u) {
-        return `<div class="cmt-item"><div class="cmt-meta"><span>${fmt(ms)}</span><span>· 아직 붙을 문장이 없어요</span></div><div class="cmt-text">${esc(text)}</div></div>`;
+        return `<div class="cmt-item"><div class="cmt-meta"><span>${fmt(ms)}</span><span>· 아직 붙을 문장이 없어요</span></div><div class="cmt-text">${ic}${esc(text)}</div></div>`;
       }
       const s = resolveSpk(d, u.speaker);
-      return `<button class="cmt-item" data-goto="${u.id}" style="--c:${spkColor(s)}" title="녹취록에서 이 문장 보기">
+      return `<button class="cmt-item" data-goto="${u.id}" style="${spkVars(s)}" title="녹취록에서 이 문장 보기">
         <div class="cmt-meta"><b>${esc(speakerName(d, s))}</b><span>${fmt(ms)}</span></div>
-        <div class="cmt-src">${esc(u.text)}</div><div class="cmt-text">${esc(text)}</div></button>`;
+        <div class="cmt-src">${esc(u.text)}</div><div class="cmt-text">${ic}${esc(text)}</div></button>`;
     }).join('')
     : '<div class="n-empty"><svg><use href="#i-comment"/></svg><b>아직 코멘트가 없어요</b><p>녹취록 문장에 마우스를 올리고 \'코멘트\'를 누르거나<br>메모에 <code>[12:34]</code> 처럼 시각으로 시작하는 줄을 쓰면<br>그 시각 문장에 코멘트로 붙어요.</p></div>';
   if (html !== cmtShown) { $('#cmt-list').innerHTML = html; cmtShown = html; }
@@ -2266,7 +2272,7 @@ function openComment(id, anchor, line = null) {
   const c = line != null ? mine.find((x) => x.from === line) || mine[0] : mine[0];
   const s = resolveSpk(d, u.speaker);
   const q = $('#cmt-quote');
-  q.style.setProperty('--c', spkColor(s));
+  setSpkVars(q, s);
   q.innerHTML = `<b>${esc(speakerName(d, s))}</b><span>${fmt(c ? c.ms : u.startMs)}</span><p>${esc(u.text)}</p>`;
   const cur = c?.text || '';
   const ta = $('#cmt-input');
@@ -2516,7 +2522,7 @@ function showPopover(pop, anchor, align = 'left', below = false) {
     const down = appR.height - a.bottom - 14, up = a.top - 14;
     if (h > down && h > up) pop.style.maxHeight = `${Math.max(down, up, 120)}px`;
   }
-  const p = pop.getBoundingClientRect();
+  const p = { width: pop.offsetWidth, height: pop.offsetHeight }; // 뜨는 애니메이션의 크기 변화에 흔들리지 않게
   let left = align === 'right' ? a.right - p.width : a.left;
   left = Math.max(8, Math.min(left, appR.width - p.width - 8));
   pop.style.left = `${left}px`;
@@ -4145,7 +4151,7 @@ plTrack.addEventListener('mousemove', (e) => {
     const t = (Math.min(Math.max(e.clientX - r.left - 6, 0), r.width - 12) / (r.width - 12)) * dur;
     const u = d.utterances.find((x) => t >= x.startMs - 300 && t <= x.endMs + 300);
     const s = u ? resolveSpk(d, u.speaker) : null;
-    html = `<time>${fmt(t)}</time>${u ? `<b style="color:${spkColor(s)}">${esc(speakerName(d, s))}</b>${esc(u.text)}` : ''}`;
+    html = `<time>${fmt(t)}</time>${u ? `<b style="background:${spkColor(s)};color:${spkInk(s)}">${esc(speakerName(d, s))}</b>${esc(u.text)}` : ''}`;
   }
   plTip.innerHTML = html;
   plTip.hidden = false;
@@ -4299,9 +4305,12 @@ function noAudioHint() {
   toast(S.settings?.saveAudio ? why : `${why}\n${how}`, '', 6500);
 }
 
+// 알림(토스트 · 제안)은 도크 바로 위에 띄운다 — 도크 높이는 창 너비 · 재생 막대에 따라 다르다
+new ResizeObserver(([e]) => $('#app').style.setProperty('--dock-h', `${Math.round(e.borderBoxSize[0].blockSize)}px`)).observe($('.dock'));
+
 /* ───────────── 미니 창 ───────────── */
 // 미니 창에서는 도크 빈 곳을 잡고 끌어 옮긴다 (큰 창에서는 더블클릭 최대화를 막으려고 끈다)
-const DRAG_TARGETS = ['.dock', '.dock-mid', '.dock-row', '#timer', '#meter', '#mini-cap', '#paused-tag', '#fprog'];
+const DRAG_TARGETS = ['.dock', '.rec-slab', '.dock-row', '#timer', '#meter', '#mini-cap', '#paused-tag', '#fprog'];
 function setMini(on) {
   S.mini = on;
   $('#app').classList.toggle('mini', on);
@@ -5246,7 +5255,7 @@ let hotkeyCapturing = false;
 const keycaps = (keys) => keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('<i>+</i>');
 const HOTKEYS = [
   { key: 'hotkey', label: '녹음', btn: $('#opt-hotkey'), desc: $('#hotkey-desc'), text: '어디서든 녹음을 시작하고 멈춰요' },
-  { key: 'starHotkey', label: '중요 표시', btn: $('#opt-star-hotkey'), desc: $('#star-hotkey-desc'), text: '지금 말하는 곳에 ⭐ · 요약이 꼭 다뤄요' },
+  { key: 'starHotkey', label: '중요 표시', btn: $('#opt-star-hotkey'), desc: $('#star-hotkey-desc'), text: '지금 말하는 곳에 별표 · 요약이 꼭 다뤄요' },
   { key: 'dictationHotkey', label: '말로 입력', btn: $('#opt-dictate-hotkey'), desc: $('#dictate-hotkey-desc'), text: '누른 채 말하기 · 톡 누르면 손을 떼고 말해도 돼요' },
 ];
 function renderHotkeyField(f, note) {
@@ -5606,7 +5615,7 @@ function createMock() {
       if (cmd === 'link_status') return { enabled: st.settings.linkEnabled, running: !!st.settings.linkEnabled, port: st.settings.linkPort, problem: null, addresses: ['100.101.2.3'], devices: [{ id: 'p1', name: 'Galaxy S24', alias: st.linkAlias || '', platform: 'android', pairedAt: '2026-12-01 09:10', lastSeen: '2026-12-05 14:02', alerts: true }], pcName: st.pcAlias || 'DESKTOP-DEMO', pcHostName: 'DESKTOP-DEMO' };
       if (cmd === 'link_rename') { const a = String(args.alias || '').trim().slice(0, 60); st.linkAlias = a === 'Galaxy S24' ? '' : a; return; }
       if (cmd === 'link_rename_pc') { const a = String(args.alias || '').trim().slice(0, 60); st.pcAlias = a === 'DESKTOP-DEMO' ? '' : a; return; }
-      if (cmd === 'link_pair_qr') return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1zM10 10h2v2h-2z" fill="#1c1917"/></svg>', url: 'https://jeiel85.github.io/badasugi/pair.html#demo', expiresIn: 300 };
+      if (cmd === 'link_pair_qr') return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1zM10 10h2v2h-2z" fill="#10261d"/></svg>', url: 'https://jeiel85.github.io/badasugi/pair.html#demo', expiresIn: 300 };
       if (cmd === 'forget_voice') { mockVoices = mockVoices.filter((v) => v.name !== args.name); return; }
       if (cmd === 'forget_all_voices') { mockVoices = []; return; }
       if (cmd === 'set_mini') { st.settings.miniMode = args.mini; handlers['bd://mini'] && handlers['bd://mini']({ payload: args.mini }); return; }
@@ -5633,7 +5642,7 @@ function createMock() {
       if (cmd === 'export_html') return '<article class="pd"><h1 class="pd-title">앱 출시 일정 회의</h1><table class="pd-meta"><tr><th>일시</th><td>2026-11-19 14:30</td></tr></table>'
         + '<h2>요약</h2><h3>할 일</h3><table class="pd-tbl"><colgroup><col style="width:8%"><col style="width:70%"><col style="width:22%"></colgroup><thead><tr><th>확인</th><th>할 일</th><th>기한</th></tr></thead>'
         + '<tbody><tr><td>☐</td><td>결제 모듈 배포 <span class="pd-t">[00:07]</span></td><td>금요일</td></tr></tbody></table>'
-        + '<h2>녹취록</h2><div class="pd-turn"><b style="color:#5b74d6">김 팀장</b><span class="pd-t">00:01</span></div><p class="pd-sp">시작하겠습니다.</p></article>';
+        + '<h2>녹취록</h2><div class="pd-turn"><b style="color:#2b63f0">김 팀장</b><span class="pd-t">00:01</span></div><p class="pd-sp">시작하겠습니다.</p></article>';
       if (cmd === 'print_pdf') { await new Promise((r) => setTimeout(r, 300)); return; }
       // 번역: 문장마다 앞에 [언어] 를 붙인 척, 몇 문장씩 (?trfail 이면 오류)
       if (cmd === 'translate_session') {
