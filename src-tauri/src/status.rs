@@ -47,7 +47,7 @@ enum Glyph {
 const RED: [u8; 3] = [211, 38, 26];
 const AMBER: [u8; 3] = [224, 161, 0];
 const BLUE: [u8; 3] = [43, 99, 240];
-const GREEN: [u8; 3] = [20, 122, 75];
+const GREEN: [u8; 3] = [64, 184, 88];
 
 /// 동그란 배지를 (cx, cy, r) 에 그린다 (흰 테두리 + 안쪽 모양)
 fn draw_badge(px: &mut [u8], w: i32, h: i32, (cx, cy, r): (f32, f32, f32), color: [u8; 3], glyph: Glyph) {

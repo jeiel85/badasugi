@@ -208,7 +208,7 @@ internal fun Toggle(label: String, note: String?, checked: Boolean, onChange: (B
         }
         Switch(
             checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = bd.accent, uncheckedTrackColor = bd.sunken, uncheckedBorderColor = bd.lineStrong, uncheckedThumbColor = bd.muted),
+            colors = SwitchDefaults.colors(checkedThumbColor = bd.onAccent, checkedTrackColor = bd.accent, uncheckedTrackColor = bd.sunken, uncheckedBorderColor = bd.lineStrong, uncheckedThumbColor = bd.muted),
         )
     }
 }

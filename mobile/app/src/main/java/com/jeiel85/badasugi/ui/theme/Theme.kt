@@ -10,17 +10,30 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.jeiel85.badasugi.R
 
 val LocalBd = staticCompositionLocalOf { LightBd }
 
 /** 지금 테마의 토큰 */
 val bd: BdColors @Composable get() = LocalBd.current
 
+/** 짧고 큰 제목 글꼴 — 종이를 오린 듯한 Paperlogy 8 ExtraBold (SIL OFL 1.1, ui/fonts/LICENSE-Paperlogy.txt) */
+val Display = FontFamily(Font(R.font.paperlogy_extrabold, FontWeight.ExtraBold))
+// 획이 굵어 자간을 더 줄이면 숫자가 붙는다 — 큰 글자만 아주 조금 좁힌다
+private val display = TextStyle(fontFamily = Display, fontWeight = FontWeight.ExtraBold)
+
 private val BdTypography = Typography(
-    // 큰 글씨일수록 가늘게, 700 이상은 쓰지 않는다 (DESIGN.md)
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+    // 녹음 시계 · 첫 화면 안내 · 화면 제목 · 묶음 제목 — 사람이 쓴 글(회의 제목)에는 쓰지 않는다
+    displayLarge = display.copy(fontSize = 76.sp, lineHeight = 84.sp),
+    displaySmall = display.copy(fontSize = 38.sp, lineHeight = 45.sp, letterSpacing = (-0.015).em),
+    headlineMedium = display.copy(fontSize = 25.sp, lineHeight = 32.sp),
+    headlineSmall = display.copy(fontSize = 18.sp, lineHeight = 24.sp),
+    titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
     titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     // 본문(발화) 15 · 줄 높이 1.7
@@ -29,19 +42,19 @@ private val BdTypography = Typography(
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     // 설명 12
     bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
     labelSmall = TextStyle(fontSize = 11.5.sp, lineHeight = 15.sp),
 )
 
-/** 조용한 지면(DESIGN.md) — dynamic color(배경화면 색)는 쓰지 않는다 */
+/** 색종이(DESIGN.md) — dynamic color(배경화면 색)는 쓰지 않는다 */
 @Composable
 fun BadasugiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val t = if (dark) DarkBd else LightBd
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
         primary = t.accent,
-        onPrimary = if (dark) DarkBd.bg else Color.White,
+        onPrimary = t.onAccent,
         primaryContainer = t.accentSoft,
         onPrimaryContainer = t.text,
         secondary = t.text2,
@@ -64,8 +77,8 @@ fun BadasugiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable ()
         outline = t.lineStrong,
         outlineVariant = t.line,
         error = t.rec,
-        onError = Color.White,
-        scrim = Color.Black.copy(alpha = 0.4f),
+        onError = if (dark) DarkBd.onMark else Color.White,
+        scrim = Color(0xFF092017).copy(alpha = 0.5f),
     )
     CompositionLocalProvider(LocalBd provides t) {
         MaterialTheme(colorScheme = scheme, typography = BdTypography, content = content)

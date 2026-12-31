@@ -3,1737 +3,502 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>받아쓰기 — 화자를 구분하는 한국어 회의 전사 앱</title>
-  <meta name="description" content="말하는 사람을 구분해 실시간으로 받아 적는 Windows 회의 전사 앱. 러스트로 만들어 가볍고, 로컬 AI로 인터넷 없이도 동작합니다. 무료 · 오픈소스." />
-  <meta property="og:title" content="받아쓰기 — 회의는 말로, 기록은 받아쓰기가" />
-  <meta property="og:description" content="화자 구분 · 한국어 특화 · 로컬 AI · 트레이 원클릭. 가볍고 빠른 Windows 회의 전사 앱." />
-  <meta property="og:image" content="https://jeiel85.github.io/badasugi/assets/screenshot-dark.png" />
+  <title>받아쓰기 — 말하는 사람을 구분하는 한국어 회의 받아쓰기 앱</title>
+  <meta name="description" content="말하는 사람을 구분해 실시간으로 받아 적는 Windows 회의 앱. 로컬 AI로 인터넷 없이도 되고, 회의 내용이 PC 밖으로 나가지 않아요. 무료 · 오픈소스." />
+  <meta property="og:title" content="받아쓰기 — 말하면, 받아 적어요" />
+  <meta property="og:description" content="말하는 사람을 구분하는 한국어 회의 받아쓰기 앱. 로컬 AI · 무료 · 오픈소스." />
+  <meta property="og:image" content="https://jeiel85.github.io/badasugi/assets/og.png" />
   <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0c0a09" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#0f5c43" />
   <meta name="color-scheme" content="light dark" />
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+  <link rel="preload" href="assets/PaperlogyExtraBold.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" />
   <style>
-    /* 색은 DESIGN.md(조용한 지면) 토큰 그대로. --accent 는 먹색(어두운 테마에서는 밝은색), 빨강(--rec)은 녹음 중 표시에만 */
+    /* 색종이 (DESIGN.md): 구역마다 종이 한 장. 색종이 위의 글자색은 테마와 상관없이 같다 */
+    @font-face { font-family: "Paperlogy"; src: url("assets/PaperlogyExtraBold.woff2") format("woff2"); font-weight: 800; font-display: swap; }
     :root {
       color-scheme: light dark;
-      --bg: #f5f5f5;
-      --surface: #ffffff;
-      --elev: #ffffff;
-      --sunken: #edecea;
-      --line: #e7e5e4;
-      --line-strong: #d6d3d1;
-      --text: #0c0a09;
-      --text-2: #4e4e4e;
-      --muted: #716b63;
-      --accent: #292524;
-      --accent-soft: color-mix(in srgb, var(--accent) 7%, transparent);
-      --on-accent: #ffffff;
-      --rec: #dc2626;
-      --ok: #15803d;
-      --warn: #a16207;
-      --brand: #3358d4; /* 로고에만 */
-      --orb-mint: rgba(167, 229, 211, .6); --orb-peach: rgba(244, 197, 168, .5); --orb-lavender: rgba(200, 184, 224, .55);
-      --shadow-float: 0 12px 32px -12px rgba(0, 0, 0, .18), 0 2px 6px -2px rgba(0, 0, 0, .06);
-      /* 화자 색(DESIGN.md 10색 중 앞 세 개) — 점 · 칩 · 막대 표지에만 */
-      --s0: #5b74d6; --s1: #2f9a8c; --s2: #c08a3e;
-      --font: "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-      --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
-      --ease: cubic-bezier(.2, .75, .2, 1);
+      --bg: #edf1ec; --surface: #fff; --sunken: #e0e7df; --line: #d5ddd4; --line-strong: #b1bfb3;
+      --text: #10261d; --text-2: #3b5046; --muted: #566a5f; --accent: #0f5c43; --on-accent: #fff; --mark-pen: #ffe27a;
+      --ink: #10261d; --board: #0f5c43; --mark: #ffd84a; --red: #d3261a;
+      --p0: #2b63f0; --p1: #ff7a2f; --p2: #ff9cc2; --p3: #8ccb3f; --p5: #5cc3f2;
+      --i0: #fff; --i1: #10261d; --i2: #10261d;
+      --display: "Paperlogy", "Pretendard Variable", Pretendard, sans-serif;
+      --font: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
+      --pad: max(clamp(20px, 5vw, 72px), calc(50% - 600px));
+      --gap: clamp(72px, 10vw, 136px);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0c0a09;
-        --surface: #1c1917;
-        --elev: #292524;
-        --sunken: #161412;
-        --line: rgba(255, 255, 255, .08);
-        --line-strong: rgba(255, 255, 255, .15);
-        --text: #f5f5f4;
-        --text-2: #d6d3d1;
-        --muted: #a8a29e;
-        --accent: #f5f5f4;
-        --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-        --on-accent: #0c0a09;
-        --orb-mint: rgba(167, 229, 211, .2); --orb-peach: rgba(244, 197, 168, .17); --orb-lavender: rgba(200, 184, 224, .22);
-        --rec: #f2555a;
-        --ok: #4cc38a;
-        --warn: #e2b04a;
-        --shadow-float: 0 16px 36px -14px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .04);
+        --bg: #0f231c; --surface: #173027; --sunken: #0a1a14; --line: rgba(239,245,239,.13); --line-strong: rgba(239,245,239,.24);
+        --text: #eff5ef; --text-2: #c5d3c9; --muted: #93a89b; --accent: #ffd84a; --on-accent: #10261d; --mark-pen: rgba(255,216,74,.32);
+        --board: #17493a; --p0: #7fa6ff; --p1: #ff9457; --p2: #ffaccd; --i0: #10261d;
       }
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; overflow-x: clip; -webkit-text-size-adjust: 100%; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.6; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; overflow-x: clip; word-break: keep-all; }
-    a { color: inherit; text-decoration: none; }
-    img { max-width: 100%; display: block; }
-    ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-    .wrap { width: min(1200px, 100% - 48px); margin-inline: auto; }
-    svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-    .mono { font-family: var(--mono); }
-    kbd { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line-strong), inset 0 0 0 1px var(--line-strong); color: var(--text-2); }
-    code { font-family: var(--mono); font-size: .86em; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); padding: 2px 6px; border-radius: 6px; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+    body { margin: 0; font-family: var(--font); font-size: 17px; line-height: 1.7; letter-spacing: -0.01em; color: var(--text); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+    img { display: block; max-width: 100%; height: auto; }
+    a { color: inherit; }
+    section { padding: var(--gap) var(--pad); scroll-margin-top: 60px; }
+    .in { max-width: 1200px; margin: 0 auto; }
+    h1, h2, .disp { font-family: var(--display); font-weight: 800; letter-spacing: -0.015em; line-height: 1.16; margin: 0; text-wrap: balance; }
+    h2 { font-size: clamp(36px, 5.6vw, 72px); }
+    h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.45; }
+    p { margin: 0; }
+    .lead { max-width: 36em; margin-top: 20px; font-size: clamp(17px, 1.5vw, 19px); color: var(--text-2); }
+    :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+    code { font-family: var(--mono); letter-spacing: 0; white-space: nowrap; }
+    kbd { display: inline-block; font-family: var(--font); font-size: 14px; font-weight: 600; line-height: 1.5; padding: 1px 8px; border-radius: 5px; border: 1px solid var(--line-strong); border-bottom-width: 3px; background: var(--surface); }
 
-    @keyframes pulse { 50% { opacity: .45; } }
-    @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-    @keyframes pop { from { opacity: 0; transform: scale(.94); } }
-    @keyframes recpulse { 50% { opacity: .35; } }
-    @keyframes blink { 50% { opacity: 0; } }
-    @keyframes bob { 50% { transform: translateY(-6px); } }
-    @keyframes marquee { to { transform: translateX(-50%); } }
-    @keyframes breathe { from { transform: scaleY(.45); } to { transform: scaleY(1); } }
-    @keyframes dash { to { stroke-dashoffset: -24; } }
-    @keyframes sweep { from { left: 0; } to { left: 100%; } }
-    @keyframes eq { 0%, 100% { height: 20%; } 50% { height: 100%; } }
+    .btn { white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 22px; border-radius: 8px; font-weight: 700; font-size: 16.5px; text-decoration: none; background: var(--accent); color: var(--on-accent); transition: transform .14s; }
+    .btn:hover { transform: translateY(-2px); }
+    .btn small { font-weight: 500; font-size: 14px; }
+    .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .btn.on-board { background: var(--mark); color: var(--ink); }
+    .btn.line { background: transparent; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
 
-    /* ───── 내비 ───── */
-    .nav { position: sticky; top: 0; z-index: 60; border-bottom: 1px solid transparent; transition: background .3s, border-color .3s; }
-    .nav.scrolled { background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: var(--line); }
-    .nav-in { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -.04em; }
-    .brand img { width: 30px; height: 30px; }
-    .links { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
-    .links a { padding: 7px 15px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--text-2); transition: color .2s, background .2s; }
-    .links a:hover, .links a.on { color: var(--text); background: var(--sunken); }
-    .nav-cta { display: flex; gap: 8px; align-items: center; }
+    /* 이름표: 가위선으로 오른쪽 끝을 자른 색종이 */
+    .tag { display: inline-block; padding: 2px 18px 2px 10px; font-weight: 700; font-size: 15px; line-height: 1.6; letter-spacing: -0.01em; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); background: var(--c); color: var(--ci); }
+    .s0 { --c: var(--p0); --ci: var(--i0); } .s1 { --c: var(--p1); --ci: var(--i1); } .s2 { --c: var(--p2); --ci: var(--i2); }
 
-    .btn { --h: 46px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: var(--h); padding: 0 20px; border-radius: 999px; font-weight: 500; font-size: 15px; white-space: nowrap; transition: background .2s, color .2s, box-shadow .2s; }
-    .btn.primary { color: var(--on-accent); background: var(--accent); }
-    .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
-    .btn.ghost { color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
-    .btn.ghost:hover { background: var(--sunken); }
-    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .btn .sub { font-family: var(--mono); font-size: 12px; font-weight: 500; opacity: .8; padding-left: 12px; border-left: 1px solid currentColor; }
-    .btn.lg { --h: 54px; padding: 0 26px; font-size: 16px; }
-    .btn.sm { --h: 36px; padding: 0 14px; font-size: 13.5px; border-radius: 999px; gap: 8px; }
-    .btn.sm svg.i { width: 17px; height: 17px; }
+    /* 머리줄 */
+    .nav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 28px; height: 60px; padding: 0 var(--pad); background: var(--board); color: #fff; }
+    .nav .home { display: flex; align-items: center; gap: 10px; margin-right: auto; font-family: var(--display); font-weight: 800; font-size: 19px; letter-spacing: 0; text-decoration: none; }
+    .nav .home img { width: 28px; height: 28px; border-radius: 6px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); }
+    .nav a.l { font-size: 15px; font-weight: 600; text-decoration: none; }
+    .nav a.l:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+    .nav .btn { min-height: 38px; padding: 0 16px; font-size: 14.5px; }
+    @media (max-width: 860px) { .nav a.l { display: none; } }
 
-    /* ───── 히어로 ───── */
-    .hero { position: relative; margin-top: -69px; padding-top: 132px; overflow: hidden; }
-    #field { position: absolute; left: 0; right: 0; top: 34%; height: 66%; width: 100%; z-index: 0; pointer-events: none; -webkit-mask-image: linear-gradient(transparent, #000 8%, #000 52%, transparent 80%); mask-image: linear-gradient(transparent, #000 8%, #000 52%, transparent 80%); }
-    /* 빛무리: 제목 뒤 장식. 이 페이지에서 한 번만 쓴다 */
-    .hero::before { content: ""; position: absolute; z-index: 0; left: 50%; top: 40px; width: min(1180px, 130vw); height: 560px; transform: translateX(-50%); pointer-events: none; background: radial-gradient(closest-side at 24% 52%, var(--orb-mint), transparent), radial-gradient(closest-side at 77% 44%, var(--orb-lavender), transparent), radial-gradient(closest-side at 52% 62%, var(--orb-peach), transparent); }
-    .hero-copy { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; }
-    .pill { display: inline-flex; align-items: center; gap: 10px; padding: 5px 14px 5px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); font-size: 13.5px; color: var(--text-2); font-weight: 500; transition: border-color .2s, background .2s; }
-    .pill:hover { background: var(--sunken); }
-    .pill b { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-family: var(--mono); font-size: 12px; }
-    .ver-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
-    .rec-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rec); animation: recpulse 1.8s infinite; flex: none; }
-    .pill .arr { color: var(--muted); }
-    .h1 { font-size: clamp(42px, 7vw, 92px); line-height: 1.1; letter-spacing: -.045em; font-weight: 300; margin: 30px 0 28px; }
-    .h1 .l1 { display: block; color: var(--text); }
-    .h1 .l2 { position: relative; display: block; padding-bottom: .06em; color: var(--muted); }
-    .h1 .w { display: inline-block; white-space: nowrap; }
-    .h1 .ch { display: inline-block; opacity: 0; transform: translateY(.08em); transition: opacity .45s ease, transform .6s var(--ease); }
-    .h1 .ch.on { opacity: 1; filter: blur(0); transform: none; }
-    .caret { display: inline-block; width: .055em; height: .8em; margin-left: .05em; vertical-align: -.03em; border-radius: 3px; background: var(--accent); animation: blink 1s steps(1) infinite; transition: opacity .5s; }
-    .lead { max-width: 660px; margin: 0 0 38px; font-size: clamp(16.5px, 1.55vw, 19.5px); line-height: 1.75; color: var(--text-2); }
-    .lead b { color: var(--text); font-weight: 600; }
-    .cta { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-    .trust { display: flex; gap: 8px 20px; flex-wrap: wrap; justify-content: center; list-style: none; padding: 0; margin: 24px 0 0; font-size: 13.5px; color: var(--muted); font-weight: 500; }
-    .trust li { display: inline-flex; align-items: center; gap: 6px; }
-    .trust svg { width: 15px; height: 15px; color: var(--accent); }
+    /* 첫 장 — 칠판 */
+    .hero { position: relative; padding: clamp(36px, 6vh, 72px) 0 0; background: var(--board); color: #fff; overflow: hidden; }
+    .hero .top { padding: 0 var(--pad); }
+    .hero h1 { font-size: clamp(54px, 13vw, 196px); line-height: 1.04; letter-spacing: -0.02em; margin-left: -0.04em; }
+    .hero .row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px 48px; margin-top: clamp(22px, 3vw, 40px); }
+    .hero .lead { margin: 0; color: #fff; }
+    .hero .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero .facts { margin-top: 16px; font-size: 15px; }
+    .hero svg.strips { display: block; width: 100%; height: auto; margin-top: clamp(28px, 4vw, 56px); }
+    .hero svg.sm { display: none; }
+    .strips .l { transform-box: fill-box; transform-origin: 0 50%; animation: lay .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(700ms + var(--i) * 110ms); }
+    .strips .b { animation: stand .55s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i) * 16ms); }
+    @keyframes stand { from { opacity: 0; translate: 0 90px; } }
+    @keyframes lay { from { scale: 0 1; } }
 
-    /* 앱 창 — 실제 앱(ui/index.html · ui/style.css)의 구성 · 치수를 따른다. 앱이 바뀌면 여기도 */
-    .stage { position: relative; z-index: 2; margin-top: 68px; perspective: 1700px; }
-    .win { --tilt: 16deg; --sc: .92; position: relative; max-width: 1120px; margin: 0 auto; border-radius: 12px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); overflow: hidden; transform: rotateX(var(--tilt)) scale(var(--sc)); transform-origin: 50% 0; will-change: transform; }
-    .w-top { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 14px; }
-    .w-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13.5px; letter-spacing: -.02em; }
-    .w-brand img { width: 20px; height: 20px; }
-    .w-icons { display: flex; align-items: center; gap: 2px; color: var(--text-2); }
-    .w-icons svg.i { width: 17px; height: 17px; padding: 7px; box-sizing: content-box; border-radius: 999px; }
-    .w-icons .on { color: var(--accent); background: var(--accent-soft); }
-    .w-icons .sep { width: 1px; height: 16px; margin: 0 6px; background: var(--line-strong); }
-    .w-meta { padding: 2px 16px 10px; border-bottom: 1px solid var(--line); }
-    .w-title { font-weight: 600; font-size: 18px; letter-spacing: -.02em; }
-    .w-chips { display: flex; gap: 6px; margin-top: 6px; min-height: 24px; flex-wrap: wrap; }
-    .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--sunken); border: 1px solid var(--line); white-space: nowrap; }
-    .chip > i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
-    .chip.pop { animation: pop .55s var(--ease) both; }
-    .chip .badge { font-size: 10.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; margin-left: 2px; transition: opacity .5s, max-width .5s; max-width: 120px; overflow: hidden; }
-    .chip .badge.gone { opacity: 0; max-width: 0; padding: 0; margin: 0; }
-    .w-listen { display: flex; align-items: center; gap: 8px; padding: 6px 0 14px 31px; font-size: 12.5px; color: var(--muted); }
-    .w-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 470px; }
-    .w-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-    .w-tx { position: relative; flex: 1; min-height: 0; overflow: hidden; padding: 0 26px 6px 16px; display: flex; flex-direction: column; justify-content: flex-end; -webkit-mask-image: linear-gradient(transparent, #000 80px); mask-image: linear-gradient(transparent, #000 80px); transition: opacity .6s; }
-    .w-tx.fade { opacity: 0; }
-    .g { position: relative; padding: 12px 0 8px 14px; animation: rise .5s var(--ease) both; }
-    .g-h { display: flex; gap: 8px; align-items: baseline; font-size: 12px; margin: 0 0 2px -14px; }
-    .g-h b { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--text); }
-    .g-h b::before, .tl b::before, .sl b::before, .trk-r b::before, .clu::before, .seg em .nm::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
-    .g-h span { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .r p { margin: 0; padding: 2px 0; font-size: 15px; line-height: 1.7; color: var(--text); animation: rise .4s var(--ease) both; }
-    .sk { height: 16px; width: 62%; margin: 6px 0; border-radius: 6px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); animation: pulse 1.2s ease-in-out infinite; }
-    .cm { position: relative; margin-top: 2px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5; color: var(--text-2); background: var(--sunken); border: 1px solid var(--line); animation: pop .5s var(--ease) both; }
-    .cm::before { content: ""; position: absolute; left: -22px; top: 14px; width: 21px; border-top: 1px dashed var(--line-strong); }
-    .cm em { font-style: normal; font-size: .9em; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
-    .cm svg.i { display: inline-block; width: 13px; height: 13px; margin-right: 6px; vertical-align: -.16em; color: var(--warn); }
-    /* 문장 아래에 붙는 코멘트 (앱의 보통 폭) */
-    .r .cm { margin: 3px 0 6px; padding: 5px 10px; border: 0; font-size: 13px; line-height: 1.55; color: var(--text); box-shadow: inset 2px 0 0 var(--line-strong); }
-    .r .cm::before { display: none; }
-    .w-notes { display: flex; flex-direction: column; border-left: 1px solid var(--line-strong); background: var(--surface); min-width: 0; }
-    .w-tabs { display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); flex: none; }
-    .w-tabs b { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
-    .w-tabs svg.i { width: 14px; height: 14px; }
-    .w-tabs > svg.i { margin: 0 5px 0 auto; color: var(--text-2); }
-    .w-n { min-width: 17px; padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 17px; text-align: center; color: var(--on-accent); background: var(--accent); }
-    .w-n:empty { display: none; }
-    .w-tabs b.on { color: var(--accent); background: var(--accent-soft); }
-    .w-memo { flex: 1; min-height: 0; padding: 14px 16px; font-size: 14px; line-height: 1.75; color: var(--text); overflow: hidden; }
-    .w-memo .ln { min-height: 1.75em; font-variant-numeric: tabular-nums; }
-    .ts { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; margin-right: 7px; }
-    .caret-s { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -.17em; background: var(--accent); animation: blink 1s steps(1) infinite; }
-    .w-memo-foot { display: flex; align-items: center; gap: 8px; padding: 7px 10px 9px; border-top: 1px solid var(--line); flex: none; }
-    .w-memo-foot span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--accent); box-shadow: 0 0 0 1px var(--line); }
-    .w-memo-foot svg.i { width: 13px; height: 13px; }
-    .star { font-style: normal; line-height: 1; }
-    .w-memo-foot .star { font-size: 11px; }
-    .w-dock { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px 22px; border-top: 1px solid var(--line); background: var(--bg); }
-    .w-row { display: flex; align-items: center; gap: 10px; }
-    .w-rec { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--rec); flex: none; }
-    .w-rec::before { content: ""; width: 14px; height: 14px; border-radius: 3px; background: #fff; }
-    .w-rec::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--rec); opacity: .25; }
-    .w-time { font-weight: 300; font-size: 21px; line-height: 1.4; color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-    .w-src { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-    .w-src svg.i { width: 14px; height: 14px; }
-    .w-src svg.i:last-child { width: 12px; height: 12px; opacity: .6; }
-    .meter { display: flex; align-items: center; gap: 3px; height: 20px; }
-    .meter i { width: 2px; height: 4px; border-radius: 2px; background: var(--text-2); transition: height .1s linear; }
-    .w-engine { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 10.5px; line-height: 1.4; color: var(--muted); }
-    .w-acts { display: flex; gap: 2px; color: var(--text-2); }
-    .w-acts svg.i { width: 17px; height: 17px; padding: 7px 8px; box-sizing: content-box; }
-    .w-acts .star { display: grid; place-items: center; width: 33px; font-size: 15px; }
-    .w-acts .ai { color: var(--accent); }
+    /* 말이 멈추면 글자가 돼요 */
+    .live { background: var(--surface); }
+    .live .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px clamp(32px, 6vw, 96px); align-items: start; }
+    .stage { min-height: 396px; border-top: 3px solid var(--text); }
+    .turn { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: start; min-height: 98px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+    .turn .say { min-height: 56px; font-size: 19px; line-height: 1.55; }
+    .turn .snd { display: flex; align-items: flex-end; gap: 4px; height: 52px; }
+    .turn .snd i { width: 6px; height: 12%; background: var(--c); transition: height .1s linear; }
+    .turn .cells { height: 30px; margin-top: 12px; width: calc(30px * var(--n)); max-width: 100%; background: repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px 30px); border: 1px solid var(--line-strong); border-left: 0; position: relative; overflow: hidden; }
+    .turn .cells::before { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .35; animation: fill .8s steps(var(--n)) both; }
+    @keyframes fill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+    .turn .hl { background: linear-gradient(transparent 52%, var(--mark-pen) 52% 94%, transparent 94%); }
+    .steps { list-style: none; counter-reset: s; margin: clamp(48px, 6vw, 80px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px; }
+    .steps li { counter-increment: s; }
+    .steps li::before { content: counter(s); display: block; font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 1; margin-bottom: 12px; color: var(--accent); }
+    .steps p { margin-top: 6px; font-size: 15.5px; line-height: 1.65; color: var(--text-2); }
 
-    .callout { position: absolute; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 12px; border-radius: 12px; background: var(--elev); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); animation: bob 7s ease-in-out infinite; }
-    .callout .ci { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; color: var(--accent); background: var(--accent-soft); }
-    .callout .ci svg.i { width: 19px; height: 19px; }
-    .callout b { display: block; font-size: 14px; letter-spacing: -.02em; line-height: 1.35; }
-    .callout span { display: block; font-size: 12px; color: var(--muted); }
-    .co1 { left: 13%; top: -30px; }
-    .co2 { right: -24px; top: 52%; animation-delay: -2s; }
-    .co3 { left: 23%; bottom: -42px; animation-delay: -4s; }
-    .co4 { left: 50%; top: -30px; animation-delay: -5.5s; }
+    /* 실제 화면 */
+    .shot { margin-top: clamp(32px, 4vw, 56px); }
+    .shot img { width: 100%; border-radius: 10px; box-shadow: 0 0 0 1px var(--line-strong); }
+    .names { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
+    .names .tag { font-family: var(--display); font-weight: 800; font-size: clamp(22px, 3vw, 38px); padding: 6px 38px 6px 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+    .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(28px, 4vw, 56px); margin-top: clamp(32px, 4vw, 52px); }
+    .three p { margin-top: 6px; color: var(--text-2); font-size: 16px; }
 
-    /* 티커 */
-    .ticker-wrap { position: relative; z-index: 2; margin-top: 110px; }
-    .ticker-label { text-align: center; font-size: 14px; font-weight: 500; letter-spacing: .02em; color: var(--muted); margin-bottom: 20px; }
-    .ticker { overflow: hidden; padding: 22px 0; border-block: 1px solid var(--line); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
-    .ticker-track { display: flex; width: max-content; animation: marquee 46s linear infinite; }
-    .ticker-track span { display: inline-flex; align-items: center; gap: 44px; padding-right: 44px; font-size: clamp(17px, 1.6vw, 21px); font-weight: 500; letter-spacing: -.03em; color: var(--text-2); white-space: nowrap; }
-    .ticker-track span::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong); }
-    .ticker:hover .ticker-track { animation-play-state: paused; }
+    /* 노란 종이 — 회의록 */
+    .yellow { background: #ffd84a; color: var(--ink); }
+    .yellow .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px clamp(32px, 6vw, 96px); align-items: center; }
+    .yellow .lead { color: var(--ink); }
+    .doc { padding: clamp(24px, 3vw, 40px); background: #fff; color: var(--ink); }
+    .doc .disp { font-size: 26px; }
+    .doc h3 { margin-top: 20px; padding-top: 14px; border-top: 1px solid #d5ddd4; font-size: 15px; }
+    .doc ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 16px; }
+    .doc li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+    .doc .box { flex: none; width: 14px; height: 14px; border: 2px solid #0f5c43; border-radius: 2px; translate: 0 2px; }
+    .doc time { margin-left: auto; flex: none; font-size: 13.5px; font-variant-numeric: tabular-nums; color: #566a5f; }
+    .with { margin-top: 22px; font-size: 15.5px; line-height: 1.75; }
 
-    /* 숫자 */
-    .stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 110px; border-block: 1px solid var(--line); }
-    .stat { padding: 34px 30px 32px; border-left: 1px solid var(--line); }
-    .stat:first-child { border-left: 0; padding-left: 0; }
-    .stat .num { font-size: clamp(38px, 4.4vw, 56px); font-weight: 300; letter-spacing: -.05em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
-    .stat .num small { font-size: .42em; letter-spacing: -.02em; margin-left: 3px; color: var(--muted); }
-    .stat .lbl { margin-top: 16px; font-weight: 600; font-size: 15.5px; letter-spacing: -.02em; }
-    .stat .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    /* 나머지 기능 — 카드 없이 줄로 */
+    .more dl { margin: clamp(32px, 4vw, 56px) 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(32px, 6vw, 96px); border-top: 3px solid var(--text); }
+    .more dl > div { padding: 22px 0; border-bottom: 1px solid var(--line-strong); }
+    .more dt { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+    .more dd { margin: 4px 0 0; color: var(--text-2); font-size: 16px; }
 
-    /* 섹션 공통 */
-    section { position: relative; padding: 160px 0 0; scroll-margin-top: 30px; }
-    .head { max-width: 780px; margin-bottom: 60px; }
-    .head.center { text-align: center; margin-inline: auto; }
-    .kicker { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
-    .kicker::before { content: ""; width: 20px; height: 1px; background: currentColor; }
-    .head.center .kicker::after { content: ""; width: 20px; height: 1px; background: currentColor; }
-    h2 { font-size: clamp(34px, 4.4vw, 56px); line-height: 1.2; letter-spacing: -.045em; font-weight: 300; margin: 18px 0 20px; }
-    h2 em { font-style: normal; color: var(--muted); }
-    .head p { margin: 0; font-size: clamp(16px, 1.4vw, 18.5px); line-height: 1.75; color: var(--text-2); }
+    /* 하늘색 종이 — 휴대폰 */
+    .sky { background: #5cc3f2; color: var(--ink); padding-bottom: 0; overflow: hidden; }
+    .sky .lead { color: var(--ink); }
+    .sky .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px clamp(32px, 5vw, 80px); }
+    .sky .txt { padding-bottom: var(--gap); }
+    .sky ol { margin: 28px 0 0; padding: 0; list-style: none; counter-reset: q; }
+    .sky ol li { counter-increment: q; display: flex; gap: 14px; padding: 12px 0; border-top: 2px solid var(--ink); font-weight: 600; }
+    .sky ol li::before { content: counter(q); font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.3; }
+    .sky .note { margin-top: 20px; font-size: 15.5px; }
+    .phones { display: flex; justify-content: center; align-items: flex-end; gap: clamp(14px, 2vw, 28px); }
+    .phones img { width: min(46%, 300px); border-radius: 22px 22px 0 0; border: 7px solid var(--ink); border-bottom: 0; background: var(--ink); }
+    .phones img:first-child { margin-bottom: -60px; }
 
-    .rv { opacity: 0; transform: translateY(26px); transition: opacity .9s ease, transform .9s var(--ease); }
-    .rv.in { opacity: 1; transform: none; }
+    /* 칠판 — 개인정보와 엔진 */
+    .priv { background: var(--board); color: #fff; }
+    .priv .lead { color: #fff; }
+    .seg { display: inline-flex; margin-top: 32px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,.24); }
+    .seg button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 7px; background: transparent; color: #fff; font: 700 16px var(--font); cursor: pointer; }
+    .seg button[aria-selected="true"] { background: #ffd84a; color: #10261d; }
+    .flow { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 300px); align-items: stretch; margin-top: 20px; min-height: 150px; }
+    .flow > div { padding: 22px 24px; }
+    .flow .pc { background: #fff; color: var(--ink); border-radius: 10px; }
+    .flow .path { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .flow .path span { padding: 7px 20px 7px 12px; background: #edf1ec; font-weight: 600; font-size: 15.5px; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+    .flow .path .k { background: #ffd84a; }
+    .flow .gap { position: relative; padding: 0; }
+    .flow .gap::before { content: ""; position: absolute; top: 50%; left: 0; right: 0; border-top: 3px dashed rgba(255,255,255,.5); }
+    .flow .gap::after { content: "나가지 않아요"; position: absolute; top: 50%; left: 50%; translate: -50% -50%; padding: 4px 10px; white-space: nowrap; font-weight: 700; font-size: 15px; background: var(--board); }
+    .flow .out { border-radius: 10px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+    .flow .out p { font-size: 15.5px; margin-top: 6px; }
+    .flow b { font-size: 18px; }
+    .flow[data-mode="api"] .gap::before { border-top: 5px solid #ff7a2f; }
+    .flow[data-mode="api"] .gap::after { content: "소리만 보내요"; }
+    .flow[data-mode="api"] .out { background: #ff7a2f; color: #10261d; box-shadow: none; }
+    .priv ul.keep { margin: 28px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px clamp(28px, 4vw, 56px); font-size: 16px; }
+    .priv ul.keep li { padding-top: 10px; border-top: 1px solid rgba(255,255,255,.35); }
 
-    /* ───── 파이프라인 ───── */
-    .pipe { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 72px; align-items: start; }
-    .steps { padding: 6vh 0 10vh; }
-    .step { min-height: 64vh; display: flex; flex-direction: column; justify-content: center; opacity: .22; transition: opacity .6s; }
-    .step.on { opacity: 1; }
-    .step .no { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--accent); }
-    .step h3 { margin: 12px 0 14px; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.2; letter-spacing: -.045em; }
-    .step p { margin: 0; max-width: 470px; font-size: 16.5px; line-height: 1.85; color: var(--text-2); }
-    .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
-    .tag { font-family: var(--mono); font-size: 11.5px; font-weight: 500; color: var(--text-2); padding: 5px 10px; border-radius: 8px; background: var(--sunken); border: 1px solid var(--line); }
-    .vis { position: sticky; top: calc(50vh - 270px); height: 540px; padding: 24px 26px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); overflow: hidden; }
-    .vis-head { position: relative; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-    .vis-head .rec-dot { animation-duration: 1.4s; }
-    .vis-head .t { margin-left: auto; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--muted); }
-    .vis-head .lab { transition: opacity .3s; }
-    .wave-box { position: relative; margin-top: 46px; height: 110px; }
-    .wave { position: absolute; inset: 0; display: flex; align-items: center; gap: 3px; }
-    .b { flex: 1; height: var(--h); border-radius: 3px; background: var(--muted); transform-origin: center; animation: breathe 1.3s ease-in-out infinite alternate; animation-delay: var(--d); transition: background .7s, opacity .7s; }
-    .ge2 .b.sil { opacity: .25; }
-    .ge3 .b:not(.sil) { background: var(--c); }
-    .sweep { position: absolute; top: -10px; bottom: -10px; width: 1.5px; background: var(--accent); animation: sweep 3.2s linear infinite; transition: opacity .4s; }
-    .ge2 .sweep { opacity: 0; }
-    .seg { position: absolute; top: -10px; bottom: -10px; left: var(--l); width: var(--w); border-radius: 12px; border: 1px dashed var(--line-strong); opacity: 0; transform: scaleY(.85); transition: opacity .5s, transform .6s var(--ease), border-color .6s, background .6s; transition-delay: var(--dl); }
-    .ge2 .seg { opacity: 1; transform: none; }
-    .ge3 .seg { border-style: solid; border-color: var(--line-strong); }
-    .seg em { position: absolute; left: 0; bottom: calc(100% + 7px); font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
-    .seg:last-child em { left: auto; right: 0; }
-    .seg em .nm { display: none; align-items: center; gap: 6px; color: var(--text); font-family: var(--font); font-weight: 600; font-size: 12px; }
-    .ge3 .seg em .du { display: none; }
-    .ge3 .seg em .nm { display: inline-flex; }
-    .axis { display: flex; justify-content: space-between; margin-top: 18px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-    .panels { position: absolute; left: 26px; right: 26px; top: 236px; bottom: 24px; }
-    .pnl { position: absolute; inset: 0; opacity: 0; transform: translateY(16px); transition: opacity .5s, transform .7s var(--ease); pointer-events: none; }
-    .vis[data-step="1"] .p1, .vis[data-step="2"] .p2, .vis[data-step="3"] .p3, .vis[data-step="4"] .p4, .vis[data-step="5"] .p5 { opacity: 1; transform: none; transition-delay: .15s; }
-    .cap { position: absolute; left: 0; right: 0; bottom: 0; font-size: 12.5px; color: var(--muted); }
-    .src-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); margin-bottom: 10px; }
-    .src-row .ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; background: var(--sunken); color: var(--text-2); }
-    .src-row b { display: block; font-size: 14px; }
-    .src-row span { font-size: 12px; color: var(--muted); }
-    .eqz { display: flex; align-items: center; gap: 3px; height: 24px; margin-left: auto; }
-    .eqz i { width: 3px; border-radius: 2px; background: var(--text-2); animation: eq .9s ease-in-out infinite; animation-delay: var(--d); }
-    .vad svg { width: 100%; height: 150px; display: block; overflow: visible; }
-    .vad .thr { stroke: var(--line-strong); stroke-dasharray: 4 5; }
-    .vad .area { fill: var(--accent); fill-opacity: .08; }
-    .vad .ln { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-    .vad text { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
-    .scatter { position: absolute; inset: 0 0 34px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .dot { position: absolute; left: var(--x0); top: var(--y0); width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--muted); opacity: .6; transition: left 1s var(--ease), top 1s var(--ease), background .8s, opacity .8s; transition-delay: var(--dl); }
-    .ge3 .dot { left: var(--x1); top: var(--y1); background: var(--c); opacity: 1; }
-    .clu { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text); padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); opacity: 0; transition: opacity .5s 1.1s; white-space: nowrap; }
-    .ge3 .clu { opacity: 1; }
-    .tl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); opacity: 0; transform: translateY(8px); transition: opacity .5s, transform .6s var(--ease); }
-    .vis[data-step="4"] .tl { opacity: 1; transform: none; }
-    .vis[data-step="4"] .tl:nth-child(2) { transition-delay: .45s; }
-    .vis[data-step="4"] .tl:nth-child(3) { transition-delay: .75s; }
-    .vis[data-step="4"] .tl:nth-child(1) { transition-delay: .15s; }
-    .tl b { font-size: 12.5px; color: var(--text); white-space: nowrap; }
-    .tl b::before { margin-right: 7px; vertical-align: 2px; }
-    .tl b small { display: block; font-family: var(--mono); font-weight: 500; font-size: 10.5px; color: var(--muted); }
-    .tl p { margin: 0; font-size: 15px; line-height: 1.7; color: var(--text); }
-    .tl mark { background: var(--accent-soft); color: var(--text); border-radius: 4px; padding: 0 3px; }
-    .sumc { padding: 18px 20px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .sumc-h { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
-    .sumc-h svg.i { color: var(--accent); width: 18px; height: 18px; }
-    .sumc-h .done { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--ok); display: inline-flex; gap: 4px; align-items: center; }
-    .sumc-h .done svg.i { color: var(--ok); width: 14px; height: 14px; }
-    .sumc h5 { margin: 14px 0 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
-    .sumc p, .sumc li { margin: 0; font-size: 13.5px; color: var(--text); line-height: 1.65; }
-    .sumc ul { margin: 0; padding: 0; list-style: none; }
-    .sumc li { display: flex; gap: 8px; align-items: baseline; }
-    .sumc li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); flex: none; transform: translateY(-2px); }
-    .sumc li em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+    .eng table { width: 100%; margin-top: clamp(28px, 4vw, 48px); border-collapse: collapse; border-top: 3px solid var(--text); font-size: 16.5px; }
+    .eng th, .eng td { padding: 18px 16px 18px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-strong); }
+    .eng thead th { padding: 12px 16px 12px 0; font-size: 14.5px; font-weight: 600; color: var(--muted); }
+    .eng tbody th { width: 34%; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .eng tbody th small { display: block; font-size: 14.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+    .eng .fine { margin-top: 16px; font-size: 14.5px; color: var(--muted); }
 
-    /* ───── 기능 벤토 ───── */
-    .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
-    .card { position: relative; display: flex; flex-direction: column; padding: 30px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; transition: border-color .3s; }
-    .card:hover { border-color: var(--line-strong); }
-    .card .ico { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 20px; border-radius: 12px; color: var(--accent); background: var(--accent-soft); }
-    .card h3 { margin: 0 0 9px; font-size: 20px; line-height: 1.35; letter-spacing: -.035em; font-weight: 600; }
-    .card > p { margin: 0; font-size: 14.5px; line-height: 1.75; color: var(--text-2); }
-    .card .viz { position: relative; margin-top: auto; padding-top: 28px; }
-    .c6 { grid-column: span 6; } .c4 { grid-column: span 4; } .c3 { grid-column: span 3; } .c2 { grid-column: span 2; } .r2 { grid-row: span 2; }
+    /* 단축키 */
+    .keys { background: var(--surface); }
+    .keys .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px clamp(32px, 6vw, 96px); }
+    .big { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 30px; }
+    .big kbd { font-family: var(--display); font-weight: 800; font-size: clamp(28px, 4vw, 48px); padding: 8px 22px; border-radius: 10px; border-width: 2px; border-bottom-width: 7px; border-color: var(--text); }
+    .klist { margin: 0; }
+    .klist > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .klist dt { color: var(--text-2); } .klist dd { margin: 0; white-space: nowrap; }
+    .cli { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 28px 0 0; padding: 20px 22px; border-radius: 10px; background: #10261d; color: #eff5ef; font-size: 14.5px; }
+    .cli b { font-weight: 400; color: #ffd84a; }
+    .cli dt, .cli dd { margin: 0; }
 
-    .mini-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
-    .mini-tags span { font-size: 12px; font-weight: 500; color: var(--text-2); padding: 5px 11px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line); }
+    .faq .in { max-width: 860px; }
+    .faq details { border-bottom: 1px solid var(--line-strong); }
+    .faq details:first-of-type { margin-top: 36px; border-top: 3px solid var(--text); }
+    .faq summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 20px 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; cursor: pointer; list-style: none; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after { content: ""; flex: none; width: 14px; height: 14px; background: linear-gradient(currentColor 0 0) center / 100% 3px no-repeat, linear-gradient(currentColor 0 0) center / 3px 100% no-repeat; }
+    .faq details[open] summary::after { background-size: 100% 3px, 0 0; }
+    .faq details p { padding: 0 34px 22px 0; color: var(--text-2); }
 
-    .spk { padding: 22px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .card.r2 .viz { flex: 1; display: flex; flex-direction: column; }
-    .card.r2 .spk { flex: 1; min-height: 250px; }
-    .spk-chips { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-    .chip.edit { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
-    .chip.edit .caret-s { height: 12px; vertical-align: -1px; }
-    .sl { position: relative; display: grid; grid-template-columns: 82px 1fr; gap: 14px; padding: 13px 0 0; }
-    .sl b { display: flex; align-items: center; gap: 7px; height: 1.6em; font-size: 12.5px; color: var(--text); padding-top: 2px; white-space: nowrap; }
-    .sl p { margin: 0; font-size: 15px; line-height: 1.7; color: var(--text); }
-    .toast { position: absolute; right: 18px; bottom: 18px; display: flex; gap: 12px; align-items: flex-start; max-width: 330px; padding: 14px 16px; border-radius: 12px; background: var(--elev); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); opacity: 0; transform: translateY(12px) scale(.97); transition: opacity .45s, transform .55s var(--ease); }
-    .toast.show { opacity: 1; transform: none; }
-    .toast svg.i { color: var(--accent); margin-top: 2px; }
-    .toast b { display: block; font-size: 13.5px; }
-    .toast span { font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+    .end { padding: 0; background: var(--bg); }
+    .end .slab { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; width: min(100%, 1320px); padding: clamp(56px, 8vw, 104px) clamp(80px, 16vw, 260px) clamp(56px, 8vw, 104px) var(--pad); background: var(--red); color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - clamp(40px, 9vw, 150px)) 100%, 0 100%); }
+    .end .btn { background: #fff; color: var(--ink); }
+    footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; padding: 40px var(--pad) 56px; font-size: 14.5px; color: var(--muted); }
+    footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 
-    .trk { padding: 18px 20px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .trk-h { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-    .trk-h span { color: var(--ok); }
-    .trk-r { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 12px; height: 26px; }
-    .trk-r b { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); white-space: nowrap; }
-    .trk-t { position: relative; height: 8px; border-radius: 4px; background: var(--sunken); }
-    .trk-t i { position: absolute; top: 0; bottom: 0; left: var(--l); width: var(--w); border-radius: 4px; background: var(--c); transform: scaleX(0); transform-origin: left; transition: transform .9s var(--ease); }
-    .card.in .trk-t i { transform: none; }
-    .card.in .trk-r:nth-child(3) .trk-t i { transition-delay: .15s; }
-    .card.in .trk-r:nth-child(4) .trk-t i { transition-delay: .3s; }
-    .trk-ax { display: flex; justify-content: space-between; margin: 8px 0 0 86px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
-    .cmt-demo { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 22px; align-items: start; margin-bottom: 12px; padding: 14px 16px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .cmt-demo p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--text); }
-    .cmt-demo .cm { margin: 0; }
-    .tray-st { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .tray-st span { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-    .ti { position: relative; width: 28px; height: 28px; }
-    .ti img { width: 28px; height: 28px; }
-    .ti i { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--d); border: 2px solid var(--bg); }
-    .ti i.pulse { animation: recpulse 1.6s infinite; }
-    .gl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .gl .gl-l { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-right: 4px; }
-    .tk { font-size: 12px; font-weight: 500; color: var(--text); padding: 4px 10px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line-strong); }
-    .tk.add { color: var(--muted); background: transparent; border-style: dashed; }
-    .ko-l { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 14px; line-height: 1.7; }
-    .ko-l mark { background: var(--accent-soft); color: var(--text); border-radius: 4px; padding: 0 3px; }
-    .ko-l.bad { display: flex; align-items: center; gap: 10px; color: var(--muted); }
-    .ko-l.bad s { text-decoration-color: var(--muted); text-decoration-thickness: 1.5px; }
-    .ko-l.bad em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--sunken); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
-
-    .rel { display: grid; gap: 8px; }
-    .rel-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
-    .rel-row svg.i { width: 17px; height: 17px; color: var(--c); }
-    .rel-row b { font-weight: 600; }
-    .rel-row span { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--c); white-space: nowrap; transition: opacity .3s; }
-
-    .desk { position: relative; height: 196px; border-radius: 12px; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); }
-    .mw { position: absolute; right: 12px; bottom: 50px; width: min(300px, calc(100% - 24px)); padding: 9px 8px 7px 11px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float); }
-    .mw-top { display: flex; align-items: center; gap: 10px; }
-    .mw-acts { display: flex; align-items: center; gap: 11px; margin-left: auto; padding-right: 4px; color: var(--text-2); }
-    .mw-acts svg.i { width: 14px; height: 14px; }
-    .mw-acts .star { font-size: 13px; }
-    .mw-rec { position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--rec); display: grid; place-items: center; flex: none; }
-    .mw-rec::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: #fff; }
-    .mw-t { font-size: 17px; font-weight: 300; line-height: 1.3; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
-    .mw-line { display: block; margin-top: 5px; font-size: 11px; line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
-    .taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--surface); border-top: 1px solid var(--line); }
-    .taskbar .tb { width: 22px; height: 22px; border-radius: 6px; background: var(--line-strong); }
-    .taskbar .tray { margin-left: auto; position: relative; width: 20px; height: 20px; }
-    .taskbar .tray img { width: 20px; height: 20px; }
-    .taskbar .tray i { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--rec); border: 2px solid var(--surface); }
-    .clock { font-size: 10.5px; line-height: 1.25; text-align: right; color: var(--text-2); font-family: var(--mono); }
-
-    .pl-lines p { margin: 0; padding: 7px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.55; color: var(--muted); transition: background .4s, color .4s; }
-    .pl-lines p.on { background: var(--accent-soft); color: var(--text); }
-    .pl-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .pl-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--text); color: var(--bg); flex: none; }
-    .pl-btn svg.i { width: 12px; height: 12px; fill: currentColor; stroke: none; margin-left: 2px; }
-    .pl-t { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-    .pl-track { flex: 1; height: 4px; border-radius: 4px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-    .pl-track i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); }
-    .spd { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent); padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); }
-
-    .sum { padding: 18px 20px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .sum-top { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
-    .sum-top svg.i { width: 17px; height: 17px; color: var(--accent); }
-    .sum-st { margin-left: auto; font-size: 11.5px; font-weight: 500; color: var(--text-2); }
-    .sum-pc { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--accent); min-width: 36px; text-align: right; }
-    .sum-bar { height: 4px; margin: 12px 0 4px; border-radius: 4px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-    .sum-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .25s linear; }
-    .sum-sec { opacity: .12; transition: opacity .5s; }
-    .sum-sec.on { opacity: 1; }
-    .sum-sec h5 { margin: 12px 0 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
-    .sum-sec p, .sum-sec li { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); }
-    .sum-sec ul { margin: 0; padding: 0; list-style: none; }
-    .sum-sec li { display: flex; gap: 8px; align-items: baseline; }
-    .sum-sec li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); flex: none; transform: translateY(-3px); }
-    .sum-sec li em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; }
-    .prov { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-    .prov span { font-size: 11.5px; font-weight: 600; color: var(--text-2); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-strong); }
-    .prov span small { font-weight: 500; color: var(--muted); margin-left: 4px; }
-
-    .memo { padding: 16px 18px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.85; color: var(--text-2); }
-    .memo .ml { min-height: 1.85em; }
-    .memo .ml.c { color: var(--text); }
-    .memo-keys { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 12px; color: var(--muted); }
-    .memo-keys span { display: inline-flex; align-items: center; gap: 4px; }
-
-    .dz { padding: 18px; border-radius: 12px; border: 1px dashed var(--line-strong); background: var(--bg); }
-    .file { display: flex; align-items: center; gap: 12px; }
-    .file .fi { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); flex: none; }
-    .file b { display: block; font-size: 13.5px; }
-    .file span { font-size: 11.5px; color: var(--muted); }
-    .file .fp { margin-left: auto; font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
-    .fbar { height: 4px; margin-top: 14px; border-radius: 4px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-    .fbar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; }
-    .exts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
-    .exts span { font-family: var(--mono); font-size: 11px; color: var(--text-2); padding: 3px 8px; border-radius: 6px; background: var(--sunken); }
-
-    .sbox { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line-strong); font-size: 13.5px; }
-    .sbox svg.i { width: 16px; height: 16px; color: var(--muted); }
-    .sbox .q { flex: 1; }
-    .sres { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
-    .sres b { font-size: 13px; }
-    .sres span { grid-column: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sres em { grid-row: 1; grid-column: 2; font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-    .sres mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
-    .fmts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; }
-    .fmts span { text-align: center; font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 9px 0; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--text-2); }
-
-    .upd { display: grid; gap: 8px; }
-    .upd-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .upd-ic { position: relative; width: 30px; height: 30px; flex: none; }
-    .upd-ic img { width: 30px; height: 30px; }
-    .upd-ic i { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--ok); border: 2px solid var(--bg); }
-    .upd-row b { display: block; font-size: 13px; }
-    .upd-row span { font-size: 11.5px; color: var(--muted); }
-    .sig { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; font-weight: 500; color: var(--text-2); background: var(--bg); border: 1px solid var(--line); }
-    .sig svg.i { color: var(--ok); }
-    .sig svg.i { width: 16px; height: 16px; }
-
-    /* 휴대폰 앱 · 휴대폰 연결 */
-    .ph { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 26px; }
-    .ph-box { padding: 18px 20px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .ph-box h4 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
-    .ph-mode { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
-    .ph-mode:first-of-type { border-top: 0; padding-top: 0; }
-    .ph-mode .ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); flex: none; }
-    .ph-mode .ic svg.i { width: 18px; height: 18px; }
-    .ph-mode b { display: block; font-size: 14px; }
-    .ph-mode span { display: block; font-size: 13px; color: var(--text-2); line-height: 1.6; }
-    .ph-steps { list-style: none; margin: 0; padding: 0; counter-reset: st; }
-    .ph-steps li { counter-increment: st; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 8px 0; font-size: 13.5px; color: var(--text-2); line-height: 1.6; }
-    .ph-steps li::before { content: counter(st); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text-2); border: 1px solid var(--line-strong); }
-    .ph-steps b { color: var(--text); }
-    .ph-net { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-    .ph-net span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-2); padding: 4px 10px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line); }
-    .ph-net svg.i { width: 14px; height: 14px; color: var(--accent); }
-    .card > p.ph-dl { margin-top: 16px; font-size: 13px; color: var(--muted); }
-    .ph-dl a { color: var(--accent); font-weight: 500; }
-    .ph-dl a:hover { text-decoration: underline; }
-
-    /* ───── 개인정보 ───── */
-    .pv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 72px; align-items: center; }
-    .seg-ctl { display: inline-flex; padding: 4px; margin-top: 30px; border-radius: 12px; background: var(--sunken); border: 1px solid var(--line); }
-    .seg-ctl button { appearance: none; border: 0; cursor: pointer; padding: 9px 18px; border-radius: 7px; font: inherit; font-size: 14px; font-weight: 500; color: var(--text-2); background: transparent; transition: background .3s, color .3s; }
-    .seg-ctl button.on { color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
-    .seg-ctl button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .checks { list-style: none; padding: 0; margin: 30px 0 0; display: grid; gap: 13px; }
-    .checks li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--text-2); line-height: 1.6; }
-    .checks li svg.i { width: 18px; height: 18px; margin-top: 3px; color: var(--accent); }
-    .checks b { color: var(--text); }
-    .dia { position: relative; padding: 28px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
-    .pc { position: relative; padding: 22px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--bg); }
-    .pc-l { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
-    .pc-l svg.i { width: 17px; height: 17px; color: var(--accent); }
-    .pc-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; }
-    .pc-flow .n { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 12px; font-size: 12.5px; font-weight: 500; background: var(--surface); border: 1px solid var(--line-strong); transition: opacity .5s, border-color .5s, background .5s; }
-    .pc-flow .n svg.i { width: 15px; height: 15px; color: var(--text-2); }
-    .pc-flow .ar { color: var(--muted); font-size: 12px; }
-    .dia[data-mode="api"] .pc-flow .n.stt { opacity: .35; border-style: dashed; }
-    .pc-flow .n.keep { border-color: var(--accent); }
-    .link { position: relative; height: 92px; display: flex; align-items: center; justify-content: center; }
-    .link > svg { position: absolute; left: 50%; top: 0; height: 100%; width: 4px; transform: translateX(-50%); overflow: visible; }
-    .link line { stroke: var(--line-strong); stroke-width: 2; stroke-dasharray: 6 6; }
-    .dia[data-mode="api"] .link line { stroke: var(--accent); animation: dash .6s linear infinite; }
-    .link .badge { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface); border: 1px solid var(--line-strong); color: var(--text-2); transition: color .3s, border-color .3s; }
-    .link .badge svg.i { width: 14px; height: 14px; }
-    .dia[data-mode="api"] .link .badge { color: var(--accent); border-color: var(--accent); }
-    .cloud { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 12px; border: 1px dashed var(--line-strong); color: var(--muted); transition: opacity .5s, border-color .5s, color .5s, background .5s; opacity: .45; }
-    .cloud svg.i { width: 22px; height: 22px; }
-    .cloud b { display: block; font-size: 14px; color: var(--text-2); }
-    .cloud span { font-size: 12px; }
-    .dia[data-mode="api"] .cloud { opacity: 1; border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-    .out { display: flex; align-items: baseline; gap: 12px; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
-    .out b { font-size: 30px; font-weight: 300; letter-spacing: -.04em; }
-    .out span { font-size: 13.5px; color: var(--muted); }
-
-    /* ───── 엔진 ───── */
-    .engs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .eng { position: relative; padding: 30px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
-    .eng.pick { border-color: var(--accent); }
-    .eng .for { display: inline-block; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; color: var(--text-2); background: var(--sunken); border: 1px solid var(--line); }
-    .eng.pick .for { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
-    .eng h3 { margin: 18px 0 4px; font-size: 26px; letter-spacing: -.04em; font-weight: 300; }
-    .eng .mdl { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-    .eng dl { margin: 24px 0 0; display: grid; gap: 0; }
-    .eng dl div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; }
-    .eng dt { color: var(--muted); }
-    .eng dd { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 500; text-align: right; }
-    .bars4 { display: inline-flex; gap: 3px; }
-    .bars4 i { width: 14px; height: 6px; border-radius: 2px; background: var(--line-strong); }
-    .bars4 i.f { background: var(--text-2); }
-    .eng dd.ok { color: var(--ok); }
-    .note { margin-top: 18px; font-size: 13px; color: var(--muted); line-height: 1.7; }
-    .provs { margin-top: 64px; padding: 30px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 2fr); gap: 30px; align-items: center; }
-    .provs h3 { margin: 0 0 6px; font-size: 21px; letter-spacing: -.04em; }
-    .provs p { margin: 0; font-size: 14px; color: var(--text-2); line-height: 1.7; }
-    .prov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .pv-i { padding: 13px 15px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-    .pv-i b { display: block; font-size: 14.5px; letter-spacing: -.02em; }
-    .pv-i span { font-size: 12px; color: var(--muted); }
-    .pv-i.free b::after { content: "무료 등급"; margin-left: 7px; font-size: 10.5px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); padding: 1px 7px; border-radius: 999px; vertical-align: 2px; }
-
-    /* ───── 단축키 · 명령줄 ───── */
-    .pw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-    .keys-card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 48px 30px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
-    .keys { display: flex; align-items: center; gap: 12px; }
-    .key { display: grid; place-items: center; min-width: 84px; height: 84px; padding: 0 22px; border-radius: 12px; font-size: 24px; font-weight: 600; letter-spacing: -.02em; color: var(--text); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -3px 0 var(--line-strong); transition: transform .12s, box-shadow .12s, color .12s, background .12s; }
-    .key.down { transform: translateY(2px); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
-    .keys .plus { color: var(--muted); font-size: 20px; font-weight: 500; }
-    .k-state { display: inline-flex; align-items: center; gap: 8px; margin-top: 30px; padding: 7px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; background: var(--sunken); border: 1px solid var(--line); color: var(--text-2); transition: color .3s, border-color .3s; }
-    .k-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
-    .k-state.rec { color: var(--rec); border-color: color-mix(in srgb, var(--rec) 35%, transparent); }
-    .k-state.rec i { background: var(--rec); animation: recpulse 1.6s infinite; }
-    .keys-card h3 { margin: 26px 0 8px; font-size: 22px; font-weight: 600; letter-spacing: -.04em; }
-    .keys-card p { margin: 0; max-width: 400px; font-size: 14.5px; color: var(--text-2); line-height: 1.75; }
-    .term { border-radius: 12px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
-    .term-top { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
-    .term-top i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
-    .term-top span { margin-left: 8px; font-family: var(--mono); }
-    .term pre { margin: 0; padding: 22px 24px; font-family: var(--mono); font-size: 13.5px; line-height: 2.05; color: var(--text); white-space: pre-wrap; overflow-x: auto; }
-    .term .p { color: var(--muted); }
-    .term .c { color: var(--muted); }
-    .term .a { color: var(--accent); }
-    .term-foot { margin-top: auto; padding: 18px 24px 22px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--text-2); line-height: 1.7; }
-    .sc { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
-    .sc div { padding: 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
-    .sc .k { display: flex; gap: 4px; flex-wrap: wrap; }
-    .sc span { display: block; margin-top: 10px; font-size: 13px; color: var(--text-2); }
-
-    /* ───── FAQ ───── */
-    .faq { display: grid; gap: 10px; max-width: 860px; margin: 0 auto; }
-    details { border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 24px; transition: background .25s, border-color .25s; }
-    details[open] { border-color: var(--line-strong); }
-    summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 0; font-size: 16px; font-weight: 500; letter-spacing: -.02em; }
-    summary::-webkit-details-marker { display: none; }
-    summary::after { content: ""; width: 10px; height: 10px; flex: none; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translate(-3px, -3px); transition: transform .3s var(--ease); }
-    details[open] summary::after { transform: rotate(225deg) translate(-3px, -3px); }
-    details p { margin: 0 0 20px; font-size: 15px; line-height: 1.8; color: var(--text-2); }
-    details b { color: var(--text); }
-
-    /* ───── 마지막 CTA ───── */
-    .final { position: relative; margin-top: 160px; padding: 96px 32px 88px; border-radius: 12px; text-align: center; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
-    .logo-anim { position: relative; width: 104px; height: 104px; margin: 0 auto 34px; border-radius: 23px; background: var(--brand); }
-    .logo-anim .vb { position: absolute; bottom: 50%; width: 9.4%; border-radius: 99px; background: #fff; transform: translateY(50%); animation: lbar 1.2s ease-in-out infinite alternate; }
-    .logo-anim .hb { position: absolute; left: 53.1%; height: 9.4%; border-radius: 99px; background: #fff; animation: lline 2.4s ease-in-out infinite; transform-origin: left; }
-    @keyframes lbar { from { height: 9.4%; } to { height: var(--h); } }
-    @keyframes lline { 0%, 10% { transform: scaleX(0); } 45%, 85% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
-    .final h2 { margin: 0 0 18px; }
-    .final p { margin: 0 0 36px; font-size: 18px; color: var(--text-2); }
-    .final .cta { justify-content: center; }
-    .final .trust { margin-top: 26px; }
-
-    footer { padding: 64px 0 52px; font-size: 13.5px; color: var(--muted); }
-    .foot { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding-top: 30px; border-top: 1px solid var(--line); }
-    .foot .fl { display: flex; gap: 22px; flex-wrap: wrap; }
-    .foot a:hover { color: var(--text); }
-    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-
-    /* ───── 반응형 ───── */
-    @media (max-width: 1240px) { .callout { display: none; } }
-    @media (max-width: 1080px) {
-      .w-main { grid-template-columns: minmax(0, 1fr) 280px; }
-      .w-tabs svg.i { display: none; }
-      .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .c4, .c3, .c2 { grid-column: span 1; }
-      .c4, .c6 { grid-column: span 2; }
-      .r2 { grid-row: auto; }
-      .sc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @media (max-width: 1000px) { .steps { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 860px) {
+      .live .cols, .yellow .cols, .sky .cols, .keys .cols, .three, .more dl { grid-template-columns: minmax(0, 1fr); }
+      .sky .txt { padding-bottom: 0; }
+      .flow { grid-template-columns: minmax(0, 1fr); }
+      .flow .gap { height: 76px; } .flow .gap::before { top: 0; bottom: 0; left: 50%; right: auto; border-top: 0; border-left: 3px dashed rgba(255,255,255,.5); }
+      .flow[data-mode="api"] .gap::before { border-top: 0; border-left: 5px solid #ff7a2f; }
+      .priv ul.keep { grid-template-columns: minmax(0, 1fr); }
+      .eng thead { display: none; } .eng tr { display: block; padding: 18px 0; border-bottom: 1px solid var(--line-strong); }
+      .eng tbody th { display: block; width: auto; padding: 0 0 8px; border: 0; }
+      .eng td { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: right; } .eng td::before { content: attr(data-k); color: var(--muted); }
     }
-    @media (max-width: 920px) {
-      .links { display: none; }
-      .pipe { grid-template-columns: 1fr; gap: 0; }
-      .vis { order: -1; top: 80px; height: 420px; padding: 18px; z-index: 3; }
-      .wave-box { margin-top: 38px; height: 76px; }
-      .panels { left: 18px; right: 18px; top: 178px; bottom: 16px; }
-      .steps { padding: 0 0 6vh; }
-      .step { min-height: 62vh; padding-top: 30px; }
-      .pv { grid-template-columns: 1fr; gap: 48px; }
-      .ph { grid-template-columns: 1fr; }
-      .engs { grid-template-columns: 1fr; }
-      .provs { grid-template-columns: 1fr; }
-      .pw { grid-template-columns: 1fr; }
-      .stats { grid-template-columns: repeat(2, 1fr); }
-      .stat:nth-child(3) { border-left: 0; padding-left: 0; }
-      .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-    }
-    @media (max-width: 760px) {
-      .w-main { grid-template-columns: 1fr; height: 430px; }
-      .w-notes { display: none; }
-      .w-icons .opt, .w-acts .opt { display: none; }
-    }
-    @media (max-width: 640px) {
-      .wrap { width: calc(100% - 32px); }
-      .hero { padding-top: 116px; }
-      .nav-cta .ghost { display: none; }
-      .h1 { margin: 24px 0 22px; }
-      .btn.lg { --h: 54px; padding: 0 22px; font-size: 15.5px; }
-      .btn .sub { display: none; }
-      .cta { flex-direction: column; align-items: stretch; width: 100%; }
-      .stage { margin-top: 52px; }
-      .win { border-radius: 14px; }
-      .w-meta { padding: 2px 14px 12px; }
-      .w-tx { padding: 0 14px 6px; }
-      .w-dock { gap: 10px; padding: 10px 12px 22px; }
-      .w-acts svg.i { padding: 6px; }
-      .w-rec { width: 42px; height: 42px; }
-      .w-time { font-size: 18px; }
-      section { padding-top: 120px; }
-      .bento { grid-template-columns: 1fr; }
-      .c4, .c6 { grid-column: auto; }
-      .card { padding: 24px; }
-      .sl { grid-template-columns: 1fr; gap: 4px; }
-      .cmt-demo { grid-template-columns: 1fr; gap: 10px; }
-      .cmt-demo .cm::before { display: none; }
-      .trk { padding: 16px 14px 12px; }
-      .trk-r { grid-template-columns: 62px minmax(0, 1fr); gap: 10px; }
-      .trk-ax { margin-left: 72px; }
-      .trk-h span { display: none; }
-      .toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
-      .stats { margin-top: 84px; }
-      .stat { padding: 26px 16px 24px 16px; }
-      .stat:nth-child(odd) { padding-left: 0; }
-      .key { min-width: 64px; height: 64px; padding: 0 16px; font-size: 19px; border-radius: 15px; }
-      .sc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .term pre { white-space: pre; font-size: 12px; padding: 18px; }
-      .term-top span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .term-foot { padding: 16px 18px 18px; }
-      .prov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .final { padding: 72px 20px 64px; }
-      .dia { padding: 18px; }
-      .pc { padding: 16px; }
-      .eng { padding: 24px; }
-      .provs { padding: 22px; }
-      .ticker-wrap { margin-top: 84px; }
-      .vis { height: 400px; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-      .rv { opacity: 1; transform: none; }
-      html { scroll-behavior: auto; }
+    @media (max-width: 560px) {
+      body { font-size: 16px; }
+      .cli { gap: 8px 14px; padding: 16px; font-size: 13px; }
+      .steps { grid-template-columns: minmax(0, 1fr); gap: 0; } .steps li { display: grid; grid-template-columns: 40px 1fr; padding: 16px 0; border-top: 1px solid var(--line); } .steps li::before { font-size: 28px; grid-row: span 2; }
+      .turn { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 124px; } .stage { min-height: 460px; } .turn .say { font-size: 17px; }
+      .hero .cta .btn { width: 100%; justify-content: center; } .hero .row > div, .hero .cta { width: 100%; } .hero .v, .hero svg.lg { display: none; } .hero svg.sm { display: block; }
     }
   </style>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
-      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></symbol>
-      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
-      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.9 15.5A2 2 0 0 0 8.5 14.1L2.4 12.5a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/></symbol>
-      <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M10 18v-5l4-1v5"/><circle cx="9" cy="18" r="1.4"/><circle cx="13" cy="17" r="1.4"/></symbol>
-      <symbol id="i-ko" viewBox="0 0 24 24"><path d="M4 5h7"/><path d="M7.5 5v4"/><circle cx="7.5" cy="13" r="3"/><path d="M14 4v9"/><path d="M14 8.5h3"/><path d="M13 19h7"/><path d="M16.5 15v4"/></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
-      <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></symbol>
-      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
-      <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
-      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
-      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
-      <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></symbol>
-      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
-      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
-      <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
-      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
-      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
-      <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
-      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
-      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-      <symbol id="i-square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
-      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
-      <symbol id="i-pip" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/></symbol>
-      <symbol id="i-wifioff" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><path d="m2 2 20 20"/></symbol>
-      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
-      <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
-      <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
-      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
-      <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
-      <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></symbol>
-      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
-      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
-      <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></symbol>
-      <symbol id="i-notes" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.4 5.6a2.1 2.1 0 1 0-3-3l-5 5a2 2 0 0 0-.5.9l-.8 2.8a.5.5 0 0 0 .6.6l2.9-.8a2 2 0 0 0 .9-.5z"/></symbol>
-      <symbol id="i-ask" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
-      <symbol id="i-translate" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
-      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></symbol>
-      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-      <symbol id="i-unlink" viewBox="0 0 24 24"><path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 22v-3"/><path d="M22 16h-3"/></symbol>
-    </defs>
-  </svg>
-
-  <nav class="nav" id="nav">
-    <div class="wrap nav-in">
-      <a class="brand" href="#top" aria-label="받아쓰기 처음으로"><img src="assets/logo.svg" alt="" />받아쓰기</a>
-      <div class="links" id="links">
-        <a href="#how">작동 방식</a>
-        <a href="#features">기능</a>
-        <a href="#privacy">개인정보</a>
-        <a href="#engines">엔진</a>
-        <a href="#faq">FAQ</a>
-      </div>
-      <div class="nav-cta">
-        <a class="btn ghost sm" href="https://github.com/jeiel85/badasugi"><svg class="i"><use href="#i-github"/></svg>GitHub</a>
-        <a class="btn primary sm" href="https://github.com/jeiel85/badasugi/releases/latest" data-dl><svg class="i"><use href="#i-download"/></svg>다운로드</a>
-      </div>
-    </div>
+  <nav class="nav" aria-label="주요 메뉴">
+    <a class="home" href="#top"><img src="assets/logo.svg" alt="" width="28" height="28" />받아쓰기</a>
+    <a class="l" href="#live">작동 방식</a><a class="l" href="#more">기능</a><a class="l" href="#phone">휴대폰</a><a class="l" href="#privacy">개인정보</a><a class="l" href="#faq">자주 묻는 질문</a>
+    <a class="btn on-board" href="https://github.com/jeiel85/badasugi/releases/latest" data-dl>내려받기</a>
   </nav>
 
   <header class="hero" id="top">
-    <canvas id="field" aria-hidden="true"></canvas>
-    <div class="wrap hero-copy">
-      <!-- 릴리스 때 아래 버전 문자열(vX.Y.Z)을 갱신. 페이지가 열리면 GitHub 최신 릴리스로 다시 맞춘다. -->
-      <a class="pill" href="https://github.com/jeiel85/badasugi/releases/latest"><b><span class="ver-dot"></span><span data-ver>v0.4.43</span></b>새 버전이 나왔어요<span class="arr">→</span></a>
-      <h1 class="h1" aria-label="회의는 말로, 기록은 받아쓰기가.">
-        <span class="l1" aria-hidden="true">회의는 말로,</span>
-        <span class="l2" id="h1l2" aria-hidden="true">기록은 받아쓰기가.</span>
-      </h1>
-      <p class="lead">누가 말했는지까지 나눠, 말이 멈추는 순간 글자로 옮깁니다. 러스트로 만든 가벼운 Windows 앱 — <b>로컬 AI라 인터넷 없이도</b>, 회의 내용이 PC 밖으로 나가지 않아요.</p>
-      <div class="cta">
-        <a class="btn primary lg" href="https://github.com/jeiel85/badasugi/releases/latest" data-dl><svg class="i"><use href="#i-download"/></svg>Windows용 무료 다운로드<span class="sub"><span data-ver>v0.4.43</span> · <span data-size>약 13MB</span></span></a>
-        <a class="btn ghost lg" href="https://github.com/jeiel85/badasugi"><svg class="i"><use href="#i-github"/></svg>GitHub에서 보기</a>
-      </div>
-      <ul class="trust">
-        <li><svg class="i"><use href="#i-check"/></svg>무료 · MIT 오픈소스</li>
-        <li><svg class="i"><use href="#i-check"/></svg>Windows 10 · 11 (64bit)</li>
-        <li><svg class="i"><use href="#i-check"/></svg>GPU 있으면 더 빠르게 · 없어도 OK</li>
-        <li><svg class="i"><use href="#i-check"/></svg>관리자 권한 불필요</li>
-      </ul>
-    </div>
-
-    <div class="wrap stage">
-      <div class="win" id="win" role="img" aria-label="받아쓰기 앱 화면 예시: 세 사람의 회의를 화자별 색으로 나눠 받아 적고, 옆에 메모를 쓰는 모습 (데모)">
-        <div class="w-top">
-          <div class="w-brand"><img src="assets/logo.svg" alt="" />받아쓰기</div>
-          <div class="w-icons">
-            <svg class="i on opt"><use href="#i-notes"/></svg>
-            <svg class="i opt"><use href="#i-search"/></svg>
-            <svg class="i opt"><use href="#i-history"/></svg>
-            <svg class="i opt"><use href="#i-pip"/></svg>
-            <svg class="i opt"><use href="#i-pin"/></svg>
-            <svg class="i"><use href="#i-gear"/></svg>
-            <span class="sep opt"></span>
-            <svg class="i opt"><use href="#i-minus"/></svg>
-            <svg class="i opt"><use href="#i-square"/></svg>
-            <svg class="i"><use href="#i-x"/></svg>
+    <div class="top">
+      <h1>말하면,<br />받아 적어요.</h1>
+      <div class="row">
+        <p class="lead">누가 말했는지까지 나눠서, 말이 멈추는 순간 글자로 옮겨요. 인터넷 없이도 되고, 회의 내용은 PC 밖으로 나가지 않아요.</p>
+        <div>
+          <div class="cta">
+            <a class="btn on-board" href="https://github.com/jeiel85/badasugi/releases/latest" data-dl><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Windows용 무료 내려받기 <small><span class="v"><span data-ver>v0.9.11</span> · </span><span data-size>약 13MB</span></small></a>
+            <a class="btn line" href="https://github.com/jeiel85/badasugi">GitHub</a>
           </div>
-        </div>
-        <div class="w-main">
-          <div class="w-col">
-            <div class="w-meta">
-              <div class="w-title">3분기 앱 출시 점검</div>
-              <div class="w-chips" id="w-chips"></div>
-            </div>
-            <div class="w-tx" id="w-tx"></div>
-            <div class="w-listen"><span class="rec-dot"></span>듣는 중</div>
-          </div>
-          <aside class="w-notes">
-            <div class="w-tabs"><b class="on"><svg class="i"><use href="#i-notes"/></svg>메모</b><b><svg class="i"><use href="#i-sparkles"/></svg>요약</b><b><svg class="i"><use href="#i-ask"/></svg>묻기</b><b><svg class="i"><use href="#i-msg"/></svg>코멘트<span class="w-n" id="w-n"></span></b><svg class="i"><use href="#i-x"/></svg></div>
-            <div class="w-memo" id="w-memo"></div>
-            <div class="w-memo-foot"><span><svg class="i"><use href="#i-clock"/></svg>시각 넣기</span><span><i class="star">⭐</i>중요 표시</span></div>
-          </aside>
-        </div>
-        <div class="w-dock">
-          <span class="w-rec"></span>
-          <div>
-            <div class="w-row">
-              <div class="w-time" id="w-time">00:46</div>
-              <div class="meter" id="w-meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
-            <div class="w-src"><svg class="i"><use href="#i-mic"/></svg>마이크 + 시스템<svg class="i"><use href="#i-chevron"/></svg></div>
-          </div>
-          <div class="w-acts"><svg class="i"><use href="#i-pause"/></svg><i class="star opt">⭐</i><svg class="i opt"><use href="#i-copy"/></svg><svg class="i"><use href="#i-download"/></svg><svg class="i opt"><use href="#i-ask"/></svg><svg class="i opt"><use href="#i-translate"/></svg><svg class="i ai"><use href="#i-sparkles"/></svg></div>
-          <div class="w-engine">로컬 · Large v3 Turbo (q5) · 화자 구분</div>
+          <p class="facts">Windows 10 · 11 64비트 · MIT 오픈소스 · 관리자 권한 필요 없음</p>
         </div>
       </div>
-      <div class="callout co1"><span class="ci"><svg class="i"><use href="#i-users"/></svg></span><div><b>실시간 화자 구분</b><span>문장 안 화자 전환까지</span></div></div>
-      <div class="callout co2"><span class="ci"><svg class="i"><use href="#i-wave"/></svg></span><div><b>목소리로 이름 자동</b><span>다음 회의에서도 알아봐요</span></div></div>
-      <div class="callout co3"><span class="ci"><svg class="i"><use href="#i-lock"/></svg></span><div><b>PC 안에서만</b><span>로컬 AI · 인터넷 없이</span></div></div>
-      <div class="callout co4"><span class="ci"><svg class="i"><use href="#i-sparkles"/></svg></span><div><b>AI 회의록</b><span>결정 사항 · 할 일까지</span></div></div>
     </div>
-
-    <div class="ticker-wrap">
-      <div class="ticker-label">어떤 회의든, 어떤 소리든</div>
-      <div class="ticker" aria-label="지원하는 회의와 파일">
-        <div class="ticker-track" id="ticker"></div>
-      </div>
-    </div>
-
-    <div class="wrap">
-      <div class="stats">
-        <div class="stat rv"><div class="num"><span data-count="13">13</span><small>MB</small></div><div class="lbl">가벼운 설치 파일</div><div class="sub">Windows 기본 WebView2로 화면을 그려요</div></div>
-        <div class="stat rv"><div class="num"><span data-count="0">0</span><small>바이트</small></div><div class="lbl">로컬 모드의 외부 전송</div><div class="sub">소리도 글자도 PC 밖으로 안 나가요</div></div>
-        <div class="stat rv"><div class="num"><span data-count="5">5</span><small>배</small></div><div class="lbl">짧은 발화 인식 가속</div><div class="sub">인코더 창 축소 · 25초 → 4.8초</div></div>
-        <div class="stat rv"><div class="num">1/10</div><div class="lbl">녹음 파일 크기</div><div class="sub">Opus로 저장 · WAV의 약 1/10~1/15</div></div>
-      </div>
-    </div>
+    <svg class="strips lg" viewBox="0 0 1440 340" aria-hidden="true"><rect class="b" style="--i:0" x="0.0" y="233.2" width="17" height="106.8" fill="#2b63f0"/><rect class="b" style="--i:1" x="26.0" y="150.5" width="17" height="189.5" fill="#2b63f0"/><rect class="b" style="--i:2" x="52.0" y="95.7" width="17" height="244.3" fill="#2b63f0"/><rect class="b" style="--i:3" x="78.0" y="117.7" width="17" height="222.3" fill="#2b63f0"/><rect class="b" style="--i:4" x="104.0" y="153.9" width="17" height="186.1" fill="#2b63f0"/><rect class="b" style="--i:5" x="130.0" y="197.1" width="17" height="142.9" fill="#2b63f0"/><rect class="b" style="--i:6" x="156.0" y="241.0" width="17" height="99.0" fill="#2b63f0"/><rect class="b" style="--i:7" x="182.0" y="223.9" width="17" height="116.1" fill="#2b63f0"/><rect class="b" style="--i:8" x="208.0" y="184.3" width="17" height="155.7" fill="#ff7a2f"/><rect class="b" style="--i:9" x="234.0" y="132.0" width="17" height="208.0" fill="#ff7a2f"/><rect class="b" style="--i:10" x="260.0" y="128.7" width="17" height="211.3" fill="#ff7a2f"/><rect class="b" style="--i:11" x="286.0" y="128.8" width="17" height="211.2" fill="#ff7a2f"/><rect class="b" style="--i:12" x="312.0" y="190.0" width="17" height="150.0" fill="#ff7a2f"/><rect class="b" style="--i:13" x="338.0" y="191.3" width="17" height="148.7" fill="#ff7a2f"/><rect class="b" style="--i:14" x="364.0" y="106.3" width="17" height="233.7" fill="#ff7a2f"/><rect class="b" style="--i:15" x="390.0" y="68.7" width="17" height="271.3" fill="#ff7a2f"/><rect class="b" style="--i:16" x="416.0" y="18.7" width="17" height="321.3" fill="#ff9cc2"/><rect class="b" style="--i:17" x="442.0" y="57.3" width="17" height="282.7" fill="#ff9cc2"/><rect class="b" style="--i:18" x="468.0" y="142.6" width="17" height="197.4" fill="#ff9cc2"/><rect class="b" style="--i:19" x="494.0" y="224.1" width="17" height="115.9" fill="#ff9cc2"/><rect class="b" style="--i:20" x="520.0" y="189.6" width="17" height="150.4" fill="#ff9cc2"/><rect class="b" style="--i:21" x="546.0" y="176.5" width="17" height="163.5" fill="#ff9cc2"/><rect class="b" style="--i:22" x="572.0" y="175.3" width="17" height="164.7" fill="#ff9cc2"/><rect class="b" style="--i:23" x="598.0" y="230.0" width="17" height="110.0" fill="#5cc3f2"/><rect class="b" style="--i:24" x="624.0" y="232.7" width="17" height="107.3" fill="#5cc3f2"/><rect class="b" style="--i:25" x="650.0" y="231.3" width="17" height="108.7" fill="#5cc3f2"/><rect class="b" style="--i:26" x="676.0" y="223.5" width="17" height="116.5" fill="#5cc3f2"/><rect class="b" style="--i:27" x="702.0" y="148.7" width="17" height="191.3" fill="#5cc3f2"/><rect class="b" style="--i:28" x="728.0" y="94.7" width="17" height="245.3" fill="#8ccb3f" transform="rotate(5 745.0 340)"/><rect class="b" style="--i:29" x="754.0" y="55.5" width="17" height="284.5" fill="#8ccb3f" transform="rotate(14 771.0 340)"/><rect class="b" style="--i:30" x="780.0" y="92.0" width="17" height="248.0" fill="#8ccb3f" transform="rotate(26 797.0 340)"/><rect class="b" style="--i:31" x="806.0" y="157.3" width="17" height="182.7" fill="#8ccb3f" transform="rotate(40 823.0 340)"/><rect class="b" style="--i:32" x="832.0" y="205.0" width="17" height="135.0" fill="#8ccb3f" transform="rotate(56 849.0 340)"/><path class="l" style="--i:0" d="M1074.8 12.6h343.3l-14.7 45.9h-328.6z" fill="#ffd84a"/><path class="l" style="--i:1" d="M1074.8 94.4h284.9l-14.7 45.9h-270.2z" fill="#ffffff"/><path class="l" style="--i:2" d="M1074.8 176.3h328.7l-14.7 45.9h-314.0z" fill="#ffffff"/><path class="l" style="--i:3" d="M1074.8 258.1h189.9l-14.7 45.9h-175.2z" fill="#ffffff"/></svg><svg class="strips sm" viewBox="0 0 390 170" aria-hidden="true"><rect class="b" style="--i:0" x="0.0" y="113.3" width="9" height="56.7" fill="#2b63f0"/><rect class="b" style="--i:1" x="14.0" y="50.8" width="9" height="119.2" fill="#2b63f0"/><rect class="b" style="--i:2" x="28.0" y="74.4" width="9" height="95.6" fill="#2b63f0"/><rect class="b" style="--i:3" x="42.0" y="106.9" width="9" height="63.1" fill="#2b63f0"/><rect class="b" style="--i:4" x="56.0" y="84.3" width="9" height="85.7" fill="#ff7a2f"/><rect class="b" style="--i:5" x="70.0" y="47.3" width="9" height="122.7" fill="#ff7a2f"/><rect class="b" style="--i:6" x="84.0" y="110.9" width="9" height="59.1" fill="#ff7a2f"/><rect class="b" style="--i:7" x="98.0" y="41.3" width="9" height="128.7" fill="#ff7a2f"/><rect class="b" style="--i:8" x="112.0" y="16.6" width="9" height="153.4" fill="#ff9cc2"/><rect class="b" style="--i:9" x="126.0" y="94.5" width="9" height="75.5" fill="#ff9cc2"/><rect class="b" style="--i:10" x="140.0" y="72.3" width="9" height="97.7" fill="#ff9cc2"/><rect class="b" style="--i:11" x="154.0" y="108.0" width="9" height="62.0" fill="#ff9cc2" transform="rotate(5 163.0 170)"/><rect class="b" style="--i:12" x="168.0" y="109.6" width="9" height="60.4" fill="#8ccb3f" transform="rotate(14 177.0 170)"/><rect class="b" style="--i:13" x="182.0" y="84.3" width="9" height="85.7" fill="#8ccb3f" transform="rotate(26 191.0 170)"/><rect class="b" style="--i:14" x="196.0" y="33.8" width="9" height="136.2" fill="#8ccb3f" transform="rotate(40 205.0 170)"/><rect class="b" style="--i:15" x="210.0" y="77.2" width="9" height="92.8" fill="#8ccb3f" transform="rotate(56 219.0 170)"/><path class="l" style="--i:0" d="M331.6 6.3h54.9l-7.3 23.0h-47.6z" fill="#ffd84a"/><path class="l" style="--i:1" d="M331.6 47.2h45.6l-7.3 23.0h-38.2z" fill="#ffffff"/><path class="l" style="--i:2" d="M331.6 88.1h52.6l-7.3 23.0h-45.2z" fill="#ffffff"/><path class="l" style="--i:3" d="M331.6 129.1h30.4l-7.3 23.0h-23.0z" fill="#ffffff"/></svg>
   </header>
 
   <main>
-    <section id="how">
-      <div class="wrap">
-        <div class="head rv">
-          <div class="kicker">How it works</div>
-          <h2>말이 멈추는 순간,<br /><em>글자가 됩니다.</em></h2>
-          <p>긴 녹음이 끝나길 기다리지 않아요. 발화 단위로 잘라 바로 처리하는 실시간 파이프라인입니다. 스크롤하며 소리가 글자가 되는 과정을 따라가 보세요.</p>
-        </div>
-        <div class="pipe">
-          <div class="steps">
-            <div class="step" data-step="1">
-              <div class="no">01</div>
-              <h3>소리 듣기</h3>
-              <p>마이크와 PC 소리를 한꺼번에 받아요. Zoom · Teams · Meet 상대방 목소리까지 — 가상 오디오 장치는 필요 없어요.</p>
-              <div class="tags"><span class="tag">WASAPI 루프백</span><span class="tag">마이크 + 시스템</span><span class="tag">회의 시작 알림</span><span class="tag">Outlook 일정 제목</span></div>
-            </div>
-            <div class="step" data-step="2">
-              <div class="no">02</div>
-              <h3>발화 자르기</h3>
-              <p>32ms마다 말소리인지 판단해, 말이 멈추는 순간 한 덩어리로 잘라 바로 다음 단계로 넘깁니다.</p>
-              <div class="tags"><span class="tag">Silero VAD v6</span><span class="tag">32ms 프레임</span></div>
-            </div>
-            <div class="step" data-step="3">
-              <div class="no">03</div>
-              <h3>누구인지 알아보기</h3>
-              <p>발화마다 목소리 특징을 뽑아 사람을 나눠요. 쉼 없이 말을 이어받아도 문장 안에서 화자가 바뀌는 지점을 찾아 쪼갭니다. 이름을 붙여 둔 목소리는 다음 회의에서 알아봐요.</p>
-              <div class="tags"><span class="tag">3D-Speaker CAM++</span><span class="tag">목소리 기억</span></div>
-            </div>
-            <div class="step" data-step="4">
-              <div class="no">04</div>
-              <h3>글자로 옮기기</h3>
-              <p>발화 길이에 맞춰 인코더 창을 줄여 짧은 말도 빠르게. 말하는 동안에도 들린 말을 흐린 글씨로 먼저 보여 주고, 말이 끝나면 확정 문장으로 바꿔요. 용어집으로 고유명사를 잡고, Whisper 특유의 환각 문구와 반복은 걸러냅니다.</p>
-              <div class="tags"><span class="tag">whisper.cpp large-v3-turbo</span><span class="tag">Groq</span><span class="tag">OpenAI</span><span class="tag">리턴제로 · CLOVA</span><span class="tag">말하는 동안 미리 보기</span><span class="tag">GPU(Vulkan)</span></div>
-            </div>
-            <div class="step" data-step="5">
-              <div class="no">05</div>
-              <h3>정리하기</h3>
-              <p>녹음이 끝나면 회의 전체를 다시 듣고 화자를 한 번 더 정리해요. 원하면 AI가 회의록을 씁니다 — 한 줄 요약부터 할 일, 끝까지 답이 안 난 질문까지.</p>
-              <div class="tags"><span class="tag">회의 후 화자 다시 정리</span><span class="tag">AI 요약</span></div>
-            </div>
-          </div>
-
-          <div class="vis" id="vis" data-step="1" aria-hidden="true">
-            <div class="vis-head"><span class="rec-dot"></span><span class="lab" id="vis-lab">소리 듣는 중</span><span class="t" id="vis-t">00:00.000</span></div>
-            <div class="wave-box">
-              <div class="wave" id="wave"></div>
-              <div id="segs"></div>
-              <div class="sweep"></div>
-            </div>
-            <div class="axis"><span>0s</span><span>1.5s</span><span>3.0s</span><span>4.5s</span><span>6.0s</span></div>
-            <div class="panels">
-              <div class="pnl p1">
-                <div class="src-row"><span class="ic"><svg class="i"><use href="#i-mic"/></svg></span><div><b>마이크</b><span>회의실 · 내 목소리</span></div><div class="eqz"><i style="--d:-.1s"></i><i style="--d:-.5s"></i><i style="--d:-.3s"></i><i style="--d:-.7s"></i><i style="--d:-.2s"></i><i style="--d:-.6s"></i></div></div>
-                <div class="src-row"><span class="ic"><svg class="i"><use href="#i-vol"/></svg></span><div><b>PC 소리</b><span>Zoom · Teams 상대방</span></div><div class="eqz"><i style="--d:-.4s"></i><i style="--d:-.2s"></i><i style="--d:-.8s"></i><i style="--d:-.1s"></i><i style="--d:-.6s"></i><i style="--d:-.3s"></i></div></div>
-                <div class="cap">두 소리를 함께 받아 하나의 회의로 받아 적어요.</div>
-              </div>
-              <div class="pnl p2 vad">
-                <svg viewBox="0 0 600 150" preserveAspectRatio="none" id="vad-svg">
-                  <path id="vad-area" class="area"/>
-                  <line class="thr" x1="0" x2="600" y1="70" y2="70" vector-effect="non-scaling-stroke"/>
-                  <path id="vad-line" class="ln"/>
-                </svg>
-                <div class="cap">32ms마다 계산한 말소리 확률 — 점선 위로 올라온 구간이 하나의 발화가 됩니다.</div>
-              </div>
-              <div class="pnl p3">
-                <div class="scatter" id="scatter"></div>
-                <div class="cap">발화마다 뽑은 목소리 특징을 평면에 펼쳐 본 모습 — 가까운 목소리끼리 한 사람으로 모여요.</div>
-              </div>
-              <div class="pnl p4">
-                <div class="tl" style="--c:var(--s0)"><b>김 팀장<small>00:00</small></b><p>자, 오늘은 출시 일정부터 확정하죠.</p></div>
-                <div class="tl" style="--c:var(--s1)"><b>이 개발<small>00:02</small></b><p>결제 모듈은 테스트 서버에서 검증 중이에요.</p></div>
-                <div class="tl" style="--c:var(--s2)"><b>박 디자인<small>00:04</small></b><p><mark>온보딩</mark> 시안은 수요일까지 드릴게요.</p></div>
-              </div>
-              <div class="pnl p5">
-                <div class="sumc">
-                  <div class="sumc-h"><svg class="i"><use href="#i-sparkles"/></svg>회의 요약<span class="done"><svg class="i"><use href="#i-check"/></svg>완료</span></div>
-                  <h5>한 줄 요약</h5><p>다음 달 15일 출시를 확정하고 목요일에 한 번 더 점검.</p>
-                  <h5>결정 사항</h5><ul><li>출시일 15일 · 결제 모듈 금요일 배포</li></ul>
-                  <h5>할 일</h5><ul><li>온보딩 시안 전달<em>박 디자인 · 수요일</em></li><li>매장 피드백 정리<em>김 팀장 · 금요일</em></li></ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="features">
-      <div class="wrap">
-        <div class="head rv">
-          <div class="kicker">Features</div>
-          <h2>회의에 필요한 건 다,<br /><em>군더더기는 없이.</em></h2>
-          <p>녹음 버튼 하나. 나머지는 받아쓰기가 알아서 합니다.</p>
-        </div>
-
-        <div class="bento">
-          <div class="card c4 r2 rv" id="card-spk">
-            <div class="ico"><svg class="i"><use href="#i-users"/></svg></div>
-            <h3>누가 말했는지 자동으로 — 이름은 목소리로 기억</h3>
-            <p>발화마다 목소리 특징을 뽑아 실시간으로 사람을 나눕니다. 이름을 누르면 "화자 3"을 "박 디자인"으로 바로 바꾸고, 한 번 붙인 이름은 목소리로 기억해 다음 회의에서 저절로 붙여 줘요. 목소리 특징값은 숫자로만 이 PC에 두고, 언제든 잊게 할 수 있어요.</p>
-            <div class="mini-tags"><span>문장 안 화자 전환점</span><span>회의 후 다시 정리</span><span>화자 합치기 · 문단별 바꾸기</span><span>정리 되돌리기</span></div>
-            <div class="viz">
-              <div class="trk">
-                <div class="trk-h">회의 전체 · 누가 언제 말했나<span>회의 후 다시 정리됨</span></div>
-                <div class="trk-r" style="--c:var(--s0)"><b>김 팀장</b><div class="trk-t"><i style="--l:0%;--w:14%"></i><i style="--l:38%;--w:9%"></i><i style="--l:63%;--w:12%"></i><i style="--l:90%;--w:10%"></i></div></div>
-                <div class="trk-r" style="--c:var(--s1)"><b>이 개발</b><div class="trk-t"><i style="--l:15%;--w:11%"></i><i style="--l:48%;--w:14%"></i><i style="--l:76%;--w:7%"></i></div></div>
-                <div class="trk-r" style="--c:var(--s2)"><b class="rn-sync">화자 3</b><div class="trk-t"><i style="--l:27%;--w:10%"></i><i style="--l:84%;--w:5%"></i></div></div>
-                <div class="trk-ax"><span>00:00</span><span>15:00</span><span>30:00</span><span>45:00</span></div>
-              </div>
-              <div class="spk">
-                <div class="spk-chips">
-                  <span class="chip" style="--c:var(--s0)"><i></i>김 팀장</span>
-                  <span class="chip" style="--c:var(--s1)"><i></i>이 개발</span>
-                  <span class="chip edit" style="--c:var(--s2)"><i></i><span id="rn">화자 3</span><span class="caret-s"></span></span>
-                </div>
-                <div class="sl" style="--c:var(--s0)"><b>김 팀장</b><p>출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.</p></div>
-                <div class="sl" style="--c:var(--s1)"><b>이 개발</b><p>결제 모듈은 금요일까지 배포할 수 있어요.</p></div>
-                <div class="sl" style="--c:var(--s2)"><b id="rn2">화자 3</b><p>온보딩 시안은 수요일까지 드릴게요.</p></div>
-              </div>
-              <div class="toast" id="toast"><svg class="i"><use href="#i-wave"/></svg><div><b>목소리를 기억했어요</b><span>다음 회의에서 '박 디자인'의 목소리를 알아보고 이름을 자동으로 붙여요.</span></div></div>
-            </div>
-          </div>
-
-          <div class="card c2 rv">
-            <div class="ico"><svg class="i"><use href="#i-ko"/></svg></div>
-            <h3>한국어에 강한 인식</h3>
-            <p>Whisper large-v3 turbo 기반. 용어집에 회사·제품 이름을 넣으면 고유명사도 정확하게.</p>
-            <div class="viz">
-              <div class="gl"><span class="gl-l">용어집</span><span class="tk">키오스크</span><span class="tk">온보딩</span><span class="tk">EXAONE</span><span class="tk add">+ 추가</span></div>
-              <div class="ko-l">새 <mark>키오스크</mark> <mark>온보딩</mark>은 다음 주에 공개해요.</div>
-              <div class="ko-l bad"><s>시청해 주셔서 감사합니다.</s><em>환각 걸러냄</em></div>
-            </div>
-          </div>
-
-          <div class="card c2 rv">
-            <div class="ico"><svg class="i"><use href="#i-shield"/></svg></div>
-            <h3>꺼져도, 끊겨도, 잠들어도</h3>
-            <p>말하는 동안 계속 저장하고, 인터넷이 끊겨 못 받아 적은 문장은 들고 있다가 멈출 때 다시 받아 적어요.</p>
-            <div class="viz rel">
-              <div class="rel-row" style="--c:var(--ok)"><svg class="i"><use href="#i-save"/></svg><b>자동 저장</b><span>방금</span></div>
-              <div class="rel-row" style="--c:var(--warn)" id="rel-net"><svg class="i"><use href="#i-wifioff"/></svg><b>연결 끊김</b><span>3문장 보관 중</span></div>
-              <div class="rel-row" style="--c:var(--text-2)"><svg class="i"><use href="#i-moon"/></svg><b>절전으로 멈춤</b><span>깨면 ▶ 이어서</span></div>
-            </div>
-          </div>
-
-          <div class="card c3 rv">
-            <div class="ico"><svg class="i"><use href="#i-sparkles"/></svg></div>
-            <h3>AI가 쓰는 회의록</h3>
-            <p>한 줄 요약 · 주요 논의 · 결정 사항 · 할 일(기한) · 남은 질문에 회의 제목까지. 지금 어느 부분을 쓰는지 진행률로 보여 주고, 다 쓴 요약은 직접 고칠 수 있어요.</p>
-            <div class="viz">
-              <div class="sum" id="sum">
-                <div class="sum-top"><svg class="i"><use href="#i-sparkles"/></svg>회의 요약<span class="sum-st" id="sum-st">녹취록 읽는 중</span><span class="sum-pc" id="sum-pc">0%</span></div>
-                <div class="sum-bar"><i id="sum-bar"></i></div>
-                <div class="sum-sec"><h5>한 줄 요약</h5><p>다음 달 15일 출시 확정, 목요일 재점검.</p></div>
-                <div class="sum-sec"><h5>결정 사항</h5><ul><li>출시일 15일 · 결제 모듈 금요일 배포</li></ul></div>
-                <div class="sum-sec"><h5>할 일</h5><ul><li>온보딩 시안 전달<em>박 디자인 · 수</em></li><li>매장 피드백 정리<em>김 팀장 · 금</em></li></ul></div>
-              </div>
-              <div class="prov"><span>Groq<small>무료 등급</small></span><span>Gemini<small>무료 등급</small></span><span>Claude</span><span>OpenAI</span><span>Ollama<small>PC 안에서</small></span></div>
-            </div>
-          </div>
-
-          <div class="card c3 rv">
-            <div class="ico"><svg class="i"><use href="#i-msg"/></svg></div>
-            <h3>보면서 메모, 문장마다 코멘트</h3>
-            <p>창을 크게 띄우면 녹취록 옆에 노트가 열려요. <code>[12:34]</code>로 시작하는 메모 줄은 그 시각에 말하던 문장의 코멘트가 되고, 넓은 화면에선 문장 바로 옆 여백에 붙어요.</p>
-            <div class="viz">
-              <div class="cmt-demo"><p>출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.</p><div class="cm"><svg class="i"><use href="#i-msg"/></svg><em>00:52</em>마케팅팀에도 공유</div></div>
-              <div class="memo" id="memo">
-                <div class="ml c"><span class="ts">00:52</span>출시일 15일 확정 — 마케팅팀에도 공유</div>
-                <div class="ml c"><span class="ts">01:10</span>응답 속도 수치는 릴리스 노트에</div>
-                <div class="ml">외부 공유 전 법무 검토 필요</div>
-                <div class="ml c"><span class="ts">01:24</span><span id="memo-type"></span><span class="caret-s"></span></div>
-              </div>
-              <div class="memo-keys"><span><kbd>Ctrl</kbd><kbd>M</kbd>&nbsp;노트 열기</span><span><kbd>Ctrl</kbd><kbd>;</kbd>&nbsp;지금 시각 넣기</span></div>
-            </div>
-          </div>
-
-          <div class="card c2 rv">
-            <div class="ico"><svg class="i"><use href="#i-pip"/></svg></div>
-            <h3>트레이에 숨어 있다가 원클릭</h3>
-            <p>창을 닫아도 트레이에 머물러요. 미니 창은 녹음 버튼과 방금 받아 적은 한 줄만 시계 위에 띄워 둡니다. 단축키를 누른 채 말하면 메일 · 메신저 어디에나 글자로 들어가요.</p>
-            <div class="viz">
-              <div class="desk">
-                <div class="mw"><div class="mw-top"><span class="mw-rec"></span><span class="mw-t" id="mw-t">12:34</span><span class="mw-acts"><svg class="i"><use href="#i-pause"/></svg><i class="star">⭐</i><svg class="i"><use href="#i-copy"/></svg><svg class="i"><use href="#i-minus"/></svg><svg class="i"><use href="#i-x"/></svg></span></div><span class="mw-line" id="mw-line">출시일은 15일로 잡죠.</span></div>
-                <div class="taskbar"><span class="tb"></span><span class="tb"></span><span class="tb"></span><span class="tb"></span><span class="tray"><img src="assets/logo.svg" alt="" /><i></i></span><span class="clock">오후 2:41<br />2026-11-18</span></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="card c2 rv">
-            <div class="ico"><svg class="i"><use href="#i-play"/></svg></div>
-            <h3>문장을 누르면 그 부분만</h3>
-            <p>회의 녹음을 앱 안에서 바로 다시 들어요 — 녹음 중에도. 이어 들으면 지금 문장을 따라가며 표시해요.</p>
-            <div class="viz" id="play">
-              <div class="pl-lines"><p class="on">결제 모듈은 금요일까지 배포 가능해요.</p><p>온보딩 시안은 수요일까지 드릴게요.</p><p>출시일은 15일로 잡고 목요일에 점검해요.</p></div>
-              <div class="pl-bar"><span class="pl-btn"><svg class="i"><use href="#i-play"/></svg></span><span class="pl-t" id="pl-t">01:24</span><span class="pl-track"><i id="pl-bar"></i></span><span class="spd">1.5×</span></div>
-            </div>
-          </div>
-
-          <div class="card c2 rv">
-            <div class="ico"><svg class="i"><use href="#i-file"/></svg></div>
-            <h3>녹음 파일도 끌어다 놓기</h3>
-            <p>휴대폰·Zoom 녹음을 창에 놓으면 화자를 나눠 받아 적어요. 녹음이 쌓이는 폴더(OneDrive 등)를 정해 두면 새 파일을 알아서 받아 적고 요약까지.</p>
-            <div class="viz">
-              <div class="dz">
-                <div class="file"><span class="fi"><svg class="i"><use href="#i-file"/></svg></span><div><b>고객 인터뷰.m4a</b><span>48:12 · 화자 나눠 받아 적는 중</span></div><span class="fp" id="fp">0%</span></div>
-                <div class="fbar"><i id="fbar"></i></div>
-              </div>
-              <div class="exts"><span>mp3</span><span>m4a</span><span>mp4</span><span>wav</span><span>flac</span><span>ogg</span><span>opus</span></div>
-            </div>
-          </div>
-
-          <div class="card c3 rv">
-            <div class="ico"><svg class="i"><use href="#i-search"/></svg></div>
-            <h3>찾고, 고치고, 어디로든 내보내기</h3>
-            <p>지난 회의 전체 검색, 녹취록 안 <kbd>Ctrl</kbd> <kbd>F</kbd>. 잘못 들린 단어는 더블클릭해서 바로 고치고, 요약 · 메모 · 코멘트까지 담아 Word · PDF 로도 내보내세요.</p>
-            <div class="viz">
-              <div class="sbox"><svg class="i"><use href="#i-search"/></svg><span class="q">출시일</span><kbd>Ctrl</kbd><kbd>F</kbd></div>
-              <div class="sres"><b>3분기 앱 출시 점검</b><em>11.18</em><span>…<mark>출시일</mark>은 15일로 잡고, 목요일에 한 번 더…</span></div>
-              <div class="sres"><b>주간 회의</b><em>11.11</em><span>…<mark>출시일</mark> 공지 문구는 다음 주에 확인…</span></div>
-              <div class="fmts"><span>.md</span><span>.docx</span><span>.pdf</span><span>.txt</span><span>.srt</span></div>
-            </div>
-          </div>
-
-          <div class="card c3 rv">
-            <div class="ico"><svg class="i"><use href="#i-refresh"/></svg></div>
-            <h3>알아서 최신 버전</h3>
-            <p>새 버전을 조용히 받아 두었다가, 쓰지 않을 때 서명을 확인하고 적용해요. 지금 상태는 트레이 아이콘만 봐도 알 수 있어요.</p>
-            <div class="viz upd">
-              <div class="tray-st">
-                <span><b class="ti"><img src="assets/logo.svg" alt="" /></b>대기</span>
-                <span><b class="ti" style="--d:var(--ok)"><img src="assets/logo.svg" alt="" /><i></i></b>새 버전</span>
-                <span><b class="ti" style="--d:var(--rec)"><img src="assets/logo.svg" alt="" /><i class="pulse"></i></b>녹음 중</span>
-                <span><b class="ti" style="--d:var(--warn)"><img src="assets/logo.svg" alt="" /><i></i></b>일시정지</span>
-              </div>
-              <div class="upd-row"><span class="upd-ic"><img src="assets/logo.svg" alt="" /><i></i></span><div><b>새 버전 준비됨</b><span>쓰지 않을 때(트레이에 있을 때) 조용히 적용</span></div></div>
-              <div class="sig"><svg class="i"><use href="#i-shield"/></svg>minisign 서명을 확인한 파일만 설치</div>
-            </div>
-          </div>
-
-          <div class="card c6 rv" id="mobile">
-            <div class="ico"><svg class="i"><use href="#i-phone"/></svg></div>
-            <h3>휴대폰으로도 받아 적어요 — Android 앱</h3>
-            <p>회의실에 PC가 없어도 휴대폰으로 녹음하면 돼요. 휴대폰에서 바로 받아 적거나, 녹음을 PC로 보내 PC가 받아 적게 할 수 있어요.</p>
-            <div class="ph">
-              <div class="ph-box">
-                <h4>받아 적는 곳은 두 가지</h4>
-                <div class="ph-mode"><span class="ic"><svg class="i"><use href="#i-phone"/></svg></span><div><b>휴대폰에서 바로</b><span>기기 안의 whisper로 인터넷 없이 받아 적거나, Groq · OpenAI API로 빠르게 받아 적어요.</span></div></div>
-                <div class="ph-mode"><span class="ic"><svg class="i"><use href="#i-monitor"/></svg></span><div><b>PC로 보내서</b><span>녹음을 내 PC로 보내면 PC의 엔진과 화자 구분으로 받아 적어요. 끝나면 결과를 휴대폰에서 바로 볼 수 있어요.</span></div></div>
-              </div>
-              <div class="ph-box">
-                <h4>휴대폰 연결</h4>
-                <ol class="ph-steps">
-                  <li><span>PC 받아쓰기 <b>설정</b>에서 연결 QR을 띄워요.</span></li>
-                  <li><span>휴대폰 앱으로 <b>QR을 찍으면</b> 연결 끝이에요.</span></li>
-                  <li><span>녹음을 보내면 PC가 받아 적고, <b>결과는 휴대폰에서</b> 확인해요.</span></li>
-                </ol>
-                <div class="ph-net"><span><svg class="i"><use href="#i-lock"/></svg>TLS 암호화 · 인증서 지문 고정</span><span><svg class="i"><use href="#i-wave"/></svg>Tailscale 로 연결</span></div>
-              </div>
-            </div>
-            <p class="ph-dl">앱은 <a href="https://github.com/jeiel85/badasugi/releases">GitHub 릴리스</a>에서 APK로 받아요.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="privacy">
-      <div class="wrap pv">
-        <div class="rv">
-          <div class="kicker">Privacy</div>
-          <h2>회의 내용은,<br /><em>내 PC에.</em></h2>
-          <p style="margin:0;font-size:clamp(16px,1.4vw,18.5px);line-height:1.75;color:var(--text-2)">민감한 회의는 PC 안에서만, 빨라야 할 땐 API로. 어떤 엔진을 고르든 화자 구분은 늘 PC 안에서 합니다.</p>
-          <div class="seg-ctl" role="tablist" aria-label="받아쓰기 엔진 모드">
-            <button class="on" data-mode="local" role="tab" aria-selected="true">로컬 모드</button>
-            <button data-mode="api" role="tab" aria-selected="false">API 모드</button>
-          </div>
-          <ul class="checks">
-            <li><svg class="i"><use href="#i-check"/></svg><span>음성 인식 모델은 <b>처음 한 번만</b> 내려받고, 그 뒤로는 오프라인으로</span></li>
-            <li><svg class="i"><use href="#i-check"/></svg><span>API 키는 <b>Windows 자격 증명 관리자</b>에 — 설정 파일에 평문으로 남지 않아요</span></li>
-            <li><svg class="i"><use href="#i-check"/></svg><span>기록은 <code>문서\받아쓰기</code> 폴더에 <b>평범한 파일</b>로</span></li>
-            <li><svg class="i"><use href="#i-check"/></svg><span><b>전체 소스 공개</b> — 직접 확인하고 빌드할 수 있어요</span></li>
-          </ul>
-        </div>
-        <div class="dia rv" id="dia" data-mode="local">
-          <div class="pc">
-            <div class="pc-l"><svg class="i"><use href="#i-monitor"/></svg>내 PC</div>
-            <div class="pc-flow">
-              <span class="n"><svg class="i"><use href="#i-mic"/></svg>소리</span><span class="ar">→</span>
-              <span class="n"><svg class="i"><use href="#i-scissors"/></svg>발화 자르기</span><span class="ar">→</span>
-              <span class="n keep"><svg class="i"><use href="#i-users"/></svg>화자 구분</span><span class="ar">→</span>
-              <span class="n stt"><svg class="i"><use href="#i-text"/></svg>글자로</span><span class="ar">→</span>
-              <span class="n"><svg class="i"><use href="#i-save"/></svg>문서\받아쓰기</span>
-            </div>
-          </div>
-          <div class="link">
-            <svg viewBox="0 0 4 92" preserveAspectRatio="none"><line x1="2" y1="0" x2="2" y2="92"/></svg>
-            <span class="badge" id="dia-badge"><svg class="i"><use href="#i-unlink"/></svg>연결하지 않음</span>
-          </div>
-          <div class="cloud"><svg class="i"><use href="#i-cloud"/></svg><div><b>음성 인식 API</b><span>Groq · OpenAI · ElevenLabs · 리턴제로 · CLOVA Speech · OpenAI 호환 서버</span></div></div>
-          <div class="out"><b id="dia-out">0 바이트</b><span id="dia-cap">PC 밖으로 나가는 회의 내용</span></div>
-        </div>
-      </div>
-    </section>
-
-    <section id="engines">
-      <div class="wrap">
-        <div class="head rv">
-          <div class="kicker">Engines</div>
-          <h2>상황에 맞는 엔진을,<br /><em>클릭 한 번으로.</em></h2>
-          <p>회의 성격과 PC 사양에 따라 언제든 바꿀 수 있어요. 사용자 지정으로 사내 Whisper 서버(OpenAI 호환)도 연결할 수 있습니다.</p>
-        </div>
-        <div class="engs">
-          <div class="eng pick rv">
-            <span class="for">민감한 회의라면</span>
-            <h3>로컬</h3>
-            <div class="mdl">whisper.cpp · large-v3-turbo (q5)</div>
-            <dl>
-              <div><dt>속도</dt><dd>PC 사양에 따라<span class="bars4"><i class="f"></i><i class="f"></i><i></i><i></i></span></dd></div>
-              <div><dt>한국어 정확도</dt><dd>높음<span class="bars4"><i class="f"></i><i class="f"></i><i class="f"></i><i></i></span></dd></div>
-              <div><dt>비용</dt><dd>무료</dd></div>
-              <div><dt>회의 내용</dt><dd class="ok">PC 밖으로 안 나감</dd></div>
-            </dl>
-          </div>
-          <div class="eng rv">
-            <span class="for">빠르고 저렴하게</span>
-            <h3>Groq</h3>
-            <div class="mdl">whisper-large-v3-turbo</div>
-            <dl>
-              <div><dt>속도</dt><dd>매우 빠름<span class="bars4"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span></dd></div>
-              <div><dt>한국어 정확도</dt><dd>높음<span class="bars4"><i class="f"></i><i class="f"></i><i class="f"></i><i></i></span></dd></div>
-              <div><dt>비용</dt><dd>시간당 약 $0.04</dd></div>
-              <div><dt>회의 내용</dt><dd>Groq 서버로 전송</dd></div>
-            </dl>
-          </div>
-          <div class="eng rv">
-            <span class="for">정확도가 최우선이면</span>
-            <h3>OpenAI</h3>
-            <div class="mdl">gpt-transcribe</div>
-            <dl>
-              <div><dt>속도</dt><dd>빠름<span class="bars4"><i class="f"></i><i class="f"></i><i class="f"></i><i></i></span></dd></div>
-              <div><dt>한국어 정확도</dt><dd>매우 높음<span class="bars4"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span></dd></div>
-              <div><dt>비용</dt><dd>시간당 약 $0.27</dd></div>
-              <div><dt>회의 내용</dt><dd>OpenAI 서버로 전송</dd></div>
-            </dl>
-          </div>
-        </div>
-        <p class="note rv">※ 비용은 작성 시점 각 사 공개 요금을 바탕으로 한 대략치예요. 실제 요금은 각 사 가격표를 확인하세요. 로컬 속도는 CPU에 크게 좌우되니, 사양이 낮은 노트북이라면 Groq를 추천해요.</p>
-
-        <div class="provs rv">
+    <section class="live" id="live">
+      <div class="in">
+        <div class="cols">
           <div>
-            <h3>요약은 이 중 하나와 연결</h3>
-            <p>앱을 가볍게 두려고 LLM을 넣지 않았어요. 키를 넣고 "연결 확인"을 누르면 쓸 수 있는 모델 목록까지 불러옵니다.</p>
+            <h2>말이 멈추면 글자가 돼요</h2>
+            <p class="lead">긴 녹음이 끝나길 기다리지 않아요. 말 한 덩어리가 끝날 때마다 바로 옮겨 적고, 말하는 동안에도 들린 말을 흐린 글씨로 먼저 보여 줘요.</p>
           </div>
-          <div class="prov-grid">
-            <div class="pv-i free"><b>Groq</b><span>매우 빠름 · 음성 인식 키 같이 씀</span></div>
-            <div class="pv-i free"><b>Gemini</b><span>한국어 품질 좋음</span></div>
-            <div class="pv-i"><b>Claude</b><span>긴 회의도 꼼꼼하게 · ant 로그인도</span></div>
-            <div class="pv-i"><b>OpenAI</b><span>음성 인식 키 같이 씀</span></div>
-            <div class="pv-i"><b>Ollama</b><span>PC 안에서만 · EXAONE 3.5</span></div>
-            <div class="pv-i"><b>사용자 지정</b><span>LM Studio · vLLM · OpenRouter</span></div>
+          <div class="stage" id="stage" aria-label="받아 적는 모습 예시">
+            <div class="turn s0"><div><span class="tag">김 팀장</span></div><div class="say">자, 오늘은 출시 일정부터 확정하죠.</div></div>
+            <div class="turn s1"><div><span class="tag">이 개발</span></div><div class="say">결제 모듈은 금요일까지 배포할 수 있어요.</div></div>
+            <div class="turn s2"><div><span class="tag">박 디자인</span></div><div class="say">온보딩 시안은 수요일까지 드릴게요.</div></div>
+            <div class="turn s0"><div><span class="tag">김 팀장</span></div><div class="say"><span class="hl">그럼 출시일은 15일로 잡겠습니다.</span></div></div>
           </div>
+        </div>
+        <ol class="steps">
+          <li><h3>듣기</h3><p>마이크와 PC 소리를 함께 받아요. Zoom · Teams · Meet 상대방 목소리도 가상 장치 없이 들어와요.</p></li>
+          <li><h3>자르기</h3><p>32ms마다 말소리인지 살펴서, 말이 멈추면 한 덩어리로 잘라요.</p></li>
+          <li><h3>사람 나누기</h3><p>목소리 특징으로 누구인지 알아봐요. 한 문장 안에서 말을 이어받아도 그 자리에서 나눠요.</p></li>
+          <li><h3>옮겨 적기</h3><p>Whisper large-v3-turbo로 적어요. 용어집으로 고유명사를 잡고, 엉뚱하게 지어낸 문구는 걸러내요. 내장 그래픽만 있는 노트북에서도 8초짜리 말을 1초 남짓에 적었어요.</p></li>
+          <li><h3>다시 정리</h3><p>녹음이 끝나면 회의 전체를 한 번 더 듣고 화자를 바로잡아요.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="who">
+      <div class="in">
+        <div class="names" aria-hidden="true"><span class="tag s0">김 팀장</span><span class="tag s1">이 개발</span><span class="tag s2">박 디자인</span></div>
+        <h2>누가 말했는지 한눈에 보여요</h2>
+        <p class="lead">말하는 사람마다 색종이 이름표가 붙어요. 넓은 창에서는 대본처럼 이름과 말이 나란히 놓여요.</p>
+        <picture class="shot" style="display:block">
+          <source srcset="assets/screenshot-wide-dark.webp" media="(prefers-color-scheme: dark)" />
+          <img src="assets/screenshot-wide-light.webp" width="2400" height="1520" loading="lazy" alt="받아쓰기 앱 화면. 왼쪽에 화자별 이름표가 붙은 녹취록, 오른쪽에 메모, 아래에 녹음 자리가 있다." />
+        </picture>
+        <div class="three">
+          <div><h3>한 번 붙인 이름은 목소리로 기억해요</h3><p>"화자 3"을 "박 디자인"으로 바꿔 두면 다음 회의에서 저절로 알아봐요. 목소리 특징값은 숫자로만 PC에 두고, 언제든 잊게 할 수 있어요.</p></div>
+          <div><h3>중요한 말에는 형광펜</h3><p>회의 중에 단축키 한 번이면 지금 말한 곳에 표시돼요. 요약할 때 꼭 다뤄요.</p></div>
+          <div><h3>보면서 메모, 문장마다 코멘트</h3><p><code>[12:34]</code>로 시작하는 메모 줄은 그때 말하던 문장의 코멘트가 돼요.</p></div>
         </div>
       </div>
     </section>
 
-    <section id="power">
-      <div class="wrap">
-        <div class="head rv">
-          <div class="kicker">Shortcuts</div>
-          <h2>단축키 한 번이면,<br /><em>어디서든.</em></h2>
-          <p>회의 창을 띄운 채로 바로 녹음을 시작하고 멈추세요. Stream Deck · 배치 파일 · 바로 가기에서도 부를 수 있어요.</p>
+    <section class="yellow" id="summary">
+      <div class="in cols">
+        <div>
+          <h2>끝나면 회의록이 남아요</h2>
+          <p class="lead">한 줄 요약, 정해진 것, 할 일과 기한, 아직 답이 없는 질문까지 AI가 정리해요. 줄마다 근거가 된 시각이 붙어서 그 문장으로 바로 갈 수 있고, 다 쓴 요약은 직접 고칠 수 있어요.</p>
+          <p class="with">요약은 Groq · Gemini(무료 등급), Claude, OpenAI, 또는 PC에 설치한 Ollama 중에서 골라요. 앱을 가볍게 두려고 요약 AI는 넣지 않았어요.</p>
         </div>
-        <div class="pw">
-          <div class="keys-card rv">
-            <div class="keys" aria-label="Ctrl + Alt + R">
-              <span class="key" id="k1">Ctrl</span><span class="plus">+</span><span class="key" id="k2">Alt</span><span class="plus">+</span><span class="key kr" id="k3">R</span>
-            </div>
-            <span class="k-state" id="k-state"><i></i><span>대기 중</span></span>
-            <h3>전역 단축키로 녹음 시작 · 중지</h3>
-            <p>창을 닫아도 트레이에서 계속 받아 적어요. "항상 위"로 고정하면 회의 화면 옆에 자막처럼 띄워 둘 수 있어요.</p>
-          </div>
-          <div class="term rv">
-            <div class="term-top"><i></i><i></i><i></i><span>명령줄 · 이미 실행 중인 받아쓰기에 전달</span></div>
-<pre><span class="p">&gt;</span> badasugi.exe <span class="a">--toggle</span>   <span class="c"># 녹음 시작 / 중지</span>
-<span class="p">&gt;</span> badasugi.exe <span class="a">--start</span>    <span class="c"># 녹음 시작</span>
-<span class="p">&gt;</span> badasugi.exe <span class="a">--stop</span>     <span class="c"># 녹음 중지</span>
-<span class="p">&gt;</span> badasugi.exe <span class="a">--pause</span>    <span class="c"># 일시정지 / 이어서</span>
-<span class="p">&gt;</span> badasugi.exe <span class="a">--mini</span>     <span class="c"># 미니 창 ↔ 원래 창</span>
-<span class="p">&gt;</span> badasugi.exe <span class="a">회의.m4a</span>   <span class="c"># 녹음 파일 받아쓰기</span></pre>
-            <div class="term-foot">Stream Deck 버튼 하나에 <code>--toggle</code>을 걸어 두면, 회의실에 들어가며 한 번 누르는 것으로 끝.</div>
-          </div>
-        </div>
-        <div class="sc rv">
-          <div><span class="k"><kbd>Space</kbd></span><span>다시 듣기 · 멈춤</span></div>
-          <div><span class="k"><kbd>Ctrl</kbd><kbd>F</kbd><kbd>H</kbd></span><span>찾기 · 찾아 바꾸기</span></div>
-          <div><span class="k"><kbd>Ctrl</kbd><kbd>M</kbd></span><span>노트 열기</span></div>
-          <div><span class="k"><kbd>Ctrl</kbd><kbd>;</kbd></span><span>지금 시각 넣기</span></div>
-          <div><span class="k"><kbd>F11</kbd></span><span>전체 화면</span></div>
-          <div><span class="k"><kbd>Ctrl</kbd><kbd>+</kbd><kbd>−</kbd></span><span>글자 크게 · 작게</span></div>
+        <div class="doc">
+          <p class="disp">앱 출시 일정 회의</p>
+          <h3>한 줄 요약</h3><ul><li>다음 달 15일 출시 확정, 목요일 최종 점검</li></ul>
+          <h3>결정 사항</h3><ul><li>출시일 15일 <time>00:25</time></li><li>결제 모듈 금요일 배포 <time>00:07</time></li></ul>
+          <h3>할 일</h3><ul><li><span class="box"></span>온보딩 시안 전달, 박 디자인 · 수요일 <time>00:17</time></li><li><span class="box"></span>매장 피드백 정리, 김 팀장 · 금요일 <time>00:46</time></li></ul>
         </div>
       </div>
     </section>
 
-    <section id="faq">
-      <div class="wrap">
-        <div class="head center rv">
-          <div class="kicker">FAQ</div>
-          <h2>자주 묻는 질문</h2>
-        </div>
-        <div class="faq">
-          <details class="rv"><summary>정말 무료인가요?</summary><p>네. MIT 라이선스 오픈소스입니다. 로컬 모드는 비용이 전혀 들지 않고, API 모드를 쓸 때만 각 사에 사용량만큼 요금이 나갑니다. 앱 안에서 이 앱으로 쓴 API 사용량을 금액(원 · 달러)으로 확인할 수 있어요.</p></details>
-          <details class="rv"><summary>웹앱인가요, 설치 프로그램인가요?</summary><p>설치형 Windows 프로그램입니다. 설치하면 시작 메뉴·바탕 화면에 <b>받아쓰기</b>가 생기고 <code>badasugi.exe</code>로 실행돼요. 브라우저나 인터넷 없이 동작하며, 화면만 Windows에 기본으로 들어 있는 WebView2로 그려서 설치 파일이 13MB 정도로 가볍습니다. 처음 실행할 때 음성 인식 모델(약 574MB)과 화자 모델(28MB)을 한 번만 받으면 이후 오프라인으로 동작해요.</p></details>
-          <details class="rv"><summary>어떤 PC에서 돌아가나요? GPU가 필요한가요?</summary><p>Windows 10/11 64비트, AVX2를 지원하는 CPU(2013년 이후 대부분)면 됩니다. GPU는 없어도 됩니다. 로컬 모드의 속도는 CPU 성능에 따라 달라서, 사양이 낮은 노트북이라면 Groq API(매우 빠르고 저렴)를 추천합니다.</p></details>
-          <details class="rv"><summary>설치하면 "Windows의 PC 보호" 경고가 떠요.</summary><p>코드 서명 인증서가 없는 개인 오픈소스 앱이라 SmartScreen이 경고합니다. <b>추가 정보 → 실행</b>을 누르면 설치됩니다. 걱정되면 소스를 직접 빌드할 수 있어요.</p></details>
-          <details class="rv"><summary>온라인 회의(Zoom · Teams · Meet)도 받아 적을 수 있나요?</summary><p>입력을 <b>마이크 + 시스템</b>으로 바꾸면 내 목소리와 상대방 목소리를 함께 받아 적습니다. 스피커 소리가 마이크로 다시 들어가면 중복될 수 있어 헤드셋을 권장합니다. 설정 › 일반의 <b>회의 시작 알림</b>을 켜 두면 Zoom · Teams · 브라우저가 마이크를 쓰기 시작할 때 시계 위에서 받아쓸지 묻고, 누르면 마이크 + 시스템으로 바로 받아 적어요. 녹음을 저절로 시작하지는 않아요.</p></details>
-          <details class="rv"><summary>AI 요약은 어떤 걸로 하나요? 앱에 들어 있나요?</summary><p>가볍게 유지하려고 LLM을 앱에 넣지 않았어요. 설정에서 <b>Groq · Gemini</b>(무료 등급), Claude, OpenAI, 또는 PC에 설치한 <b>Ollama</b>(인터넷 불필요) 중 하나를 고르면 됩니다. 키를 넣고 "연결 확인"을 누르면 쓸 수 있는 모델 목록까지 불러와요. 긴 회의는 구간으로 나눠 메모한 뒤 합쳐 회의록을 만듭니다.</p></details>
-          <details class="rv"><summary>화자 구분이 틀리면 어떻게 하나요?</summary><p>녹음이 끝나면 앱이 회의 전체를 다시 듣고 한 번 더 정리해요(둘로 나뉜 같은 사람 합치기 · 잘못 붙은 문장 옮기기). 그래도 틀린 곳은 화자 칩을 눌러 <b>다른 화자와 합치기</b>, 본문 화자 이름을 눌러 <b>이 문단의 화자 바꾸기</b>로 바로 고칠 수 있어요. 미리 조절하려면 설정의 <b>구분 민감도</b>를 쓰고, 참석 인원을 알면 <b>최대 화자 수</b>를 지정하는 게 가장 정확합니다.</p></details>
-          <details class="rv"><summary>업데이트는 어떻게 하나요?</summary><p>자동입니다. 새 버전을 백그라운드에서 받아 두었다가 녹음 중이 아닐 때 서명을 확인하고 적용해요. 창을 보고 있다면 위쪽 배너의 <b>자세히 보기</b>로 바뀐 내용을 확인하고 <b>지금 적용</b>을 누르면 됩니다.</p></details>
-          <details class="rv"><summary>macOS · Linux는 지원하나요?</summary><p>지금은 Windows만 공식 지원합니다. 코어 엔진은 크로스플랫폼(Rust)이라 추후 확장할 수 있도록 만들어 두었습니다.</p></details>
-        </div>
+    <section class="more" id="more">
+      <div class="in">
+        <h2>녹음 버튼 하나, 나머지는 알아서</h2>
+        <dl>
+          <div><dt>문장을 누르면 그 부분만 다시 들어요</dt><dd>녹음 중에도 돼요. 이어 들으면 지금 들리는 문장을 따라가며 표시해요.</dd></div>
+          <div><dt>녹음 파일도 받아 적어요</dt><dd>mp3 · m4a · mp4 · wav · flac · ogg · opus를 창에 끌어다 놓으세요. 녹음이 쌓이는 폴더를 정해 두면 새 파일을 알아서 받아 적어요.</dd></div>
+          <div><dt>꺼져도, 끊겨도, 잠들어도</dt><dd>말하는 동안 계속 저장해요. 녹음 파일은 WAV의 10분의 1 크기예요. 인터넷이 끊겨 못 적은 문장은 들고 있다가 멈출 때 다시 적어요.</dd></div>
+          <div><dt>회의에 물어보세요</dt><dd>"지난 회의에서 정해진 것만 모아 줘"처럼 물으면, 답과 함께 근거가 된 문장을 보여 줘요.</dd></div>
+          <div><dt>찾고, 고치고, 내보내요</dt><dd>지난 회의 전체에서 찾고, 잘못 들린 말은 더블클릭해서 고쳐요. Word · PDF · Markdown · txt · srt로 내보내요.</dd></div>
+          <div><dt>시계 위의 미니 창</dt><dd>녹음 버튼과 방금 적은 한 줄만 작게 띄워 둬요. 창을 닫아도 트레이에서 계속 받아 적어요.</dd></div>
+          <div><dt>어디서나 말로 입력</dt><dd>단축키를 누른 채 말하면 메일 · 메신저 · 문서의 커서 자리에 글자로 들어가요.</dd></div>
+          <div><dt>알아서 최신 버전</dt><dd>새 버전을 받아 두었다가 쓰지 않을 때 서명을 확인하고 적용해요.</dd></div>
+        </dl>
+      </div>
+    </section>
 
-        <div class="final rv">
-          <div class="logo-anim" aria-hidden="true">
-            <span class="vb" style="left:21.9%;--h:18.75%;animation-delay:-.2s"></span>
-            <span class="vb" style="left:37.5%;--h:37.5%;animation-delay:-.6s"></span>
-            <span class="hb" style="top:34.4%;width:25%;animation-delay:0s"></span>
-            <span class="hb" style="top:56.25%;width:18.75%;animation-delay:.15s"></span>
-          </div>
-          <h2>다음 회의부터,<br />받아 적지 말고 대화하세요.</h2>
-          <p>설치 1분. 녹음 버튼 하나면 충분합니다.</p>
-          <div class="cta">
-            <a class="btn primary lg" href="https://github.com/jeiel85/badasugi/releases/latest" data-dl><svg class="i"><use href="#i-download"/></svg>Windows용 무료 다운로드<span class="sub"><span data-size>약 13MB</span></span></a>
-            <a class="btn ghost lg" href="https://github.com/jeiel85/badasugi"><svg class="i"><use href="#i-github"/></svg>GitHub에서 별 주기</a>
-          </div>
-          <ul class="trust">
-            <li><svg class="i"><use href="#i-check"/></svg>무료 · MIT</li>
-            <li><svg class="i"><use href="#i-check"/></svg>관리자 권한 불필요</li>
-            <li><svg class="i"><use href="#i-check"/></svg>자동 업데이트</li>
-          </ul>
+    <section class="sky" id="phone">
+      <div class="in cols">
+        <div class="txt">
+          <h2>휴대폰만 들고 가도 돼요</h2>
+          <p class="lead">Android 앱으로 녹음해서 휴대폰에서 바로 받아 적거나, 내 PC로 보내 화자 구분과 요약까지 맡겨요.</p>
+          <ol>
+            <li>PC 받아쓰기 설정에서 연결 QR을 띄워요</li>
+            <li>휴대폰 앱으로 QR을 찍으면 연결 끝이에요</li>
+            <li>녹음을 보내면 PC가 적고, 결과는 휴대폰에서 봐요</li>
+          </ol>
+          <p class="note">Tailscale로 연결하고, TLS로 암호화해 보내요. 앱은 <a href="https://github.com/jeiel85/badasugi/releases/latest">GitHub 릴리스</a>에서 APK로 받아요.</p>
         </div>
+        <div class="phones">
+          <img src="assets/phone-home.webp" width="760" height="1600" loading="lazy" alt="휴대폰 앱의 녹음 목록 화면" />
+          <img src="assets/phone-rec.webp" width="760" height="1600" loading="lazy" alt="휴대폰 앱의 녹음 중 화면. 화면 전체가 빨간색이고 녹음 시간이 크게 보인다." />
+        </div>
+      </div>
+    </section>
+
+    <section class="priv" id="privacy">
+      <div class="in">
+        <h2>회의 내용은 내&nbsp;PC에 있어요</h2>
+        <p class="lead">민감한 회의는 PC 안에서만, 빨라야 할 때는 API로. 어떤 엔진을 골라도 화자 구분은 늘 PC 안에서 해요.</p>
+        <div class="seg" role="tablist" aria-label="받아 적는 방식"><button role="tab" data-mode="local" aria-selected="true" aria-controls="flow">로컬 모드</button><button role="tab" data-mode="api" aria-selected="false" aria-controls="flow">API 모드</button></div>
+        <div class="flow" id="flow" data-mode="local" role="tabpanel">
+          <div class="pc"><b>내 PC</b><div class="path"><span>소리</span><span>자르기</span><span>화자 구분</span><span class="k" id="stt">글자로 옮기기</span><span>문서\받아쓰기</span></div></div>
+          <div class="gap"></div>
+          <div class="out"><b id="out-t">연결하지 않아요</b><p id="out-d">소리도 글자도 PC 밖으로 0바이트.</p></div>
+        </div>
+        <ul class="keep">
+          <li>음성 인식 모델은 처음 한 번만 내려받고, 그 뒤로는 인터넷이 없어도 돼요.</li>
+          <li>API 키는 Windows 자격 증명 관리자에 둬요. 설정 파일에 그대로 남지 않아요.</li>
+          <li>기록은 <code>문서\받아쓰기</code> 폴더에 평범한 파일로 남아요.</li>
+          <li><a href="https://github.com/jeiel85/badasugi">전체 소스</a>가 공개돼 있어서 직접 확인하고 빌드할 수 있어요.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="eng" id="engines">
+      <div class="in">
+        <h2>엔진은 회의에 맞게 골라요</h2>
+        <table>
+          <thead><tr><th scope="col">엔진</th><th scope="col">속도</th><th scope="col">한국어 정확도</th><th scope="col">비용</th><th scope="col">회의 내용</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">로컬 <small>민감한 회의라면 · large-v3-turbo</small></th><td data-k="속도">PC 사양에 따라</td><td data-k="한국어 정확도">높음</td><td data-k="비용">무료</td><td data-k="회의 내용">PC 밖으로 안 나감</td></tr>
+            <tr><th scope="row">Groq <small>빠르고 저렴하게 · whisper-large-v3-turbo</small></th><td data-k="속도">매우 빠름</td><td data-k="한국어 정확도">높음</td><td data-k="비용">시간당 약 $0.04</td><td data-k="회의 내용">Groq 서버로 전송</td></tr>
+            <tr><th scope="row">OpenAI <small>정확도가 먼저라면 · gpt-transcribe</small></th><td data-k="속도">빠름</td><td data-k="한국어 정확도">매우 높음</td><td data-k="비용">시간당 약 $0.27</td><td data-k="회의 내용">OpenAI 서버로 전송</td></tr>
+          </tbody>
+        </table>
+        <p class="fine">비용은 작성 시점의 각 회사 공개 요금으로 어림한 값이에요. ElevenLabs · 리턴제로 · CLOVA Speech와 사내 Whisper 서버(OpenAI 호환)도 연결할 수 있어요. 사양이 낮은 노트북이라면 Groq를 권해요.</p>
+      </div>
+    </section>
+
+    <section class="keys" id="power">
+      <div class="in cols">
+        <div>
+          <h2>단축키 한&nbsp;번이면 시작해요</h2>
+          <div class="big"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>R</kbd></div>
+          <p class="lead">어떤 창을 보고 있어도 녹음을 시작하고 멈춰요. 명령줄로도 되니 Stream Deck 버튼 하나에 <code>--toggle</code>을 걸어 두세요.</p>
+          <dl class="cli">
+            <dt><code>badasugi.exe <b>--toggle</b></code></dt><dd>녹음 시작 · 중지</dd>
+            <dt><code>badasugi.exe <b>--pause</b></code></dt><dd>일시정지 · 이어서</dd>
+            <dt><code>badasugi.exe <b>--mini</b></code></dt><dd>미니 창 · 원래 창</dd>
+            <dt><code>badasugi.exe <b>회의.m4a</b></code></dt><dd>녹음 파일 받아쓰기</dd>
+          </dl>
+        </div>
+        <dl class="klist">
+          <div><dt>중요 표시</dt><dd><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>B</kbd></dd></div>
+          <div><dt>다시 듣기 · 멈춤</dt><dd><kbd>Space</kbd></dd></div>
+          <div><dt>찾기 · 바꾸기</dt><dd><kbd>Ctrl</kbd> <kbd>F</kbd> · <kbd>H</kbd></dd></div>
+          <div><dt>노트 열기</dt><dd><kbd>Ctrl</kbd> <kbd>M</kbd></dd></div>
+          <div><dt>지금 시각 넣기</dt><dd><kbd>Ctrl</kbd> <kbd>;</kbd></dd></div>
+          <div><dt>전체 화면</dt><dd><kbd>F11</kbd></dd></div>
+          <div><dt>글자 크게 · 작게</dt><dd><kbd>Ctrl</kbd> <kbd>+</kbd> · <kbd>−</kbd></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="faq" id="faq">
+      <div class="in">
+        <h2>자주 묻는 질문</h2>
+        <details><summary>정말 무료인가요?</summary><p>네. MIT 라이선스 오픈소스입니다. 로컬 모드는 비용이 전혀 들지 않고, API 모드를 쓸 때만 각 사에 사용량만큼 요금이 나갑니다. 앱 안에서 이 앱으로 쓴 API 사용량을 금액(원 · 달러)으로 확인할 수 있어요.</p></details>
+        <details><summary>웹앱인가요, 설치 프로그램인가요?</summary><p>설치형 Windows 프로그램입니다. 설치하면 시작 메뉴·바탕 화면에 <b>받아쓰기</b>가 생기고 <code>badasugi.exe</code>로 실행돼요. 브라우저나 인터넷 없이 동작하며, 화면만 Windows에 기본으로 들어 있는 WebView2로 그려서 설치 파일이 13MB 정도로 가볍습니다. 처음 실행할 때 음성 인식 모델(약 574MB)과 화자 모델(28MB)을 한 번만 받으면 이후 오프라인으로 동작해요.</p></details>
+        <details><summary>어떤 PC에서 돌아가나요? GPU가 필요한가요?</summary><p>Windows 10/11 64비트, AVX2를 지원하는 CPU(2013년 이후 대부분)면 됩니다. GPU는 없어도 됩니다. 로컬 모드의 속도는 CPU 성능에 따라 달라서, 사양이 낮은 노트북이라면 Groq API(매우 빠르고 저렴)를 추천합니다.</p></details>
+        <details><summary>설치하면 "Windows의 PC 보호" 경고가 떠요.</summary><p>코드 서명 인증서가 없는 개인 오픈소스 앱이라 SmartScreen이 경고합니다. <b>추가 정보 → 실행</b>을 누르면 설치됩니다. 걱정되면 소스를 직접 빌드할 수 있어요.</p></details>
+        <details><summary>온라인 회의(Zoom · Teams · Meet)도 받아 적을 수 있나요?</summary><p>입력을 <b>마이크 + 시스템</b>으로 바꾸면 내 목소리와 상대방 목소리를 함께 받아 적습니다. 스피커 소리가 마이크로 다시 들어가면 중복될 수 있어 헤드셋을 권장합니다. 설정 › 일반의 <b>회의 시작 알림</b>을 켜 두면 Zoom · Teams · 브라우저가 마이크를 쓰기 시작할 때 시계 위에서 받아쓸지 묻고, 누르면 마이크 + 시스템으로 바로 받아 적어요. 녹음을 저절로 시작하지는 않아요.</p></details>
+        <details><summary>AI 요약은 어떤 걸로 하나요? 앱에 들어 있나요?</summary><p>가볍게 유지하려고 LLM을 앱에 넣지 않았어요. 설정에서 <b>Groq · Gemini</b>(무료 등급), Claude, OpenAI, 또는 PC에 설치한 <b>Ollama</b>(인터넷 불필요) 중 하나를 고르면 됩니다. 키를 넣고 "연결 확인"을 누르면 쓸 수 있는 모델 목록까지 불러와요. 긴 회의는 구간으로 나눠 메모한 뒤 합쳐 회의록을 만듭니다.</p></details>
+        <details><summary>화자 구분이 틀리면 어떻게 하나요?</summary><p>녹음이 끝나면 앱이 회의 전체를 다시 듣고 한 번 더 정리해요(둘로 나뉜 같은 사람 합치기 · 잘못 붙은 문장 옮기기). 그래도 틀린 곳은 화자 칩을 눌러 <b>다른 화자와 합치기</b>, 본문 화자 이름을 눌러 <b>이 문단의 화자 바꾸기</b>로 바로 고칠 수 있어요. 미리 조절하려면 설정의 <b>구분 민감도</b>를 쓰고, 참석 인원을 알면 <b>최대 화자 수</b>를 지정하는 게 가장 정확합니다.</p></details>
+        <details><summary>업데이트는 어떻게 하나요?</summary><p>자동입니다. 새 버전을 백그라운드에서 받아 두었다가 녹음 중이 아닐 때 서명을 확인하고 적용해요. 창을 보고 있다면 위쪽 배너의 <b>자세히 보기</b>로 바뀐 내용을 확인하고 <b>지금 적용</b>을 누르면 됩니다.</p></details>
+        <details><summary>macOS · Linux는 지원하나요?</summary><p>지금은 Windows만 공식 지원합니다. 코어 엔진은 크로스플랫폼(Rust)이라 추후 확장할 수 있도록 만들어 두었습니다.</p></details>
+      </div>
+    </section>
+
+    <section class="end">
+      <div class="slab">
+        <h2>다음 회의부터는 받아&nbsp;적지&nbsp;말고 대화하세요</h2>
+        <a class="btn" href="https://github.com/jeiel85/badasugi/releases/latest" data-dl>Windows용 무료 내려받기 <small data-size>약 13MB</small></a>
       </div>
     </section>
   </main>
 
   <footer>
-    <div class="wrap foot">
-      <span>© 2026 받아쓰기 · MIT License · Rust + Tauri로 만들었습니다</span>
-      <span class="fl">
-        <a href="https://github.com/jeiel85/badasugi">GitHub</a>
-        <a href="https://github.com/jeiel85/badasugi/releases">릴리스 노트</a>
-        <a href="https://github.com/jeiel85/badasugi/issues">문의 · 버그 제보</a>
-        <a href="https://github.com/jeiel85/badasugi#-감사의-말">오픈소스 고지</a>
-        <a href="privacy.html">개인정보 처리방침</a>
-      </span>
-    </div>
+    <div>© 2026 받아쓰기 · MIT License · Rust + Tauri</div>
+    <nav aria-label="바닥글">
+      <a href="https://github.com/jeiel85/badasugi">GitHub</a>
+      <a href="https://github.com/jeiel85/badasugi/releases">릴리스 노트</a>
+      <a href="https://github.com/jeiel85/badasugi/issues">문의 · 버그 제보</a>
+      <a href="https://github.com/jeiel85/badasugi#-감사의-말">오픈소스 고지</a>
+      <a href="privacy.html">개인정보 처리방침</a>
+    </nav>
   </footer>
 
   <script>
-  (() => {
-    const $ = (s, r = document) => r.querySelector(s);
-    const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-    const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    // 화면 높이의 가로 띠(위에서 top, 아래에서 bottom 비율을 뺀 곳)에 걸친 요소를 알린다.
-    // rootMargin 의 % 는 스펙상 루트 '너비' 기준이라 넓은 화면에선 띠가 사라진다 → 높이로 픽셀을 셈하고 높이가 바뀌면 다시 만든다
-    const band = (targets, top, bottom, cb) => {
-      let io, h = 0, tm;
-      const make = () => {
-        if (innerHeight === h) return;
-        h = innerHeight; io?.disconnect();
-        io = new IntersectionObserver(cb, { rootMargin: `-${Math.round(h * top)}px 0px -${Math.round(h * bottom)}px 0px` });
-        targets.forEach((t) => io.observe(t));
-      };
-      make();
-      addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(make, 150); });
-    };
-    // 화면에 보일 때만 돌리는 반복 연출
-    function gate(el) {
-      let vis = false, waiters = [];
-      new IntersectionObserver(([e]) => { vis = e.isIntersecting; if (vis) { waiters.forEach((f) => f()); waiters = []; } }).observe(el);
-      return () => (vis ? Promise.resolve() : new Promise((r) => waiters.push(r)));
-    }
-    function loop(el, body) { if (!el) return; const wait = gate(el); (async () => { for (;;) { await wait(); await body(); } })(); }
+    (() => {
+      const $ = (s, r = document) => r.querySelector(s);
+      const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-    /* 내비 */
-    const nav = $('#nav');
-    const onScroll = () => nav.classList.toggle('scrolled', scrollY > 8);
-    addEventListener('scroll', onScroll, { passive: true }); onScroll();
-    const linkMap = new Map($$('#links a').map((a) => [a.getAttribute('href').slice(1), a]));
-    band($$('main section[id]'), 0.45, 0.5, (es) => es.forEach((e) => {
-      const a = linkMap.get(e.target.id); if (!a) return;
-      if (e.isIntersecting) { linkMap.forEach((x) => x.classList.remove('on')); a.classList.add('on'); }
-      else a.classList.remove('on');
-    }));
-
-    /* 최신 릴리스: 버전 · 설치 파일 바로 받기 · 크기 */
-    fetch('https://api.github.com/repos/jeiel85/badasugi/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((rel) => {
-        if (rel.tag_name) { const v = rel.tag_name.startsWith('v') ? rel.tag_name : 'v' + rel.tag_name; $$('[data-ver]').forEach((el) => (el.textContent = v)); }
-        const a = (rel.assets || []).find((x) => /_x64-setup\.exe$/i.test(x.name));
-        if (a) {
-          $$('a[data-dl]').forEach((el) => (el.href = a.browser_download_url));
-          $$('[data-size]').forEach((el) => (el.textContent = `${Math.max(1, Math.round(a.size / 1048576))}MB`));
-        }
-      })
-      .catch(() => {});
-
-    /* 히어로 제목: 받아 적듯 한 글자씩 */
-    const l2 = $('#h1l2');
-    if (l2 && !RM) {
-      const text = l2.textContent.trim();
-      l2.textContent = '';
-      const chars = [];
-      text.split(' ').forEach((word, wi, arr) => {
-        const w = document.createElement('span'); w.className = 'w';
-        [...word].forEach((c) => { const s = document.createElement('span'); s.className = 'ch'; s.textContent = c; w.appendChild(s); chars.push(s); });
-        l2.appendChild(w);
-        if (wi < arr.length - 1) l2.appendChild(document.createTextNode(' '));
-      });
-      const caret = document.createElement('span'); caret.className = 'caret'; l2.appendChild(caret);
-      setTimeout(() => {
-        chars.forEach((s, i) => setTimeout(() => s.classList.add('on'), i * 75));
-        setTimeout(() => { caret.style.opacity = '0'; }, chars.length * 75 + 1400);
-      }, 900);
-    }
-
-    /* 히어로 배경: 소리 지형 */
-    const cv = $('#field');
-    if (cv && cv.getContext) {
-      const ctx = cv.getContext('2d');
-      let W = 0, H = 0, run = true, raf = 0;
-      // 점 색은 먹색 하나(--accent). 밝은/어두운 테마가 바뀌면 다시 읽는다
-      let rgb = '51,88,212';
-      const readColor = () => {
-        const m = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().match(/^#([0-9a-f]{6})$/i);
-        if (m) rgb = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(',');
-      };
-      readColor();
-      const size = () => { const d = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
-      const ROWS = 30, COLS = 120;
-      const draw = (ms) => {
-        const t = ms / 1000;
-        ctx.clearRect(0, 0, W, H);
-        const horizon = H * 0.06, bottom = H * 1.0;
-        for (let r = ROWS - 1; r >= 0; r--) {
-          const z = r / (ROWS - 1), near = 1 - z;
-          const yb = horizon + (bottom - horizon) * Math.pow(near, 1.7);
-          const spread = 0.7 + 1.3 * near;
-          const amp = 6 + 64 * near;
-          const a = 0.04 + 0.3 * near * near;
-          const sz = 0.8 + 1.6 * near;
-          for (let c = 0; c < COLS; c++) {
-            const u = c / (COLS - 1);
-            const x = W / 2 + (u - 0.5) * W * spread;
-            if (x < -4 || x > W + 4) continue;
-            const env = 0.25 + 0.75 * Math.exp(-Math.pow((u - 0.5) / 0.3, 2));
-            const h = env * (Math.sin(u * 13 + t * 1.1 + r * 0.42) * 0.5 + Math.sin(u * 29 - t * 1.7 + r * 0.23) * 0.3 + Math.sin(u * 5 + t * 0.5 - r * 0.1) * 0.2);
-            ctx.fillStyle = `rgba(${rgb},${a.toFixed(3)})`;
-            ctx.fillRect(x, yb - h * amp, sz, sz);
+      /* 최신 릴리스: 버전 · 크기 · 내려받기 주소 (못 읽으면 적어 둔 값 그대로) */
+      fetch('https://api.github.com/repos/jeiel85/badasugi/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then((rel) => {
+          if (rel.tag_name) { const v = rel.tag_name.startsWith('v') ? rel.tag_name : 'v' + rel.tag_name; $$('[data-ver]').forEach((el) => (el.textContent = v)); }
+          const a = (rel.assets || []).find((x) => /_x64-setup\.exe$/i.test(x.name));
+          if (a) {
+            $$('a[data-dl]').forEach((el) => (el.href = a.browser_download_url));
+            $$('[data-size]').forEach((el) => (el.textContent = `${Math.max(1, Math.round(a.size / 1048576))}MB`));
           }
-        }
+        })
+        .catch(() => {});
+
+      /* 로컬 · API 모드 */
+      const flow = $('#flow');
+      const MODES = {
+        local: ['글자로 옮기기', '연결하지 않아요', '소리도 글자도 PC 밖으로 0바이트.'],
+        api: ['글자 받기', '음성 인식 API', 'Groq · OpenAI · ElevenLabs · 리턴제로 · CLOVA Speech · OpenAI 호환 서버 중에서 고른 곳으로 보내요.'],
       };
-      const tick = (ms) => { draw(ms); if (run) raf = requestAnimationFrame(tick); };
-      size(); addEventListener('resize', size);
-      matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { readColor(); if (RM) draw(0); });
-      if (RM) draw(0);
-      else {
-        new IntersectionObserver(([e]) => { run = e.isIntersecting; cancelAnimationFrame(raf); if (run) raf = requestAnimationFrame(tick); }).observe(cv);
-      }
-    }
-
-    /* 히어로 앱 창: 스크롤하면 펴지기 */
-    const win = $('#win');
-    if (win) {
-      let ticking = false;
-      const upd = () => {
-        ticking = false;
-        const r = win.getBoundingClientRect(), vh = innerHeight;
-        const p = Math.min(1, Math.max(0, (vh * 0.78 - r.top) / (vh * 0.5)));
-        win.style.setProperty('--tilt', `${(16 * (1 - p)).toFixed(2)}deg`);
-        win.style.setProperty('--sc', (0.92 + 0.08 * p).toFixed(3));
+      const tabs = $$('.seg button');
+      const pick = (b) => {
+        flow.dataset.mode = b.dataset.mode;
+        tabs.forEach((x) => { x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; });
+        [$('#stt').textContent, $('#out-t').textContent, $('#out-d').textContent] = MODES[b.dataset.mode];
       };
-      if (RM) { win.style.setProperty('--tilt', '0deg'); win.style.setProperty('--sc', '1'); }
-      else { addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(upd); } }, { passive: true }); addEventListener('resize', upd); upd(); }
-    }
+      tabs.forEach((b, i) => {
+        b.addEventListener('click', () => pick(b));
+        b.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + 1) % tabs.length]; pick(n); n.focus(); } });
+      });
+      pick(tabs[0]);
 
-    /* 히어로 앱 창: 회의가 실시간으로 받아 적히는 연출 */
-    const SPK = {
-      kim: { name: '김 팀장', c: 'var(--s0)' },
-      lee: { name: '이 개발', c: 'var(--s1)' },
-      park: { name: '박 디자인', c: 'var(--s2)' },
-    };
-    const SCRIPT = [
-      { s: 'kim', t: '자, 시작하죠. 오늘은 다음 달 출시 일정부터 확정할게요.' },
-      { s: 'lee', t: '결제 모듈은 개발 끝났고, 지금 테스트 서버에서 검증 중입니다.' },
-      { s: 'lee', t: '금요일까지는 배포할 수 있을 것 같아요.' },
-      { s: 'park', t: '온보딩 화면 두 개만 남았어요. 수요일까지 시안 드릴게요.', memory: true },
-      { s: 'kim', t: '좋아요. 출시일은 15일로 잡고, 목요일에 한 번 더 점검합시다.', memo: '출시일 15일 확정 — 목요일 재점검' },
-      { s: 'lee', t: '응답 속도는 인덱스 추가해서 평균 2초에서 0.4초로 줄였어요.', memo: '성능 수치는 릴리스 노트에' },
-      { s: 'park', t: '오, 체감이 확 다르겠네요. 매장 피드백도 다시 받아볼게요.' },
-    ];
-    const tx = $('#w-tx'), chips = $('#w-chips'), memo = $('#w-memo'), wtime = $('#w-time'), ncmt = $('#w-n');
-    const bars = $$('#w-meter i');
-    const START = 46;
-    let clock = START;
-    const setClock = (v) => { clock = v; wtime.textContent = fmt(v); };
-    if (wtime && !RM) setInterval(() => setClock(clock + 1), 1000);
-    if (bars.length && !RM) {
-      const shape = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
-      setInterval(() => { const v = Math.random(); bars.forEach((b, i) => (b.style.height = `${4 + v * 16 * shape[i] * (0.6 + Math.random() * 0.6)}px`)); }, 110);
-    }
-    const addChip = (k, badge) => {
-      const s = SPK[k];
-      const el = document.createElement('span'); el.className = 'chip pop'; el.style.setProperty('--c', s.c);
-      el.innerHTML = `<i></i>${s.name}${badge ? '<span class="badge">목소리로 알아봄</span>' : ''}`;
-      chips.appendChild(el);
-      if (badge) setTimeout(() => el.querySelector('.badge')?.classList.add('gone'), 2600);
-    };
-    const typeInto = async (el, text, speed = 45) => { for (const ch of text) { el.textContent += ch; await sleep(speed); } };
-    async function demo() {
-      tx.innerHTML = ''; chips.innerHTML = ''; memo.innerHTML = ''; ncmt.textContent = '';
-      setClock(START);
-      tx.classList.remove('fade');
-      const seen = new Set(); let lastS = null, group = null;
-      memo.innerHTML = '<div class="ln">외부 공유 전 법무 검토</div><div class="ln"></div>';
-      for (const line of SCRIPT) {
-        if (RM) setClock(clock + 7);
-        const at = fmt(clock);
-        if (!seen.has(line.s)) { seen.add(line.s); addChip(line.s, !!line.memory); }
-        if (line.s !== lastS) {
-          group = document.createElement('div'); group.className = 'g'; group.style.setProperty('--c', SPK[line.s].c);
-          group.innerHTML = `<div class="g-h"><b>${SPK[line.s].name}</b><span>${at}</span></div>`;
-          tx.appendChild(group); lastS = line.s;
+      /* 받아 적는 모습: 소리(선 띠) → 원고지 칸 → 글자. 화면에 보일 때 한 번씩, 움직임을 줄인 환경에서는 다 적힌 모습 그대로 */
+      const stage = $('#stage');
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const turns = $$('.turn', stage).map((el) => ({ el, say: $('.say', el), html: $('.say', el).innerHTML, n: $('.say', el).textContent.length }));
+      let playing = false;
+      async function play() {
+        if (playing) return;
+        playing = true;
+        turns.forEach((t) => { t.el.style.visibility = 'hidden'; });
+        for (const t of turns) {
+          t.el.style.visibility = '';
+          t.say.innerHTML = `<div class="snd" aria-hidden="true">${'<i></i>'.repeat(26)}</div>`;
+          const bars = $$('i', t.say);
+          for (let k = 0; k < 13; k++) {
+            bars.forEach((b, i) => { b.style.height = `${12 + 84 * Math.abs(Math.sin(i * .55 + k * .9) * Math.cos(i * .23 - k * .5))}%`; });
+            await sleep(95);
+          }
+          t.say.innerHTML = `<div class="cells" style="--n:${Math.min(t.n, 16)}"></div>`;
+          await sleep(850);
+          t.say.innerHTML = t.html;
+          await sleep(260);
         }
-        const row = document.createElement('div'); row.className = 'r';
-        const sk = document.createElement('div'); sk.className = 'sk'; sk.style.width = `${40 + Math.random() * 35}%`;
-        row.appendChild(sk); group.appendChild(row);
-        while (tx.children.length > 6) tx.removeChild(tx.firstChild);
-        await sleep(RM ? 0 : 1100);
-        const p = document.createElement('p'); p.textContent = line.t; sk.replaceWith(p);
-        if (line.memo) {
-          // 메모의 [시각] 줄이 그 문장의 코멘트가 된다 — 앱과 같게
-          const ln = document.createElement('div'); ln.className = 'ln';
-          ln.innerHTML = `[${at}] <span class="tt"></span><span class="caret-s"></span>`;
-          memo.insertBefore(ln, memo.lastElementChild);
-          await typeInto(ln.querySelector('.tt'), line.memo, RM ? 0 : 55);
-          ln.querySelector('.caret-s').remove();
-          const cm = document.createElement('div'); cm.className = 'cm';
-          cm.innerHTML = `<svg class="i"><use href="#i-msg"/></svg><em>${at}</em>${line.memo}`;
-          row.appendChild(cm); ncmt.textContent = +ncmt.textContent + 1;
-        }
-        await sleep(RM ? 0 : 1300);
+        playing = false;
       }
-      if (RM) return new Promise(() => {}); // 움직임 줄이기: 다 채운 화면에서 멈춤
-      await sleep(3500);
-      tx.classList.add('fade');
-      await sleep(700);
-    }
-    if (tx) loop(win, demo);
-
-    /* 티커 */
-    const tk = $('#ticker');
-    if (tk) {
-      const items = ['Zoom', 'Microsoft Teams', 'Google Meet', 'Webex', '대면 회의', '인터뷰', '강의 · 세미나', '휴대폰 녹음', 'mp3 · m4a · mp4', 'wav · flac · ogg · opus'];
-      const html = items.map((t) => `<span>${t}</span>`).join('');
-      tk.innerHTML = html + html.replace(/<span /g, '<span aria-hidden="true" ');
-    }
-
-    /* 스크롤 등장 */
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-    $$('.rv').forEach((el) => {
-      const sib = [...el.parentElement.children].filter((x) => x.classList.contains('rv'));
-      el.style.transitionDelay = `${Math.min(sib.indexOf(el), 4) * 70}ms`;
-      io.observe(el);
-    });
-
-    /* 숫자 올라가기 */
-    $$('[data-count]').forEach((el) => {
-      const to = +el.dataset.count; if (RM || !to) return;
-      el.textContent = '0';
-      const o = new IntersectionObserver(([e]) => {
-        if (!e.isIntersecting) return; o.disconnect();
-        const t0 = performance.now(), d = 1300;
-        const step = (now) => { const k = Math.min(1, (now - t0) / d); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
-        requestAnimationFrame(step);
-      }, { threshold: 0.6 });
-      o.observe(el);
-    });
-
-    /* 파이프라인 */
-    const vis = $('#vis');
-    if (vis) {
-      let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      const N = 72;
-      const SEGS = [[2, 16, 0], [20, 32, 1], [35, 42, 1], [46, 61, 2], [64, 70, 0]];
-      const NAMES = ['김 팀장', '이 개발', '박 디자인'];
-      const wave = $('#wave'), segsEl = $('#segs');
-      const prob = [];
-      for (let i = 0; i < N; i++) {
-        const sg = SEGS.find((s) => i >= s[0] && i <= s[1]);
-        const b = document.createElement('i'); b.className = 'b';
-        let h;
-        if (sg) { const l = (i - sg[0]) / Math.max(1, sg[1] - sg[0]); h = 16 + 84 * Math.pow(Math.sin(Math.PI * (0.08 + l * 0.84)), 0.55) * (0.45 + 0.55 * rnd()); b.style.setProperty('--c', `var(--s${sg[2]})`); prob.push(0.78 + 0.18 * rnd()); }
-        else { h = 4 + 7 * rnd(); b.classList.add('sil'); prob.push(0.04 + 0.12 * rnd()); }
-        b.style.setProperty('--h', `${h}%`); b.style.setProperty('--d', `${(-rnd() * 1.3).toFixed(2)}s`);
-        wave.appendChild(b);
-      }
-      SEGS.forEach((s, k) => {
-        const el = document.createElement('div'); el.className = 'seg';
-        el.style.setProperty('--l', `calc(${(s[0] / N) * 100}% - 4px)`);
-        el.style.setProperty('--w', `calc(${((s[1] - s[0] + 1) / N) * 100}% + 5px)`);
-        el.style.setProperty('--c', `var(--s${s[2]})`); el.style.setProperty('--dl', `${k * 90}ms`);
-        el.innerHTML = `<em><span class="du">발화 ${k + 1} · ${((s[1] - s[0] + 1) * 6 / N).toFixed(1)}s</span><span class="nm">${NAMES[s[2]]}</span></em>`;
-        segsEl.appendChild(el);
-      });
-      // 말소리 확률 곡선
-      const sm = prob.map((v, i) => (prob[Math.max(0, i - 1)] + v * 2 + prob[Math.min(N - 1, i + 1)]) / 4);
-      const pts = sm.map((v, i) => [((i + 0.5) / N) * 600, 150 - v * 140]);
-      let d = `M0 ${pts[0][1].toFixed(1)}`;
-      for (let i = 0; i < pts.length; i++) { const p0 = pts[i - 1] || [0, pts[0][1]], p = pts[i]; const cx = (p0[0] + p[0]) / 2; d += ` C${cx.toFixed(1)} ${p0[1].toFixed(1)} ${cx.toFixed(1)} ${p[1].toFixed(1)} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`; }
-      d += ` L600 ${pts[pts.length - 1][1].toFixed(1)}`;
-      $('#vad-line').setAttribute('d', d);
-      $('#vad-area').setAttribute('d', `${d} L600 150 L0 150 Z`);
-      // 목소리 특징 점
-      const sc = $('#scatter');
-      const CEN = [[22, 34], [52, 70], [80, 30]];
-      CEN.forEach((c, k) => {
-        for (let j = 0; j < 11; j++) {
-          const dot = document.createElement('i'); dot.className = 'dot';
-          const g = () => (rnd() + rnd() + rnd() - 1.5) * 10;
-          dot.style.setProperty('--x0', `${6 + rnd() * 88}%`); dot.style.setProperty('--y0', `${8 + rnd() * 84}%`);
-          dot.style.setProperty('--x1', `${c[0] + g()}%`); dot.style.setProperty('--y1', `${c[1] + g() * 1.2}%`);
-          dot.style.setProperty('--c', `var(--s${k})`); dot.style.setProperty('--dl', `${Math.round(rnd() * 380)}ms`);
-          sc.appendChild(dot);
-        }
-        const lb = document.createElement('span'); lb.className = 'clu'; lb.textContent = NAMES[k];
-        lb.style.setProperty('--x', `${c[0]}%`); lb.style.setProperty('--y', `${c[1] - 22}%`); lb.style.setProperty('--c', `var(--s${k})`);
-        sc.appendChild(lb);
-      });
-      const LABELS = { 1: '소리 듣는 중', 2: '발화 자르는 중', 3: '누구인지 알아보는 중', 4: '글자로 옮기는 중', 5: '정리 끝' };
-      const lab = $('#vis-lab');
-      const set = (n) => {
-        if (vis.dataset.step === String(n)) return;
-        vis.dataset.step = n;
-        vis.classList.toggle('ge2', n >= 2); vis.classList.toggle('ge3', n >= 3);
-        lab.style.opacity = 0; setTimeout(() => { lab.textContent = LABELS[n]; lab.style.opacity = 1; }, 180);
-        $$('.step').forEach((s) => s.classList.toggle('on', +s.dataset.step === n));
-      };
-      set(1); $$('.step')[0].classList.add('on');
-      band($$('.step'), 0.58, 0.38, (es) => es.forEach((e) => { if (e.isIntersecting) set(+e.target.dataset.step); }));
-      // 시계
-      const vt = $('#vis-t'); let ms = 0;
-      if (!RM) setInterval(() => { ms = (ms + 37) % 6000; vt.textContent = `00:0${Math.floor(ms / 1000)}.${String(ms % 1000).padStart(3, '0')}`; }, 37);
-    }
-
-    /* 벤토: 화자 이름 바꾸기 → 목소리 기억 */
-    const rn = $('#rn'), rn2 = $('#rn2'), toast = $('#toast');
-    if (rn && !RM) loop($('#card-spk'), async () => {
-      await sleep(1400);
-      while (rn.textContent.length) { rn.textContent = rn.textContent.slice(0, -1); await sleep(70); }
-      await sleep(250);
-      for (const ch of '박 디자인') { rn.textContent += ch; await sleep(110); }
-      await sleep(350);
-      rn2.textContent = '박 디자인'; $$('.rn-sync').forEach((e) => (e.textContent = '박 디자인'));
-      toast.classList.add('show');
-      await sleep(3800);
-      toast.classList.remove('show');
-      await sleep(900);
-      rn.textContent = '화자 3'; rn2.textContent = '화자 3'; $$('.rn-sync').forEach((e) => (e.textContent = '화자 3'));
-    });
-    else if (rn) { rn.textContent = '박 디자인'; rn2.textContent = '박 디자인'; $$('.rn-sync').forEach((e) => (e.textContent = '박 디자인')); }
-
-    /* 벤토: 연결 끊김 → 다시 받아 적기 */
-    const net = $('#rel-net');
-    if (net && !RM) loop(net, async () => {
-      const [ic, b, s] = [net.querySelector('use'), net.querySelector('b'), net.querySelector('span')];
-      await sleep(2600);
-      net.style.setProperty('--c', 'var(--accent)'); ic.setAttribute('href', '#i-refresh'); b.textContent = '다시 받아 적는 중'; s.textContent = '멈출 때 한 번 더';
-      await sleep(2200);
-      net.style.setProperty('--c', 'var(--ok)'); ic.setAttribute('href', '#i-check'); b.textContent = '빠진 문장 없음'; s.textContent = '3문장 채움';
-      await sleep(2600);
-      net.style.setProperty('--c', 'var(--warn)'); ic.setAttribute('href', '#i-wifioff'); b.textContent = '연결 끊김'; s.textContent = '3문장 보관 중';
-    });
-
-    /* 벤토: AI 요약 진행률 */
-    const sum = $('#sum');
-    if (sum) {
-      const bar = $('#sum-bar'), pc = $('#sum-pc'), st = $('#sum-st'), secs = $$('.sum-sec', sum);
-      const STAGES = [[0, '녹취록 읽는 중'], [8, '한 줄 요약 쓰는 중'], [30, '주요 논의 쓰는 중'], [50, '결정 사항 쓰는 중'], [72, '할 일 쓰는 중'], [92, '남은 질문 확인 중'], [100, '다 썼어요']];
-      const show = (p) => {
-        bar.style.width = `${p}%`; pc.textContent = `${Math.round(p)}%`;
-        st.textContent = [...STAGES].reverse().find((s) => p >= s[0])[1];
-        secs[0].classList.toggle('on', p >= 30); secs[1].classList.toggle('on', p >= 72); secs[2].classList.toggle('on', p >= 92);
-      };
-      if (RM) show(100);
-      else loop(sum, async () => {
-        show(0); await sleep(1200);
-        for (let p = 0; p <= 100; p += 2) { show(p); await sleep(70 + (p > 40 && p < 60 ? 40 : 0)); }
-        await sleep(3200);
-      });
-    }
-
-    /* 벤토: 메모 타이핑 */
-    const mt = $('#memo-type');
-    if (mt && !RM) loop(mt, async () => {
-      mt.textContent = '';
-      await sleep(900);
-      for (const ch of '매장 피드백 금요일까지 공유') { mt.textContent += ch; await sleep(85); }
-      await sleep(2800);
-      while (mt.textContent.length) { mt.textContent = mt.textContent.slice(0, -1); await sleep(25); }
-    });
-    else if (mt) mt.textContent = '매장 피드백 금요일까지 공유';
-
-    /* 벤토: 미니 창 */
-    const mwl = $('#mw-line'), mwt = $('#mw-t');
-    if (mwl && !RM) {
-      const L = ['출시일은 15일로 잡죠.', '결제 모듈은 금요일 배포예요.', '온보딩 시안은 수요일까지.', '매장 피드백도 다시 받아볼게요.'];
-      let k = 0, sec = 754;
-      setInterval(() => { sec++; mwt.textContent = fmt(sec); }, 1000);
-      loop(mwl, async () => { await sleep(2600); mwl.style.opacity = 0; await sleep(300); k = (k + 1) % L.length; mwl.textContent = L[k]; mwl.style.opacity = 1; });
-    }
-
-    /* 벤토: 다시 듣기 */
-    const play = $('#play');
-    if (play && !RM) {
-      const ps = $$('.pl-lines p', play), pb = $('#pl-bar'), pt = $('#pl-t');
-      loop(play, async () => {
-        for (let i = 0; i <= 100; i++) {
-          pb.style.width = `${i}%`; pt.textContent = fmt(84 + i * 0.55);
-          const k = i < 34 ? 0 : i < 67 ? 1 : 2;
-          ps.forEach((p, j) => p.classList.toggle('on', j === k));
-          await sleep(55);
-        }
-        await sleep(900);
-      });
-    }
-
-    /* 벤토: 파일 받아쓰기 */
-    const fbar = $('#fbar'), fp = $('#fp');
-    if (fbar && !RM) loop(fbar, async () => {
-      for (let i = 0; i <= 100; i++) { fbar.style.width = `${i}%`; fp.textContent = `${i}%`; await sleep(i % 17 === 0 ? 260 : 45); }
-      fp.textContent = '완료'; await sleep(2400);
-    });
-    else if (fbar) { fbar.style.width = '42%'; fp.textContent = '42%'; }
-
-    /* 개인정보: 로컬 / API */
-    const dia = $('#dia');
-    $$('.seg-ctl button').forEach((btn) => btn.addEventListener('click', () => {
-      const m = btn.dataset.mode;
-      $$('.seg-ctl button').forEach((b) => { b.classList.toggle('on', b === btn); b.setAttribute('aria-selected', b === btn); });
-      dia.dataset.mode = m;
-      const badge = $('#dia-badge');
-      if (m === 'local') {
-        badge.innerHTML = '<svg class="i"><use href="#i-unlink"/></svg>연결하지 않음';
-        $('#dia-out').textContent = '0 바이트'; $('#dia-cap').textContent = 'PC 밖으로 나가는 회의 내용';
-      } else {
-        badge.innerHTML = '<svg class="i"><use href="#i-arrow"/></svg>잘라 낸 음성 구간만';
-        $('#dia-out').textContent = '음성 구간만'; $('#dia-cap').textContent = '고른 API로 전송 · 화자 구분은 그대로 PC 안';
-      }
-    }));
-
-    /* 단축키 */
-    const k1 = $('#k1'), k2 = $('#k2'), k3 = $('#k3'), ks = $('#k-state');
-    if (k1 && !RM) {
-      let rec = false;
-      loop(ks, async () => {
-        await sleep(1500);
-        k1.classList.add('down'); await sleep(170);
-        k2.classList.add('down'); await sleep(170);
-        k3.classList.add('down'); await sleep(260);
-        rec = !rec;
-        ks.classList.toggle('rec', rec);
-        ks.querySelector('span').textContent = rec ? '녹음 중' : '녹음 멈춤 · 저장됨';
-        await sleep(160);
-        [k3, k2, k1].forEach((k) => k.classList.remove('down'));
-        await sleep(1600);
-      });
-    }
-  })();
+      new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) play(); }, { threshold: .35 }).observe(stage);
+    })();
   </script>
 </body>
 </html>

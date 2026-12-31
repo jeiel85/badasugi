@@ -88,7 +88,7 @@ fun inline(text: String, muted: Color): AnnotatedString = buildAnnotatedString {
         append(text.substring(at, m.range.first))
         val bold = m.groups[1]
         if (bold != null) {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(bold.value) }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(bold.value) }
         } else {
             withStyle(SpanStyle(color = muted, fontFeatureSettings = "tnum", fontSize = 12.sp)) {
                 append(m.groupValues[2])
@@ -117,8 +117,8 @@ fun SummaryView(md: String, modifier: Modifier = Modifier) {
                     is SummaryBlock.Item -> Row(Modifier.fillMaxWidth().padding(start = (b.depth * 16).dp, top = 3.dp, bottom = 3.dp)) {
                         Box(Modifier.width(18.dp).padding(top = 7.dp)) {
                             when {
-                                b.check == true -> Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(bd.accent))
-                                b.check == false -> Box(Modifier.size(11.dp).border(1.5.dp, bd.muted, RoundedCornerShape(3.dp)))
+                                b.check == true -> Box(Modifier.size(12.dp).clip(RoundedCornerShape(2.dp)).background(bd.accent))
+                                b.check == false -> Box(Modifier.size(12.dp).border(2.dp, bd.accent, RoundedCornerShape(2.dp)))
                                 b.number != null -> Text("${b.number}.", style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted)
                                 b.depth == 0 -> Box(Modifier.padding(start = 3.dp, top = 2.dp).size(5.dp).clip(CircleShape).background(bd.text2))
                                 else -> Box(Modifier.padding(start = 3.dp, top = 2.dp).size(5.dp).border(1.dp, bd.muted, CircleShape))

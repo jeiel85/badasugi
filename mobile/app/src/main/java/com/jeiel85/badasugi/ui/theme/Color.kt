@@ -3,6 +3,10 @@ package com.jeiel85.badasugi.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
+/** 화자 한 사람의 색종이와 그 위에 쓰는 글자색 */
+@Immutable
+data class Paper(val color: Color, val ink: Color)
+
 /** DESIGN.md 의 색 토큰을 그대로 옮긴 것. 화면 코드는 이 이름으로만 색을 쓴다 */
 @Immutable
 data class BdColors(
@@ -16,50 +20,82 @@ data class BdColors(
     val text2: Color,
     val muted: Color,
     val accent: Color,
+    val onAccent: Color,
     val accentSoft: Color,
+    /** 형광펜 · 잠시 멈춤 바탕과 그 위의 글자 */
+    val mark: Color,
+    val onMark: Color,
+    /** 중요 표시 별 */
+    val star: Color,
     val rec: Color,
+    /** 녹음 중 바탕 (두 테마 같음, 위의 글자는 흰색) */
+    val recPaper: Color,
     val ok: Color,
     val warn: Color,
+    /** 그림이 놓이는 칠판 (위의 글자는 흰색) */
+    val board: Color,
+    val papers: List<Paper>,
 )
 
+private val Ink = Color(0xFF10261D)
+private val White = Color(0xFFFFFFFF)
+
+/** 밝은 테마 — 도화지 */
 val LightBd = BdColors(
-    bg = Color(0xFFF5F5F5),
-    surface = Color(0xFFFFFFFF),
-    elev = Color(0xFFFFFFFF),
-    sunken = Color(0xFFEDECEA),
-    line = Color(0xFFE7E5E4),
-    lineStrong = Color(0xFFD6D3D1),
-    text = Color(0xFF0C0A09),
-    text2 = Color(0xFF4E4E4E),
-    muted = Color(0xFF716B63),
-    accent = Color(0xFF292524),      // 먹색 — 위에 얹는 글자는 colorScheme.onPrimary
-    accentSoft = Color(0x12292524),  // accent 7%
-    rec = Color(0xFFDC2626),
-    ok = Color(0xFF15803D),
-    warn = Color(0xFFA16207),
+    bg = Color(0xFFEDF1EC),
+    surface = White,
+    elev = White,
+    sunken = Color(0xFFE0E7DF),
+    line = Color(0xFFD5DDD4),
+    lineStrong = Color(0xFFB1BFB3),
+    text = Ink,
+    text2 = Color(0xFF3B5046),
+    muted = Color(0xFF566A5F),
+    accent = Color(0xFF0F5C43),
+    onAccent = White,
+    accentSoft = Color(0xFFD3E5DA),
+    mark = Color(0xFFFFD84A),
+    onMark = Ink,
+    star = Color(0xFFC98A00),
+    rec = Color(0xFFD3261A),
+    recPaper = Color(0xFFD3261A),
+    ok = Color(0xFF147A4B),
+    warn = Color(0xFF8A5A00),
+    board = Color(0xFF0F5C43),
+    papers = listOf(
+        Paper(Color(0xFF2B63F0), White), Paper(Color(0xFFFF7A2F), Ink), Paper(Color(0xFFFF9CC2), Ink), Paper(Color(0xFF8CCB3F), Ink),
+        Paper(Color(0xFF7A5AE0), White), Paper(Color(0xFF5CC3F2), Ink), Paper(Color(0xFF0C7F72), White), Paper(Color(0xFFE0A100), Ink),
+        Paper(Color(0xFFB0256B), White), Paper(Color(0xFF8F5A31), White),
+    ),
 )
 
+/** 어두운 테마 — 칠판. accent 는 노란 분필이라 그 위의 글자는 짙은 색(onAccent)이다 */
 val DarkBd = BdColors(
-    bg = Color(0xFF0C0A09),
-    surface = Color(0xFF1C1917),
-    elev = Color(0xFF292524),
-    sunken = Color(0xFF161412),
-    line = Color(0x14FFFFFF),        // 흰색 8%
-    lineStrong = Color(0x26FFFFFF),  // 흰색 15%
-    text = Color(0xFFF5F5F4),
-    text2 = Color(0xFFD6D3D1),
-    muted = Color(0xFFA8A29E),
-    accent = Color(0xFFF5F5F4),
-    accentSoft = Color(0x1AF5F5F4),  // accent 10%
-    rec = Color(0xFFF2555A),
-    ok = Color(0xFF4CC38A),
-    warn = Color(0xFFE2B04A),
+    bg = Color(0xFF0F231C),
+    surface = Color(0xFF173027),
+    elev = Color(0xFF21402F),
+    sunken = Color(0xFF0A1A14),
+    line = Color(0x1CEFF5EF),        // 분필 11%
+    lineStrong = Color(0x38EFF5EF),  // 분필 22%
+    text = Color(0xFFEFF5EF),
+    text2 = Color(0xFFC5D3C9),
+    muted = Color(0xFF93A89B),
+    accent = Color(0xFFFFD84A),
+    onAccent = Ink,
+    accentSoft = Color(0x26FFD84A),  // accent 15%
+    mark = Color(0xFFFFD84A),
+    onMark = Ink,
+    star = Color(0xFFFFD84A),
+    rec = Color(0xFFFF7A66),
+    recPaper = Color(0xFFD3261A),
+    ok = Color(0xFF6FD69C),
+    warn = Color(0xFFFFC629),
+    board = Color(0xFF17493A),
+    papers = listOf(
+        Color(0xFF7FA6FF), Color(0xFFFF9457), Color(0xFFFFACCD), Color(0xFFA4DC5C), Color(0xFFB29CFF),
+        Color(0xFF7FD2F7), Color(0xFF45C4B4), Color(0xFFEFB92E), Color(0xFFF07DB4), Color(0xFFD3A074),
+    ).map { Paper(it, Ink) },
 )
 
-/** 화자 표지 색 (점 · 칩에만) — ui/app.js COLORS 와 같은 순서 */
-val SpeakerColors = listOf(
-    Color(0xFF5B74D6), Color(0xFF2F9A8C), Color(0xFFC08A3E), Color(0xFFB0628C), Color(0xFF6F9440),
-    Color(0xFF8A6FC6), Color(0xFF3F8CBF), Color(0xFFC46B4F), Color(0xFF7D8291), Color(0xFF9C8A3A),
-)
-
-fun speakerColor(no: Int?): Color = SpeakerColors[((no ?: 0) % SpeakerColors.size + SpeakerColors.size) % SpeakerColors.size]
+/** 화자 번호의 색종이 — ui/style.css 의 --p0 ~ --p9 와 같은 차례 */
+fun BdColors.paper(no: Int?): Paper = papers[(no ?: 0).mod(papers.size)]

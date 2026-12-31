@@ -19,27 +19,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeiel85.badasugi.AppContainer
+import com.jeiel85.badasugi.ui.SpeakerTag
 import com.jeiel85.badasugi.ui.SummaryView
 import com.jeiel85.badasugi.link.PcSession
 import com.jeiel85.badasugi.ui.Gap
-import com.jeiel85.badasugi.ui.HGap
 import com.jeiel85.badasugi.ui.ProgressLine
 import com.jeiel85.badasugi.ui.SecondaryButton
 import com.jeiel85.badasugi.ui.SectionLabel
-import com.jeiel85.badasugi.ui.SpeakerDot
 import com.jeiel85.badasugi.ui.Tabular
 import com.jeiel85.badasugi.ui.TopBar
 import com.jeiel85.badasugi.ui.fmtClock
 import com.jeiel85.badasugi.ui.fmtDuration
 import com.jeiel85.badasugi.ui.theme.bd
-import com.jeiel85.badasugi.ui.theme.speakerColor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -102,12 +99,8 @@ fun PcSessionScreen(c: AppContainer, pcId: String, id: String, onBack: () -> Uni
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                             if (showSpeaker) {
                                 Gap(6.dp)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    SpeakerDot(speakerColor(l.speakerNo))
-                                    HGap(6.dp)
-                                    Text(l.speaker.orEmpty(), style = MaterialTheme.typography.labelLarge, color = bd.text)
-                                }
-                                Gap(2.dp)
+                                SpeakerTag(l.speaker.orEmpty(), l.speakerNo)
+                                Gap(4.dp)
                             }
                             Row {
                                 Text(fmtClock(l.startMs), style = MaterialTheme.typography.bodySmall.merge(Tabular), color = bd.muted,

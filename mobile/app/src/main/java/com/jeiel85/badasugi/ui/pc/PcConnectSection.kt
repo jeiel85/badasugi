@@ -258,7 +258,7 @@ internal fun PcRow(
                 HGap(6.dp)
                 Text(
                     "기본", style = MaterialTheme.typography.labelSmall, color = bd.accent,
-                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(bd.accentSoft).padding(horizontal = 7.dp, vertical = 1.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(bd.accentSoft).padding(horizontal = 7.dp, vertical = 1.dp),
                 )
             }
         }
@@ -284,8 +284,8 @@ internal fun PcRow(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = bd.warn)
             }
             Row {
-                QuietButton(if (l.sharesNames) "이름 바꾸기" else "별명", onRename)
-                QuietButton("연결 끊기", onUnpair, danger = true)
+                QuietButton(if (l.sharesNames) "이름 바꾸기" else "별명", onRename, flush = true)
+                QuietButton("연결 끊기", onUnpair, danger = true, flush = true)
             }
         }
     }

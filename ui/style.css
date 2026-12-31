@@ -121,7 +121,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; padding: 1px 
 
 /* ── 타이틀바 ── */
 .titlebar { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 14px; flex: none; }
-.brand { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 800; font-size: 15.5px; letter-spacing: -0.02em; }
+.brand { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 800; font-size: 15.5px; letter-spacing: 0; }
 @media (max-width: 399px) { .brand span, .source .chev, .app.recording .meter i:nth-child(n+6) { display: none; } }
 .brand .logo { width: 22px; height: 22px; stroke: none; }
 .tb-actions { display: flex; align-items: center; gap: 2px; }
@@ -198,7 +198,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; padding: 1px 
 .body:has(> .empty:not([hidden])) { padding-top: 0; scrollbar-gutter: auto; }
 .empty { display: flex; flex-direction: column; margin: 0 -18px; user-select: none; }
 .board { position: relative; overflow: hidden; flex: none; padding: 24px 20px 0; background: var(--board); color: #fff; }
-.board h2 { position: relative; z-index: 1; margin: 0; font-family: var(--display); font-weight: 800; font-size: 34px; line-height: 1.16; letter-spacing: -0.035em; }
+.board h2 { position: relative; z-index: 1; margin: 0; font-family: var(--display); font-weight: 800; font-size: 34px; line-height: 1.16; letter-spacing: -0.015em; }
 .board .strips { display: block; width: calc(100% + 40px); height: auto; margin: 14px -20px 0; stroke: none; }
 .strips .l { transform-box: fill-box; }
 .strips .b { animation: stand .5s var(--ease) backwards; animation-delay: calc(var(--i) * 16ms); }
@@ -222,7 +222,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; padding: 1px 
 
 /* 첫 화면의 최근 회의 — 회의를 마친 뒤 지난 회의록으로 바로 들어가게 */
 .recent { width: 100%; margin-top: 24px; text-align: left; }
-.recent-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px; font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: -0.02em; color: var(--text); }
+.recent-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px; font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: 0; color: var(--text); }
 .recent-head .link { font-family: var(--font); font-size: 12px; letter-spacing: 0; }
 .recent-list { border-top: 2px solid var(--text); }
 .recent-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 2px; border-bottom: 1px solid var(--line); transition: background .12s, padding .16s var(--ease); }
@@ -343,7 +343,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; padding: 1px 
 .app.busy .rec::after { content: ""; position: absolute; left: 15px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.timer { font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1; letter-spacing: -0.02em; }
+.timer { font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1; letter-spacing: 0; }
 .meter { display: flex; align-items: center; gap: 3px; height: 22px; }
 .meter i { width: 3px; height: 4px; background: currentColor; transition: height .08s linear; }
 .dock-ctl { grid-area: ctl; display: flex; gap: 2px; }
@@ -374,7 +374,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; padding: 1px 
 .panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(100%, 420px); z-index: 25; background: var(--bg); display: flex; flex-direction: column; box-shadow: var(--shadow-lg); animation: slide .2s var(--ease); }
 @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
 .panel-head { display: flex; align-items: center; justify-content: space-between; height: 58px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--line); flex: none; }
-.panel-head h3 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 21px; letter-spacing: -0.03em; }
+.panel-head h3 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 21px; letter-spacing: 0; }
 .panel-head > div { display: flex; gap: 2px; }
 .panel-body { flex: 1; overflow-y: auto; padding: 8px 18px 28px; }
 
@@ -386,7 +386,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; padding: 1px 
 .h-title span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; font-variant-numeric: tabular-nums; }
 .h-prev { font-size: 12.5px; color: var(--text-2); margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.h-day { font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: -0.02em; color: var(--text); margin: 20px 0 4px; padding-bottom: 6px; border-bottom: 2px solid var(--text); }
+.h-day { font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: 0; color: var(--text); margin: 20px 0 4px; padding-bottom: 6px; border-bottom: 2px solid var(--text); }
 .h-empty { color: var(--muted); text-align: center; padding: 60px 0; font-size: 13px; }
 .h-live { font-size: 10.5px; font-weight: 600; color: var(--rec); flex: none; }
 
@@ -556,7 +556,7 @@ mark.cur { background: var(--accent); color: var(--on-accent); }
 .drop { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--board); animation: fade .12s; pointer-events: none; }
 .drop div { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px 40px; border: 2px dashed rgba(255, 255, 255, .6); border-radius: var(--r-lg); color: #fff; }
 .drop svg { width: 34px; height: 34px; }
-.drop b { font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: -0.03em; }
+.drop b { font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: 0; }
 .drop small { font-size: 12.5px; }
 
 /* ── 일시정지 ── */
@@ -720,7 +720,7 @@ ol.howto code, .desc code { font-family: var(--mono); font-size: 11.5px; backgro
 .usage-total > div { display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; min-width: 0; }
 .usage-total > div + div { border-left: 1px solid var(--line); }
 .usage-total span { font-size: 11.5px; color: var(--muted); }
-.usage-total b { font-family: var(--display); font-size: 21px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+.usage-total b { font-family: var(--display); font-size: 21px; font-weight: 800; letter-spacing: 0; color: var(--text); }
 .usage-total small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .usage-amt { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .usage-amt b { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -740,7 +740,7 @@ ol.howto code, .desc code { font-family: var(--mono); font-size: 11.5px; backgro
 .modal { position: absolute; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(9, 32, 23, .5); animation: fade .15s; }
 .modal-card { width: min(100%, 400px); max-height: 100%; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); animation: pop .16s ease-out; overflow: hidden; }
 .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 14px 10px 10px 16px; border-bottom: 1px solid var(--line); }
-.modal-head b { display: block; font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: -0.03em; }
+.modal-head b { display: block; font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: 0; }
 .modal-head small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
 .modal-body { overflow-y: auto; padding: 4px 16px 10px; user-select: text; }
 .um-ver { padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -851,7 +851,7 @@ ol.howto code, .desc code { font-family: var(--mono); font-size: 11.5px; backgro
 
 .n-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 36px 16px; color: var(--muted); user-select: none; }
 .n-empty svg { width: 26px; height: 26px; color: var(--accent); opacity: .75; }
-.n-empty b { margin-top: 10px; font-family: var(--display); font-weight: 800; font-size: 17px; letter-spacing: -0.03em; color: var(--text); }
+.n-empty b { margin-top: 10px; font-family: var(--display); font-weight: 800; font-size: 17px; letter-spacing: 0; color: var(--text); }
 .n-empty p { margin: 4px 0 14px; font-size: 12.5px; line-height: 1.65; }
 /* 요약 틀 이름 — 누르면 틀 고르기 (요약 칸 머리 · 요약이 없을 때) */
 .sum-tpl { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; padding: 1px 3px 1px 8px; border-radius: var(--r); font-size: 11px; font-weight: 600; line-height: 1.6; color: var(--text-2); background: var(--sunken); white-space: nowrap; max-width: 160px; }
