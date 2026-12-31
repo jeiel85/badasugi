@@ -255,6 +255,28 @@ fn probe_playback(app: &AppHandle, id: &str) -> Result<f64, String> {
     }
 }
 
+/// 화면의 재생 막대(app.js `P` · `audio`)가 이 기록의 소리를 열어 두었는지 — 녹음을 막 시작한 파일은 머리만 있어
+/// 한 번은 열리지 않으므로, 다시 읽어 살아나는지까지 본다. 길이(초)를 돌려준다
+/// (창이 가려져 있으면 녹음 중 다시 읽기가 쉬므로 `None`)
+fn probe_player(app: &AppHandle, id: &str, live: bool) -> Result<Option<f64>, String> {
+    let js = format!(
+        r#"(async () => {{
+  const ok = () => P.key === {id} && P.live === {live} && !!P.src && !audio.error && audio.duration > 0 && !document.getElementById('player').hidden;
+  const t = Date.now();
+  while (!ok() && Date.now() - t < 9000) await new Promise((r) => setTimeout(r, 100));
+  const why = `기록 ${{P.key === {id}}} · 녹음 중 ${{P.live}} · 소리 ${{!!P.src}} · 오류 ${{audio.error ? audio.error.code : '없음'}}`;
+  const r = ok() ? {{ ok: true, duration: audio.duration, detail: '' }} : {{ ok: {live} && document.hidden, duration: -1, detail: why }};
+  await window.__TAURI__.core.invoke('smoke_probe', {{ result: r }});
+}})();"#,
+        id = serde_json::to_string(id).unwrap_or_default()
+    );
+    let p = probe(app, &js, Duration::from_secs(15))?;
+    match p.ok {
+        true => Ok((p.duration >= 0.0).then_some(p.duration)),
+        false => Err(p.detail),
+    }
+}
+
 /// 화면의 PDF 저장(app.js `exportPdf` — 저장 메뉴의 PDF 와 같은 함수)으로 기록을 PDF 로 내고 파일 내용을 돌려준다
 fn probe_pdf(app: &AppHandle, id: &str, path: &Path) -> Result<Vec<u8>, String> {
     let js = format!(
@@ -591,6 +613,11 @@ fn run(app: &AppHandle, c: &mut Checks) {
             ),
             Err(e) => c.add("녹음 중 다시 듣기", false, e),
         };
+        match probe_player(app, &id, true) {
+            Ok(Some(d)) => c.add("녹음 중 재생 막대", true, format!("{d:.1}초까지 열림")),
+            Ok(None) => c.add("녹음 중 재생 막대", true, "창이 가려져 있어 건너뜀"),
+            Err(e) => c.add("녹음 중 재생 막대", false, e),
+        };
     } else {
         c.add("녹음 중 다시 듣기", false, "녹음 중인 기록이 없어요");
     }
@@ -662,6 +689,13 @@ fn run(app: &AppHandle, c: &mut Checks) {
             format!("화면에서 {d:.1}초로 열림 (녹음 {rec_secs:.1}초)"),
         ),
         Err(e) => c.add("다시 듣기", false, e),
+    };
+    match probe_player(app, &live.id, false) {
+        Ok(d) => {
+            let d = d.unwrap_or_default();
+            c.add("녹음 뒤 재생 막대", (d - rec_secs).abs() < 4.0, format!("{d:.1}초 (녹음 {rec_secs:.1}초)"))
+        }
+        Err(e) => c.add("녹음 뒤 재생 막대", false, e),
     };
 
     // ── 1-0. 녹음 뒤 다시 받아 적기: 정지하면 저절로 시작해, 다 하면 기록에 남는다 (글은 바뀌어도 내용은 그대로) ──

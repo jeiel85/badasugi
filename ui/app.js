@@ -4005,6 +4005,7 @@ function reloadSrc() {
     let to;
     const done = () => {
       audio.removeEventListener('loadedmetadata', done);
+      audio.removeEventListener('error', done);
       clearTimeout(to);
       // 그 사이 다른 기록으로 바뀌었으면 옛 위치로 옮기지 않는다
       if (P.src !== src) { resolve(); return; }
@@ -4016,6 +4017,7 @@ function reloadSrc() {
     };
     to = setTimeout(done, 2000);
     audio.addEventListener('loadedmetadata', done);
+    audio.addEventListener('error', done);
     audio.src = `${P.src}?v=${Date.now()}`;
   }).finally(() => { P.reloading = null; renderPlayer(); });
   return P.reloading;
@@ -4031,7 +4033,11 @@ async function syncAudio() {
   const live = !!key && isLiveRec();
   if (key === P.key) {
     // 녹음이 막 끝났으면 완성된 파일로 다시 읽는다
-    if (P.live !== live) { P.live = live; if (!live) reloadSrc(); }
+    // (녹음 중에 다시 읽던 것이 있으면 그것이 끝난 뒤에 — 그건 아직 덜 담긴 파일이다)
+    if (P.live !== live) {
+      P.live = live;
+      if (!live) Promise.resolve(P.reloading).then(() => { if (P.key === key && !P.live) reloadSrc(); });
+    }
     return;
   }
   P.key = key;
@@ -4254,10 +4260,13 @@ audio.addEventListener('ended', async () => {
 });
 // 녹음 중 멈춰 있을 때도 전체 길이·재생 막대가 늘어나게
 setInterval(() => {
-  if (P.live && P.src && audio.paused && !P.reloading && !P.seeking && !document.hidden) reloadSrc();
+  if (P.live && P.src && (audio.paused || audio.error) && !P.reloading && !P.seeking && !document.hidden) reloadSrc();
 }, 4000);
 audio.addEventListener('error', () => {
   if (!P.src) return;
+  // 녹음을 막 시작한 파일에는 머리만 있고 소리가 아직 없어 열리지 않는다 (첫 소리는 1초 뒤에 담긴다).
+  // 녹음 중에는 막대를 그대로 두고 위에서 다시 읽는다. 정말 못 여는 파일이면 녹음을 마치고 다시 읽을 때 알린다
+  if (P.live) { renderPlayer(); return; }
   P.src = null;
   renderPlayer();
   toast('녹음 파일을 열 수 없어요 (옮겼거나 지웠을 수 있어요)', 'error');
