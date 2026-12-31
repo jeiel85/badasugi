@@ -84,7 +84,9 @@ PC 는 `ui/style.css` 의 `--p0`~`--p9`(위의 글자는 `--pi0`~`--pi9`), 휴�
 - **색종이 공예**: 실제 색종이를 오리고 접어 만든 장면을 찍은 사진 느낌. 단색 바탕, 위에서 왼쪽으로 떨어지는 빛, 짧은 그림자.
 - 그림 안에 글자 · 로고 · 사람 얼굴을 넣지 않는다.
 - 쓰는 곳: PC 첫 화면 · 휴대폰 빈 목록 · 소개 페이지 · 스토어 그래픽. 회의를 읽고 고치는 화면에는 두지 않는다.
-- 발주 내용 · 크기 · 파일 이름은 [`assets/art/BRIEF.md`](assets/art/BRIEF.md).
+- 발주 내용 · 크기 · 파일 이름은 [`assets/art/BRIEF.md`](assets/art/BRIEF.md). 원본 PNG 는 `assets/art/`, 소개 페이지용으로 줄인 webp 는 `docs/assets/art-*.webp`.
+- 앉힌 자리: `hero` 소개 페이지 첫 화면(초록 바탕을 투명하게 빼서 두 테마의 칠판 색을 따라간다) · `speakers` '누가 말했는지' · `home` '내 PC에 있어요' · `mic` 마지막 구역 · `phone` 휴대폰 연결 안내(`docs/pair.html`) · `store` `docs/assets/og.png` 와 `assets/brand/feature-graphic.png`.
+- 앱 화면(PC 첫 화면 · 휴대폰 빈 목록)은 작은 크기에서도 또렷하고 움직이도록 벡터 종이띠를 쓴다.
 
 ## 말투
 
