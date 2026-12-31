@@ -29,7 +29,8 @@ private val display = TextStyle(fontFamily = Display, fontWeight = FontWeight.Ex
 
 private val BdTypography = Typography(
     // 녹음 시계 · 첫 화면 안내 · 화면 제목 · 묶음 제목 — 사람이 쓴 글(회의 제목)에는 쓰지 않는다
-    displayLarge = display.copy(fontSize = 76.sp, lineHeight = 84.sp),
+    // 시계: 4 와 : 이 붙지 않게 조금 벌린다
+    displayLarge = display.copy(fontSize = 76.sp, lineHeight = 84.sp, letterSpacing = 0.03.em),
     displaySmall = display.copy(fontSize = 38.sp, lineHeight = 45.sp, letterSpacing = (-0.015).em),
     headlineMedium = display.copy(fontSize = 25.sp, lineHeight = 32.sp),
     headlineSmall = display.copy(fontSize = 18.sp, lineHeight = 24.sp),

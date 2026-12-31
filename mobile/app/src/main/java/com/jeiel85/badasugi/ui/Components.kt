@@ -291,7 +291,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconAction(R.drawable.ic_back, "뒤로", onBack, tint = bd.text) else HGap(16.dp)
+        if (onBack != null) IconAction(R.drawable.ic_back, "뒤로", onBack, tint = bd.text) else HGap(12.dp)
         Text(
             title,
             style = if (onBack != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,

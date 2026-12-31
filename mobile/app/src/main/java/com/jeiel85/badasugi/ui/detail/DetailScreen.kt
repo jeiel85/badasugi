@@ -99,6 +99,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import com.jeiel85.badasugi.ui.fmtDate
 import com.jeiel85.badasugi.ui.fmtDuration
@@ -320,11 +321,15 @@ internal fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) 
 
 @Composable
 internal fun LineRow(l: TranscriptLine, showSpeaker: Boolean, active: Boolean = false, onClick: (() -> Unit)? = null) {
+    val soft = bd.accentSoft
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(if (active) bd.accentSoft else Color.Transparent)
+        // 글은 화면 제목과 같은 선에 두고, 듣는 중인 줄의 바탕만 양옆으로 8dp 넓힌다
+        Modifier.fillMaxWidth()
+            .drawBehind {
+                if (active) drawRoundRect(soft, Offset(-8.dp.toPx(), 0f), Size(size.width + 16.dp.toPx(), size.height), CornerRadius(8.dp.toPx()))
+            }
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "여기부터 듣기", onClick = onClick) else Modifier)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
     ) {
         if (showSpeaker) {
             Gap(6.dp)
