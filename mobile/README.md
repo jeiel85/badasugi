@@ -40,6 +40,7 @@ JDK 17, Android SDK(compileSdk 36), NDK `28.2.13676358`, CMake `3.22.1` 이 필�
 - 서명 정보가 다 있지 않으면 그 채널의 release 는 **서명 없이** 만들어진다 (빌드는 실패하지 않는다).
 - properties 파일의 `*_STORE_FILE` 이 상대 경로면 `mobile/` 기준 (예: `.keystore/badasugi-release.jks`).
 - 키스토어 · properties 는 `.gitignore` 로 막혀 있다. **절대 커밋하지 않는다.**
+- Claude Code 로 새 작업 폴더를 만들면 메인 폴더의 키스토어 · properties 가 함께 복사된다(루트의 `.worktreeinclude`). 메인 폴더에 없으면 복사되지 않으니, PC 마다 메인 폴더에 한 번 넣어 둔다.
 - 서명이 달라 두 채널은 서로 덮어 설치할 수 없다 — 채널을 바꾸려면 지우고 다시 설치한다.
 
 ### GitHub 릴리스에 올릴 것 (github 채널 업데이트가 찾는 이름)
